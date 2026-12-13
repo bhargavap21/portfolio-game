@@ -194,3 +194,35 @@ a { color: var(--accent-2); }
 .linkish { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
 .intro-progress { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; z-index: 41; pointer-events: none; }
 .intro-progress div { height: 100%; background: linear-gradient(90deg, #ffb347, #ff6f61); transition: width .25s ease; }
+
+/* Driving dashboard */
+.dash {
+  position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: grid;
+  grid-template-columns: auto auto 220px; grid-template-rows: auto auto; gap: 4px 18px; align-items: center;
+  padding: 12px 20px; border-radius: 16px; background: rgba(8,10,14,.62); backdrop-filter: blur(6px);
+  color: #f3efe6; border: 1px solid rgba(255,255,255,.12); pointer-events: none;
+}
+.dash-speed span { font-size: 2.8rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; display: block; min-width: 3ch; text-align: right; }
+.dash-speed small { display: block; opacity: .65; font-size: .7rem; text-align: right; white-space: nowrap; }
+.dash-gear span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); font-size: 1.6rem; font-weight: 700; }
+.dash-bars { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; }
+.dash-bars label { font-size: .65rem; opacity: .6; letter-spacing: .08em; text-transform: uppercase; }
+.dash-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+.dash-revs { height: 100%; background: linear-gradient(90deg, #6fd3ff, #ffe27a); transition: width .05s linear; }
+.dash-revs.red { background: linear-gradient(90deg, #ffb347, #ff3b30); }
+.dash-redline { position: absolute; top: 0; bottom: 0; left: 87%; right: 0; background: rgba(255,59,48,.35); }
+.dash-boost { height: 100%; background: #8f7bff; }
+.dash-boost.on { background: #c3b7ff; box-shadow: 0 0 10px #b2a4ff; }
+.dash-status { grid-column: 1 / -1; font-size: .72rem; opacity: .7; text-align: center; }
+.drift-tag {
+  position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-size: 1.4rem; font-weight: 800;
+  letter-spacing: .2em; text-transform: uppercase; color: #ffd36b; text-shadow: 0 2px 12px rgba(0,0,0,.6);
+  transition: opacity .25s; opacity: 0; pointer-events: none;
+}
+.drive-help { position: absolute; left: 22px; bottom: 18px; max-width: 34vw; font-size: .72rem; line-height: 2; opacity: .8; color: #eee; }
+.is-touch .drive-help { display: none; }
+.is-touch .dash { bottom: auto; top: 58px; transform: translateX(-50%) scale(.8); }
+.touch-drive { position: absolute; inset: 0; pointer-events: none; }
+.touch-pedals { position: absolute; right: 16px; bottom: 24px; display: grid; grid-template-columns: auto auto; gap: 10px; pointer-events: auto; }
+.touch-btn.pedal { min-height: 84px; min-width: 84px; font-size: 1rem; touch-action: none; }
+.touch-drive-top { position: absolute; left: 16px; top: 64px; display: flex; gap: 8px; pointer-events: auto; }
