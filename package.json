@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "check:content": "node scripts/check-content.mjs"
+    "check:content": "node scripts/check-content.mjs",
+    "cars:pack": "gltf-transform optimize public/models/cars.raw.glb public/models/cars.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --instance false --flatten false && rm public/models/cars.raw.glb"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

@@ -31,6 +31,11 @@ for src, what in used:
         raise SystemExit(f"no credit for {src}: fetch it with scripts/fetch-polyhaven.py")
     out.append({"id": src, "name": c["name"], "authors": c["authors"], "license": c["license"], "use": what,
                 "url": f"https://polyhaven.com/a/{src}"})
+# Cars: CC BY 4.0 from Sketchfab, listed in blender/cars.py (attribution is required).
+for cid, uid, title in re.findall(r'\("(\w+)", "([0-9a-f]{32})", "([^"]+)"\)', read("blender/cars.py")):
+    out.append({"id": cid, "name": title, "authors": ["Daniel Zhabotinsky"], "license": "CC BY 4.0",
+                "use": "Car", "url": f"https://sketchfab.com/3d-models/{uid}"})
 json.dump(out, open(os.path.join(ROOT, "components/game/credits.json"), "w"), indent=1)
 for o in out:
-    print(f"| {o['use']} | [{o['name']}]({o['url']}) by {', '.join(o['authors'])}, Poly Haven | {o['license']} |")
+    site = "Sketchfab" if "sketchfab" in o["url"] else "Poly Haven"
+    print(f"| {o['use']} | [{o['name']}]({o['url']}) by {', '.join(o['authors'])}, {site} | {o['license']} |")

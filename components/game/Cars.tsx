@@ -7,7 +7,7 @@ import { CuboidCollider, RigidBody, useBeforePhysicsStep, useRapier, type Rapier
 import type { DynamicRayCastVehicleController } from "@dimforge/rapier3d-compat";
 import { useGame } from "@/lib/store";
 import { live, threats } from "./shared";
-import { PARKED, SPECS, carKeys, carTouch, drive, type CarSpec, type ParkedCar } from "./vehicles";
+import { CAR_IDS, PARKED, SPECS, carKeys, carTouch, currentSpec, drive, type CarSpec, type ParkedCar } from "./vehicles";
 import { registerLamp } from "./Lighting";
 import { engineSound } from "./engineSound";
 
@@ -463,7 +463,7 @@ export default function Cars() {
           if (e.code === "KeyL") drive.lights = !drive.lights;
           if (e.code === "KeyC") drive.cam = (drive.cam + 1) % 4;
           if (e.code === "KeyX") drive.auto = !drive.auto;
-          if (e.code === "KeyE" && !drive.auto) drive.gear = Math.min(SPECS.compact.gears.length, Math.max(1, drive.gear) + 1);
+          if (e.code === "KeyE" && !drive.auto) drive.gear = Math.min(currentSpec().gears.length, Math.max(1, drive.gear) + 1);
           if (e.code === "KeyQ" && !drive.auto) drive.gear = Math.max(1, drive.gear - 1);
       }
     };
@@ -512,7 +512,7 @@ export function exitCar() {
   if (id) threats.delete("car:" + id);
 }
 
-useGLTF.preload("/models/props.glb");
+useGLTF.preload("/models/cars.glb");
 
 // For automated playtests and the console.
-if (typeof window !== "undefined") Object.assign(window, { __drive: drive, __enterCar: enterCar, __exitCar: exitCar, __placeCar: placeCar });
+if (typeof window !== "undefined") Object.assign(window, { __drive: drive, __enterCar: enterCar, __exitCar: exitCar, __placeCar: placeCar, __carList: () => CAR_IDS.map((s) => [PARKED.find((c) => c.spec === s)?.id, s]).filter(([id]) => id) });

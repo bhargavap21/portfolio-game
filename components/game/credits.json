@@ -426,5 +426,65 @@
   "license": "CC0",
   "use": "Prop: WetFloorSign",
   "url": "https://polyhaven.com/a/WetFloorSign_01"
+ },
+ {
+  "id": "kiri",
+  "name": "Kiri '86",
+  "authors": [
+   "Daniel Zhabotinsky"
+  ],
+  "license": "CC BY 4.0",
+  "use": "Car",
+  "url": "https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a"
+ },
+ {
+  "id": "phoenix",
+  "name": "Phoenix 455 '71",
+  "authors": [
+   "Daniel Zhabotinsky"
+  ],
+  "license": "CC BY 4.0",
+  "use": "Car",
+  "url": "https://sketchfab.com/3d-models/955edc733c6d44fabc0ad7c246a15896"
+ },
+ {
+  "id": "lasley",
+  "name": "Lasley '67",
+  "authors": [
+   "Daniel Zhabotinsky"
+  ],
+  "license": "CC BY 4.0",
+  "use": "Car",
+  "url": "https://sketchfab.com/3d-models/1269720ec7b84c899eac77c1d325141e"
+ },
+ {
+  "id": "bokaroo",
+  "name": "Bokaroo '67",
+  "authors": [
+   "Daniel Zhabotinsky"
+  ],
+  "license": "CC BY 4.0",
+  "use": "Car",
+  "url": "https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50"
+ },
+ {
+  "id": "doutrive",
+  "name": "Doutrive '78",
+  "authors": [
+   "Daniel Zhabotinsky"
+  ],
+  "license": "CC BY 4.0",
+  "use": "Car",
+  "url": "https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a"
+ },
+ {
+  "id": "canyon",
+  "name": "Canyon '75 Taxi",
+  "authors": [
+   "Daniel Zhabotinsky"
+  ],
+  "license": "CC BY 4.0",
+  "use": "Car",
+  "url": "https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4"
  }
 ]
