@@ -8,7 +8,7 @@ import { useGame } from "@/lib/store";
 import Character, { lookFor, type CharacterHandle, type Look } from "./Character";
 import Human, { HUMANS, type HumanHandle, type Variant } from "./Human";
 import { bumpLine } from "./npcTalk";
-import { BLOCK, CHUNK, crowd, live } from "./shared";
+import { BLOCK, CHUNK, crowd, live, threats } from "./shared";
 
 const SPAN = 8 * CHUNK; // they walk the same central 8 x 8 blocks as the traffic
 const INSET = BLOCK / 2 - 0.8; // on the paving, inside the lamps and street trees
@@ -46,13 +46,46 @@ function variantFor(r: () => number): Variant {
 /** `?lineup` stands the first dozen people in a row in front of the house, facing you: for checking looks. */
 const LINEUP = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("lineup");
 
+const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+type Mode = "walk" | "flee" | "down" | "getup" | "back";
+
+/** The nearest live threat to (x, z): distance, closing speed and its velocity. */
+function threatNear(x: number, z: number) {
+  let best: { d: number; closing: number; vx: number; vz: number; r: number; dx: number; dz: number } | null = null;
+  for (const th of threats.values()) {
+    if (live.t - th.t > 0.2) continue;
+    const dx = x - th.x;
+    const dz = z - th.z;
+    const d = Math.hypot(dx, dz);
+    if (best && d >= best.d) continue;
+    const closing = d > 0.01 ? (th.vx * dx + th.vz * dz) / d : 0;
+    best = { d, closing, vx: th.vx, vz: th.vz, r: th.r, dx, dz };
+  }
+  return best;
+}
 
 function Person({ w, i }: { w: Walker; i: number }) {
   const group = useRef<THREE.Group>(null);
   const rig = useRef<CharacterHandle>(null);
   const human = useRef<HumanHandle>(null);
-  const st = useRef({ dist: w.phase, speed: w.speed, yaw: 0, lastBump: -99, stride: 0 });
+  const st = useRef({
+    dist: w.phase,
+    speed: w.speed,
+    yaw: 0,
+    lastBump: -99,
+    stride: 0,
+    mode: "walk" as Mode,
+    until: 0,
+    // Off the pavement: where they are relative to their path point, and how fast that is changing.
+    ox: 0,
+    oz: 0,
+    vx: 0,
+    vz: 0,
+    talking: false,
+  });
   const said = useGame((s) => (s.talk?.npc === i ? s.talk.text : null));
   const pathYaw = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
 
@@ -61,8 +94,17 @@ function Person({ w, i }: { w: Walker; i: number }) {
     if (!g) return;
     const dt = Math.min(frame, 0.05);
     const s = st.current;
+    const h = human.current;
     const game = useGame.getState();
-    const talking = game.talk?.npc === i && live.t < game.talk.until;
+    const talking = game.talk?.npc === i && live.t < game.talk.until && s.mode === "walk";
+
+    if (LINEUP && i < 12) {
+      g.position.set((i - 5.5) * 1.5, 0.11, 5.2);
+      g.rotation.y = s.yaw = 0;
+      crowd[i] = { x: g.position.x, z: g.position.z, on: true };
+      h?.update(dt, 0, 0);
+      return;
+    }
 
     // Where the player is relative to this person and their path.
     const dx = live.pos.x - g.position.x;
@@ -73,44 +115,116 @@ function Person({ w, i }: { w: Walker; i: number }) {
     const ahead = dx * fx + dz * fz;
     const side = Math.abs(dx * fz - dz * fx);
     const blocked = ahead > 0 && ahead < 1.6 && side < 0.75; // you're standing in their way: they wait
+    const say = (text: string, secs = 2.2) => game.say({ npc: i, text, until: live.t + secs });
 
-    // Someone sprinting right past makes them jump and say so.
-    if (!talking && dp < 1.5 && live.speed > 7.5 && live.t - s.lastBump > 6) {
-      s.lastBump = live.t;
-      game.say({ npc: i, text: bumpLine(), until: live.t + 2 });
+    // Cars: hit means knocked down; one bearing down means jump out of the way.
+    const th = threatNear(g.position.x, g.position.z);
+    if (th && (s.mode === "walk" || s.mode === "back" || s.mode === "flee")) {
+      const sp = Math.hypot(th.vx, th.vz);
+      if (th.d < th.r + 0.45 && sp > 2.5) {
+        s.mode = "down";
+        s.vx = th.vx * 0.7 + (th.dx / Math.max(th.d, 0.1)) * 2;
+        s.vz = th.vz * 0.7 + (th.dz / Math.max(th.d, 0.1)) * 2;
+        s.yaw = Math.atan2(-s.vx, -s.vz); // knocked over backwards, away from the car
+        const len = h?.play("KnockedDown", { hold: true, fade: 0.08 }) || 1.2;
+        s.until = live.t + len + 2.5;
+        if (game.talk?.npc === i) game.say(null);
+      } else if (th.d < 10 && th.closing > 3 && s.mode !== "flee") {
+        // Dive to the side the car isn't going.
+        const cross = th.vx * th.dz - th.vz * th.dx;
+        const n = Math.max(Math.hypot(th.vx, th.vz), 0.1);
+        const sideX = (cross > 0 ? -th.vz : th.vz) / n;
+        const sideZ = (cross > 0 ? th.vx : -th.vx) / n;
+        s.mode = "flee";
+        s.vx = sideX * 5.5;
+        s.vz = sideZ * 5.5;
+        s.until = live.t + 1.4;
+        h?.play("Flee", { loop: true, fade: 0.12 });
+        say(pick(["Whoa!", "Hey!", "Watch the road!", "Are you crazy?!"]), 1.8);
+      }
     }
 
-    if (LINEUP && i < 12) {
-      g.position.set((i - 5.5) * 1.5, 0.11, 5.2);
-      g.rotation.y = s.yaw = 0;
-      crowd[i] = { x: g.position.x, z: g.position.z, on: true };
-      human.current?.update(dt, 0, 0);
-      return;
+    if (s.mode === "walk") {
+      // Someone sprinting right past makes them flinch and say so.
+      if (!talking && dp < 1.5 && live.speed > 5.5 && live.t - s.lastBump > 6) {
+        s.lastBump = live.t;
+        say(bumpLine(), 2);
+        h?.play("Flinch", { fade: 0.1 });
+      }
+      // Talking: a wave hello, then hands while they talk; released when the line ends.
+      if (talking && !s.talking) h?.play(h.has("Talk") ? "Talk" : "Wave", { loop: h.has("Talk") });
+      if (!talking && s.talking) h?.release();
+      s.talking = talking;
+      const want = talking || blocked ? 0 : w.speed;
+      s.speed += (want - s.speed) * Math.min(1, dt * 4);
+      s.dist += s.speed * dt;
+    } else if (s.mode === "flee") {
+      s.speed = Math.hypot(s.vx, s.vz);
+      s.ox += s.vx * dt;
+      s.oz += s.vz * dt;
+      if (live.t > s.until) {
+        s.mode = "back";
+        h?.release(0.3);
+      }
+    } else if (s.mode === "down") {
+      // Slide to a stop on the ground, then get up.
+      s.ox += s.vx * dt;
+      s.oz += s.vz * dt;
+      const k = Math.max(0, 1 - dt * 3.5);
+      s.vx *= k;
+      s.vz *= k;
+      s.speed = 0;
+      if (live.t > s.until) {
+        const len = h?.play("GetUp", { fade: 0.05 }) || 0;
+        if (!len) h?.release(0.6);
+        s.mode = "getup";
+        s.until = live.t + (len || 0.8);
+      }
+    } else if (s.mode === "getup") {
+      s.speed = 0;
+      if (live.t > s.until) {
+        s.mode = "back";
+        h?.release(0.3);
+        say(pick(["Ow... seriously?", "Learn to drive!", "My back...", "I'm calling my lawyer.", "Unbelievable."]), 2.5);
+      }
+    } else if (s.mode === "back") {
+      // Walk back onto the pavement, then carry on.
+      const d = Math.hypot(s.ox, s.oz);
+      if (d < 0.05) {
+        s.ox = s.oz = 0;
+        s.mode = "walk";
+      } else {
+        const v = Math.min(w.speed, d * 3);
+        s.vx = (-s.ox / d) * v;
+        s.vz = (-s.oz / d) * v;
+        s.ox += s.vx * dt;
+        s.oz += s.vz * dt;
+        s.speed = v;
+      }
     }
-    const want = talking || blocked ? 0 : w.speed;
-    s.speed += (want - s.speed) * Math.min(1, dt * 4);
-    s.dist += s.speed * dt;
+
     const along = ((((s.dist % SPAN) + SPAN) % SPAN) - SPAN / 2) * w.dir;
-    if (w.axis === "z") g.position.set(w.line, 0.11, along);
-    else g.position.set(along, 0.11, w.line);
+    if (w.axis === "z") g.position.set(w.line + s.ox, 0.11, along + s.oz);
+    else g.position.set(along + s.ox, 0.11, w.line + s.oz);
 
-    // Turn to face you while talking; otherwise walk the path.
+    // Face you while talking, travel while fleeing or walking back, otherwise the path.
     const toPlayer = Math.atan2(dx, dz);
-    const target = talking ? toPlayer : pathYaw;
-    s.yaw += angleTo(s.yaw, target) * Math.min(1, dt * (talking ? 6 : 3));
+    const moving = s.mode === "flee" || s.mode === "back";
+    const target = talking ? toPlayer : moving && s.speed > 0.1 ? Math.atan2(s.vx, s.vz) : s.mode === "walk" ? pathYaw : s.yaw;
+    s.yaw += angleTo(s.yaw, target) * Math.min(1, dt * (talking ? 6 : moving ? 10 : 3));
     g.rotation.y = s.yaw;
 
     // Skip animating people far from the player; they are specks there anyway.
     const near = Math.abs(dx) + Math.abs(dz) < 90;
     g.visible = near;
-    crowd[i] = { x: g.position.x, z: g.position.z, on: near };
+    crowd[i] = { x: g.position.x, z: g.position.z, on: near && s.mode === "walk" };
     if (near) {
       // Glance at the player when they're close and in front of them.
       const rel = angleTo(s.yaw, toPlayer);
-      const look = dp < 6 && Math.abs(rel) < 1.9 ? rel : 0;
+      const look = s.mode === "walk" && dp < 6 && Math.abs(rel) < 1.9 ? rel : 0;
       s.stride += s.speed * dt * 1.9;
       rig.current?.pose(s.stride, Math.min(0.7, s.speed), live.t);
-      human.current?.update(dt, s.speed, look);
+      h?.update(dt, s.speed, look);
     }
   });
 

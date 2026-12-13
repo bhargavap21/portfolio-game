@@ -27,13 +27,27 @@ const url = (id: string) => `/models/people/${id}.glb`;
 
 /** Speeds the clips were authored at, in m/s, so feet don't skate when we play them faster. */
 const WALK_CLIP_SPEED = 1.45;
-const RUN_CLIP_SPEED = 2.67; // measured: the Run clip's hips travel 3.47 m per 1.30 s loop
+// Fallbacks; a clip that travels is played at the speed it travelled (clipSpeed, measured at load).
+// Our Run's hips go 3.47 m per 1.30 s loop: 2.67 m/s.
+const RUN_CLIP_SPEED = 2.67;
+const SPRINT_CLIP_SPEED = 5.5;
 
 /**
  * Call every frame with the frame time, how fast the body moves over the ground (m/s) and, optionally,
  * how far to turn the head from the body (radians, + is to the person's left), to look at someone.
  */
-export type HumanHandle = { update: (dt: number, speed: number, look?: number) => void };
+export type HumanHandle = {
+  update: (dt: number, speed: number, look?: number) => void;
+  /**
+   * Play a clip over the walk/run blend: once (then back to walking), looped, or held on its last
+   * frame (lying on the ground). Returns its length in seconds, or 0 if this build has no such clip,
+   * so callers can fall back gracefully.
+   */
+  play: (name: string, opts?: { loop?: boolean; hold?: boolean; speed?: number; fade?: number }) => number;
+  /** Fade an override clip out, back to walking. */
+  release: (fade?: number) => void;
+  has: (name: string) => boolean;
+};
 
 /**
  * How one person in the crowd differs from the base body: colours are sRGB hex, `null` keeps the
@@ -133,6 +147,8 @@ function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.
  * from the first frame to the last; the height axis is left alone.
  */
 const steadied = new WeakSet<THREE.AnimationClip>();
+/** How fast each clip travelled before it was steadied, in m/s (Mixamo hips are in cm): the speed to play it at. */
+const clipSpeed = new Map<string, number>();
 function inPlace(clip: THREE.AnimationClip) {
   if (steadied.has(clip)) return;
   steadied.add(clip);
@@ -147,6 +163,9 @@ function inPlace(clip: THREE.AnimationClip) {
   const first = [0, 1, 2].map((a) => Math.abs(v[a]));
   const up = first.indexOf(Math.max(...first));
   const span = t[n - 1] - t[0] || 1;
+  const ground = [0, 1, 2].filter((a) => a !== up);
+  const travel = Math.hypot(...ground.map((a) => v[(n - 1) * 3 + a] - v[a])) / 100;
+  if (travel > 0.3) clipSpeed.set(clip.name, travel / span);
   for (const a of [0, 1, 2]) {
     if (a === up) continue;
     const first = v[a];
@@ -249,7 +268,16 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
       start.setEffectiveWeight(0);
     }
     idle?.setEffectiveWeight(1);
-    return { mixer, idle, walk, run, start, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0 } };
+    // A faster clip for a sprint, when the build has one; otherwise the run plays faster.
+    const sprintSrc = animations.find((a) => a.name === "Sprint");
+    const sprint = sprintSrc ? mixer.clipAction(sprintSrc) : null;
+    if (sprint) {
+      sprint.play();
+      sprint.setEffectiveWeight(0);
+    }
+    const byName = new Map(animations.map((a) => [a.name, a]));
+    const over = { action: null as THREE.AnimationAction | null, w: 0, target: 0, fade: 0.25, hold: false, loop: false };
+    return { mixer, idle, walk, run, sprint, start, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
   }, [body, animations]);
 
   useEffect(() => () => void rig.mixer.stopAllAction(), [rig]);
@@ -265,7 +293,13 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         // Target weights: idle below a stroll, walk up to ~2 m/s, then the run (a jog at 3.4, a sprint at 6.8).
         const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
         const running = THREE.MathUtils.smoothstep(speed, 2.0, 3.0);
-        const target = { idle: 1 - moving, walk: moving * (1 - running), run: moving * running };
+        const sprinting = rig.sprint ? THREE.MathUtils.smoothstep(speed, 4.8, 6.2) : 0;
+        const target = {
+          idle: 1 - moving,
+          walk: moving * (1 - running),
+          run: moving * running * (1 - sprinting),
+          sprint: moving * running * sprinting,
+        };
         const k = Math.min(1, dt * 8);
         // Stepping off after standing a while: lead with the start-walking clip for its first steps.
         if (speed < 0.15) rig.still += dt;
@@ -280,13 +314,26 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           rig.startW = rig.start.isRunning() && rig.start.time < 1.6 && speed > 0.15 ? rig.startW : Math.max(0, rig.startW - dt * 4);
           rig.start.setEffectiveWeight(rig.startW);
         }
-        const rest = 1 - rig.startW;
-        for (const n of ["idle", "walk", "run"] as const) {
+        // An override clip (wave, talk, fall, get up, get in a car) fades in over the locomotion.
+        const o = rig.over;
+        if (o.action && !o.loop && !o.hold && !o.action.isRunning()) o.target = 0;
+        o.w += Math.sign(o.target - o.w) * Math.min(Math.abs(o.target - o.w), dt / Math.max(0.01, o.fade));
+        if (o.action) {
+          o.action.setEffectiveWeight(o.w);
+          if (o.w <= 0 && o.target === 0) {
+            o.action.stop();
+            o.action = null;
+          }
+        }
+        const rest = (1 - rig.startW) * (1 - o.w);
+        if (rig.start) rig.start.setEffectiveWeight(rig.startW * (1 - o.w));
+        for (const n of ["idle", "walk", "run", "sprint"] as const) {
           rig.w[n] += (target[n] - rig.w[n]) * k;
           rig[n]?.setEffectiveWeight(rig.w[n] * rest);
         }
         if (rig.walk) rig.walk.timeScale = THREE.MathUtils.clamp(speed / WALK_CLIP_SPEED, 0.6, 2.2);
-        if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 2.6);
+        if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / (clipSpeed.get("Run") ?? RUN_CLIP_SPEED), 0.7, 2.6);
+        if (rig.sprint) rig.sprint.timeScale = THREE.MathUtils.clamp(speed / (clipSpeed.get("Sprint") ?? SPRINT_CLIP_SPEED), 0.7, 1.6);
         rig.mixer.update(dt);
         // Turn the head toward whoever they are looking at, on top of the clip, split over neck and head.
         head.cur += (THREE.MathUtils.clamp(look, -1.1, 1.1) - head.cur) * Math.min(1, dt * 5);
@@ -295,6 +342,28 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           head.head?.rotateY(head.cur * 0.6);
         }
       },
+      play(name, opts = {}) {
+        const src = rig.byName.get(name);
+        if (!src) return 0;
+        const o = rig.over;
+        const a = rig.mixer.clipAction(src);
+        if (o.action && o.action !== a) o.action.stop();
+        a.reset();
+        a.setLoop(opts.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+        a.clampWhenFinished = !opts.loop;
+        a.timeScale = opts.speed ?? 1;
+        a.play();
+        // Coming from another override (down -> get up) cuts straight across; from walking it fades.
+        const fromOver = o.action != null && o.w > 0.5;
+        Object.assign(o, { action: a, target: 1, fade: opts.fade ?? 0.25, hold: !!opts.hold, loop: !!opts.loop });
+        if (fromOver) o.w = 1;
+        return src.duration / (opts.speed ?? 1);
+      },
+      release(fade = 0.3) {
+        rig.over.target = 0;
+        rig.over.fade = fade;
+      },
+      has: (name) => rig.byName.has(name),
     }),
     [rig, head],
   );

@@ -12,6 +12,14 @@ export const live = {
   speed: 0,
 };
 
+/**
+ * Moving things people should get out of the way of: a car being driven, for now. Whatever moves
+ * one writes its entry every frame (position, velocity in m/s, radius in m) with the game time;
+ * pedestrians ignore entries older than a few frames. Keyed by source, e.g. "car:home-1".
+ */
+export type Threat = { x: number; z: number; vx: number; vz: number; r: number; t: number };
+export const threats = new Map<string, Threat>();
+
 /** Where each pedestrian is right now, written by Pedestrians every frame; read by Player to find who is near. */
 export const crowd: { x: number; z: number; on: boolean }[] = [];
 
@@ -61,7 +69,7 @@ export const reservedChunks = new Set<string>([
 ]);
 
 // Handy in the browser console, and for automated playtests.
-if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd });
+if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd, __threats: threats });
 
 /**
  * Device budget, read once. Phones and tablets (a coarse pointer, or `?touch`) and `?q=low` get the
