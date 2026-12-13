@@ -5,6 +5,8 @@ import { profile, resolveRef, world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import Resume from "@/components/Resume";
 import { CHUNK, interactables } from "./shared";
+import TouchControls from "./TouchControls";
+import credits from "./credits.json";
 
 function Intro() {
   const start = useGame((s) => s.start);
@@ -16,7 +18,7 @@ function Intro() {
         <h1>{profile.identity.name}</h1>
         <p>{profile.identity.tagline}</p>
         <p>Every building in this city is something I built or am building. Walk up to one and read it.</p>
-        {touch && <p className="touch-note">This city needs a keyboard for now. The plain resume works on any phone.</p>}
+        {touch && <p className="touch-note">Left thumb walks (push to the rim to run), right thumb looks. Walk onto a glowing marker to read a building.</p>}
         <button className="play" onClick={start}>
           Enter the city
         </button>
@@ -35,8 +37,33 @@ function Intro() {
   );
 }
 
+function Contact({ close }: { close: () => void }) {
+  return (
+    <div className="panel-backdrop" onClick={close}>
+      <div className="panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="panel-head">
+          <span className="panel-kicker">Contact</span>
+          <button className="chip" onClick={close}>
+            Close <span className="key">E</span>
+          </button>
+        </div>
+        <h2>{profile.identity.name}</h2>
+        <p className="meta">{profile.identity.location}</p>
+        <div className="contact-links">
+          {profile.identity.links.map((l) => (
+            <a key={l.url} className="chip" href={l.url} target="_blank" rel="noreferrer">
+              {l.label}
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Panel({ refId }: { refId: string }) {
   const close = () => useGame.getState().open(null);
+  if (refId === "contact") return <Contact close={close} />;
   const entry = refId === "resume" ? null : resolveRef(refId);
   return (
     <div className="panel-backdrop" onClick={close}>
@@ -129,6 +156,8 @@ export const SHORTCUTS: [string, string][] = [
   ["J", "Journal: every site, visited or not"],
   ["R", "Open the full resume"],
   ["C", "Camera: close or wide"],
+  ["T", "Time of day: day, sunset, night"],
+  ["I", "Credits: where every asset comes from"],
   ["H", "This help"],
   ["Esc", "Close, or pause"],
 ];
@@ -167,6 +196,34 @@ function Help() {
           </div>
         ))}
       </dl>
+      <p className="credits-note">
+        Walk onto a glowing marker to open a building. Press <span className="key">R</span> to skip the city and read the
+        whole resume. <button className="linkish" onClick={() => useGame.getState().setOverlay("credits")}>Credits</button>
+      </p>
+    </Overlay>
+  );
+}
+
+function Credits() {
+  return (
+    <Overlay title="Credits" wide>
+      <p className="credits-note">
+        Scanned skies, surfaces, facades, trees and props from <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>{" "}
+        (CC0), rebuilt and baked in Blender for the browser. People and their clips from Adobe Mixamo. Everything else is
+        modelled by the scripts in the repo.
+      </p>
+      <ul className="credits">
+        {credits.map((c) => (
+          <li key={c.id + c.use}>
+            <a href={c.url} target="_blank" rel="noreferrer">
+              {c.name}
+            </a>{" "}
+            <small>
+              {c.authors.join(", ")} · {c.license} · {c.use}
+            </small>
+          </li>
+        ))}
+      </ul>
     </Overlay>
   );
 }
@@ -185,7 +242,7 @@ function Journal() {
   return (
     <Overlay title="Journal">
       <p className="meta">
-        {visited.filter((v) => v !== "home").length} of {world.pois.length} sites visited. Read here, or travel to one.
+        {visited.filter((v) => v !== "home" && v !== "contact").length} of {world.pois.length} sites visited. Read here, or travel to one.
       </p>
       {sections.map(([key, label]) => {
         const pois = world.pois.filter((p) => p.ref.startsWith(`${key}:`));
@@ -304,6 +361,8 @@ export default function Hud() {
   const openRef = useGame((s) => s.openRef);
   const visited = useGame((s) => s.visited);
   const overlay = useGame((s) => s.overlay);
+  const tod = useGame((s) => s.tod);
+  const cycleTod = useGame((s) => s.cycleTod);
   const total = world.pois.length;
 
   if (!started) return <Intro />;
@@ -314,7 +373,7 @@ export default function Hud() {
         <small>{profile.identity.location}</small>
       </div>
       <div className="hud-visited">
-        Sites visited: {visited.filter((v) => v !== "home").length} / {total}
+        Sites visited: {visited.filter((v) => v !== "home" && v !== "contact").length} / {total}
       </div>
       <div className="hud-links">
         {profile.identity.links.map((l) => (
@@ -325,19 +384,24 @@ export default function Hud() {
         <Link className="chip" href="/resume">
           Plain resume
         </Link>
+        <button className="chip tod" onClick={cycleTod} title="Time of day (T)">
+          {tod[0].toUpperCase() + tod.slice(1)}
+        </button>
       </div>
       {nearby && !openRef && !overlay && (
         <div className="hud-prompt">
-          Press <span className="key">E</span> to read {nearby.title}
+          Press <span className="key">E</span> or step onto the marker to read {nearby.title}
         </div>
       )}
       <div className="hud-help">
         WASD move · Shift run · E read · <span className="key">M</span> map · <span className="key">J</span> journal ·{" "}
-        <span className="key">H</span> all keys
+        <span className="key">T</span> time · <span className="key">H</span> all keys
       </div>
       <Minimap />
+      <TouchControls />
       {openRef && <Panel refId={openRef} />}
       {!openRef && overlay === "help" && <Help />}
+      {!openRef && overlay === "credits" && <Credits />}
       {!openRef && overlay === "journal" && <Journal />}
       {!openRef && overlay === "map" && <BigMap />}
       {!openRef && overlay === "pause" && <Pause />}

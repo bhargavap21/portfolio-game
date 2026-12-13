@@ -64,10 +64,71 @@ python -m venv .bpy && .bpy/bin/pip install bpy   # Blender 5.x as a Python modu
 
 ## Assets and licences
 
+Every scanned asset comes from [Poly Haven](https://polyhaven.com) and is **CC0** (public domain, no
+attribution required; we credit the authors anyway). Sketchfab was considered but needs a signed-in API
+token to download, so nothing from it is used. The same list is in the game: press **I** or open
+*Credits* from the help screen. `python3 scripts/credits.py` regenerates `components/game/credits.json`
+and these rows from the build scripts.
+
 | Asset | Source | Licence / terms |
 |---|---|---|
-| Facades, house, street props, car (`public/textures/facade`, `public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/`, procedural materials | Ours |
-| People and their idle / walk / run clips (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
+| Facade layout, windows, trims, house, car, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/` | Ours |
+| People and their idle / start-walking / walk / run clips (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42 and clips, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
+| Sky and light, day | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
+| Sky and light, sunset | [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
+| Sky and light, night | [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
+| Ground: asphalt | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, Poly Haven | CC0 |
+| Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
+| Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
+| Ground: plaza | [Concrete Pavers 02](https://polyhaven.com/a/concrete_pavers_02) by Amal Kumar, Poly Haven | CC0 |
+| Facade: brick | [Red Brick 03](https://polyhaven.com/a/red_brick_03) by Rob Tuytel, Poly Haven | CC0 |
+| Facade: concrete | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
+| Facade: stucco | [Beige Wall 001](https://polyhaven.com/a/beige_wall_001) by Dimitrios Savva, Rico Cilliers, Poly Haven | CC0 |
+| Facade: glass | [Concrete Tile Facade](https://polyhaven.com/a/concrete_tile_facade) by Charlotte Baglioni, Poly Haven | CC0 |
+| Facade: darkbrick | [Dark Brick Wall](https://polyhaven.com/a/dark_brick_wall) by Dario Barresi, Dimitrios Savva, Poly Haven | CC0 |
+| Facade: redbrick | [Large Red Bricks](https://polyhaven.com/a/large_red_bricks) by Rob Tuytel, Poly Haven | CC0 |
+| Street trees (baked leaf cards) | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
+| Prop: Hydrant | [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) by Gonçalo Felício, Poly Haven | CC0 |
+| Prop: TrashCan, TrashCanRust | [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) by GurJas Studios, Poly Haven | CC0 |
+| Prop: Bench | [Modular Street Seating](https://polyhaven.com/a/modular_street_seating) by Stuart Attenborrow, Poly Haven | CC0 |
+| Prop: Barrier | [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02) by Amal Kumar, Poly Haven | CC0 |
+| Prop: BarrierLow | [Concrete Road Barrier](https://polyhaven.com/a/concrete_road_barrier) by Amal Kumar, Poly Haven | CC0 |
+| Prop: UtilityBox | [Utility Box 02](https://polyhaven.com/a/utility_box_02) by James Ray Cock, Poly Haven | CC0 |
+| Prop: UtilityBoxSmall | [Utility Box 01](https://polyhaven.com/a/utility_box_01) by James Ray Cock, Poly Haven | CC0 |
+| Prop: Manhole | [Water Manhole Cover](https://polyhaven.com/a/water_manhole_cover) by Raunox, Poly Haven | CC0 |
+| Prop: CoveredCar | [Covered Car](https://polyhaven.com/a/covered_car) by MP, Poly Haven | CC0 |
+| Prop: ACUnit, ACUnitRust | [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) by Monsta3D, Poly Haven | CC0 |
+| Prop: FireEscape | [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) by Juniix, Poly Haven | CC0 |
+| Prop: WallLamp | [Street Lamp 02](https://polyhaven.com/a/street_lamp_02) by Josh Dean, Poly Haven | CC0 |
+| Prop: SecurityLight | [Security Light](https://polyhaven.com/a/security_light) by Maximilian Schuster, Poly Haven | CC0 |
+| Prop: SecurityCam | [Security Camera 01](https://polyhaven.com/a/security_camera_01) by Alexander Otterbeck, Yann Kervran, Poly Haven | CC0 |
+| Prop: RollerDoor, RollerDoorGraffiti | [Rollershutter Door](https://polyhaven.com/a/rollershutter_door) by MP, Poly Haven | CC0 |
+| Prop: PostLamp | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) by Josh Dean, Poly Haven | CC0 |
+| Prop: Payphone | [Korean Public Payphone 01](https://polyhaven.com/a/korean_public_payphone_01) by UM JOORIN, Poly Haven | CC0 |
+| Prop: BarrelStove | [Barrel Stove](https://polyhaven.com/a/barrel_stove) by MP, Poly Haven | CC0 |
+| Prop: Barrel | [Barrel_01](https://polyhaven.com/a/Barrel_01) by Jorge Camacho, Poly Haven | CC0 |
+| Prop: Tyre | [Old Tyre](https://polyhaven.com/a/old_tyre) by MP, Poly Haven | CC0 |
+| Prop: TrashBag | [Trashbag](https://polyhaven.com/a/trashbag) by Benny Weimer, Poly Haven | CC0 |
+| Prop: Crate | [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) by James Ray Cock, Poly Haven | CC0 |
+| Prop: Cardboard | [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) by Rahul Chaudhary, Poly Haven | CC0 |
+| Prop: Planter | [Planter Box 01](https://polyhaven.com/a/planter_box_01) by James Ray Cock, Poly Haven | CC0 |
+| Prop: PottedPlant | [Potted Plant 01](https://polyhaven.com/a/potted_plant_01) by Rico Cilliers, Poly Haven | CC0 |
+| Prop: PicnicTable | [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) by Ulan Cabanilla, Poly Haven | CC0 |
+| Prop: CafeSet | [Outdoor Table Chair Set 01](https://polyhaven.com/a/outdoor_table_chair_set_01) by James Ray Cock, Poly Haven | CC0 |
+| Prop: WetFloorSign | [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) by Fran Calvente, Poly Haven | CC0 |
+
+## Controls and limits
+
+- Desktop: WASD move, Shift run, Space jump, mouse (drag or pointer lock) to look, E read, M map,
+  J journal, T time of day, C camera, R resume, H all keys, I credits, Esc pause.
+- Phones and tablets: left thumb stick walks (push past the rim to run), drag on the right half to look,
+  buttons for Read, Map, Journal and Time. Walking onto a site's marker opens it on every device.
+- Phones get a lighter build automatically: lower pixel ratio, 1024 px shadows, one ring less of city,
+  12 people instead of 28, two real street lights instead of six, no post-processing. `?q=low` forces
+  it on a desktop, `?touch` forces the touch controls.
+- `/resume` is the same content as a plain page and works with JavaScript off.
+- Limits: the city is procedural beyond the hand-placed sites, interiors exist only in the house,
+  and there is no audio.
 
 ## Working on this with Claude
 

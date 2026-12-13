@@ -10,6 +10,18 @@ export const live = {
   t: 0,
 };
 
+/** Touch joysticks write here; Player reads it like the keyboard. */
+export const touch = {
+  active: false,
+  /** Left stick, -1..1 (y is forward when negative, like the W key). */
+  mx: 0,
+  my: 0,
+  run: false,
+  /** Accumulated look drag in pixels, consumed by Player each frame. */
+  lookX: 0,
+  lookY: 0,
+};
+
 export const CHUNK = world.chunkSize;
 export const ROAD = 10; // road width between blocks
 export const BLOCK = CHUNK - ROAD; // buildable block inside a chunk
@@ -21,8 +33,13 @@ export const POI_DOOR_OFFSET = 14;
 
 export const DESK: Interactable = { id: "home", title: "the resume on your desk", ref: "resume", x: -3, z: -1.6 };
 
+/** The phone booth by the house: GitHub and LinkedIn. */
+export const CONTACT_BOOTH: [number, number, number] = [4.6, 0, 10];
+export const CONTACT: Interactable = { id: "contact", title: "the phone booth: GitHub and LinkedIn", ref: "contact", x: 4.6, z: 11.5 };
+
 export const interactables: Interactable[] = [
   DESK,
+  CONTACT,
   ...world.pois.map((p) => ({
     id: p.id,
     title: resolveRef(p.ref)?.heading ?? p.title,
@@ -40,3 +57,20 @@ export const reservedChunks = new Set<string>([
 
 // Handy in the browser console, and for automated playtests.
 if (typeof window !== "undefined") (window as unknown as { __game: typeof live }).__game = live;
+
+/**
+ * Device budget, read once. Phones and tablets (a coarse pointer, or `?touch`) and `?q=low` get the
+ * light build: lower pixel ratio, smaller shadow map, shorter draw distance, fewer people and lights,
+ * and no post-processing.
+ */
+const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+export const MOBILE =
+  !!params && (params.has("touch") || (typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches));
+export const LOW = MOBILE || params?.get("q") === "low";
+export const budget = {
+  dpr: (MOBILE ? [1, 1.25] : [1, 1.75]) as [number, number],
+  shadowSize: MOBILE ? 1024 : 2048,
+  viewRadiusCut: MOBILE ? 1 : 0,
+  crowd: MOBILE ? 12 : 28,
+  realLights: MOBILE ? 2 : 6,
+};

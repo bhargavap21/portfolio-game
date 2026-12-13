@@ -1,10 +1,10 @@
 "use client";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, KeyboardControls, Lightformer, Sky, type KeyboardControlsEntry } from "@react-three/drei";
+import { Canvas } from "@react-three/fiber";
+import { KeyboardControls, type KeyboardControlsEntry } from "@react-three/drei";
 import { Physics } from "@react-three/rapier";
-import { useGame, type Overlay } from "@/lib/store";
+import { TIMES, useGame, type Overlay, type TimeOfDay } from "@/lib/store";
 import City from "./City";
 import Home from "./Home";
 import Pois from "./Pois";
@@ -12,40 +12,11 @@ import Player from "./Player";
 import Traffic from "./Traffic";
 import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
-import { live } from "./shared";
 import Effects from "./Effects";
-
-/** `?q=low` skips post-processing for slow machines. */
-const LOW = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("q") === "low";
-
-const SUN = new THREE.Vector3(-0.6, 0.22, -0.75).normalize();
-
-/** The shadow-casting sun follows the player, so shadows stay sharp wherever you walk. */
-function Sun() {
-  const light = useRef<THREE.DirectionalLight>(null);
-  useFrame(() => {
-    const l = light.current;
-    if (!l) return;
-    l.position.copy(live.pos).addScaledVector(SUN, 80);
-    l.target.position.copy(live.pos);
-    l.target.updateMatrixWorld();
-  });
-  return (
-    <directionalLight
-      ref={light}
-      color="#ffd2a1"
-      intensity={2.6}
-      castShadow
-      shadow-mapSize={[2048, 2048]}
-      shadow-camera-left={-60}
-      shadow-camera-right={60}
-      shadow-camera-top={60}
-      shadow-camera-bottom={-60}
-      shadow-camera-far={220}
-      shadow-bias={-0.0004}
-    />
-  );
-}
+import Lighting from "./Lighting";
+import Loading from "./Loading";
+import ContactBooth from "./ContactBooth";
+import { LOW, budget } from "./shared";
 
 export default function Game() {
   const keyMap = useMemo<KeyboardControlsEntry[]>(
@@ -61,6 +32,12 @@ export default function Game() {
     ],
     [],
   );
+
+  // `?tod=day|sunset|night` picks the light, for links and playtests.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tod");
+    if (t && (TIMES as string[]).includes(t)) useGame.getState().setTod(t as TimeOfDay);
+  }, []);
 
   // Shortcuts. Each overlay key toggles its overlay; Esc closes whatever is open, else pauses.
   useEffect(() => {
@@ -101,6 +78,12 @@ export default function Game() {
         case "KeyC":
           s.toggleCam();
           break;
+        case "KeyT":
+          s.cycleTod();
+          break;
+        case "KeyI":
+          toggle("credits");
+          break;
         case "Escape":
           if (s.openRef) s.open(null);
           else if (s.overlay) s.setOverlay(null);
@@ -133,33 +116,26 @@ export default function Game() {
         <Canvas
           frameloop={frozen ? "never" : "always"}
           shadows
-          dpr={[1, 1.75]}
+          dpr={budget.dpr}
           camera={{ fov: 60, near: 0.1, far: 420, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
-          onCreated={({ gl, scene }) => {
+          onCreated={({ gl }) => {
             // With post-processing on, tone mapping happens in the last effect instead.
             gl.toneMapping = LOW ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-            gl.toneMappingExposure = 0.95;
-            scene.fog = new THREE.Fog("#e9c2a0", 70, 175);
+
           }}
         >
-          <Sky sunPosition={SUN.clone().multiplyScalar(100)} turbidity={6} rayleigh={2.2} mieCoefficient={0.006} mieDirectionalG={0.85} />
-          <hemisphereLight args={["#ffe2c4", "#56657a", 1.6]} />
-          <ambientLight intensity={0.35} />
-          <Sun />
-          {/* A sunset studio for reflections: no HDR download, glass towers still catch the light. */}
-          <Environment resolution={128} frames={1}>
-            <Lightformer form="rect" intensity={2.5} color="#ffb877" position={[-30, 8, -40]} scale={[60, 12, 1]} />
-            <Lightformer form="rect" intensity={1.2} color="#8fb4ff" position={[0, 40, 0]} rotation-x={Math.PI / 2} scale={[80, 80, 1]} />
-            <Lightformer form="rect" intensity={0.6} color="#ffe0c0" position={[40, 5, 30]} scale={[40, 8, 1]} />
-          </Environment>
+          <Suspense fallback={null}>
+            <Lighting shadowSize={budget.shadowSize} />
+          </Suspense>
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep="vary" paused={frozen}>
               <City />
               <Home />
+              <ContactBooth />
               <Pois />
               <Traffic />
-              <Pedestrians />
+              <Pedestrians count={budget.crowd} />
               <Player />
             </Physics>
           </Suspense>
@@ -167,6 +143,7 @@ export default function Game() {
         </Canvas>
       </KeyboardControls>
       <Hud />
+      <Loading />
     </div>
   );
 }

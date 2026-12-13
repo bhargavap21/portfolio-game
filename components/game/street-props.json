@@ -1,0 +1,250 @@
+{
+ "Hydrant": {
+  "w": 0.274,
+  "h": 0.8,
+  "d": 0.317,
+  "tris": 2500,
+  "source": "fire_hydrant",
+  "wall": false
+ },
+ "TrashCan": {
+  "w": 0.651,
+  "h": 0.906,
+  "d": 0.552,
+  "tris": 2500,
+  "source": "metal_trash_can",
+  "wall": false
+ },
+ "TrashCanRust": {
+  "w": 0.645,
+  "h": 0.906,
+  "d": 0.549,
+  "tris": 2499,
+  "source": "metal_trash_can",
+  "wall": false
+ },
+ "Bench": {
+  "w": 2.453,
+  "h": 0.867,
+  "d": 0.671,
+  "tris": 4000,
+  "source": "modular_street_seating",
+  "wall": false
+ },
+ "Barrier": {
+  "w": 1.563,
+  "h": 1.111,
+  "d": 0.441,
+  "tris": 1799,
+  "source": "concrete_road_barrier_02",
+  "wall": false
+ },
+ "BarrierLow": {
+  "w": 1.544,
+  "h": 0.834,
+  "d": 0.636,
+  "tris": 1800,
+  "source": "concrete_road_barrier",
+  "wall": false
+ },
+ "UtilityBox": {
+  "w": 0.918,
+  "h": 1.119,
+  "d": 0.432,
+  "tris": 2000,
+  "source": "utility_box_02",
+  "wall": false
+ },
+ "UtilityBoxSmall": {
+  "w": 0.518,
+  "h": 1.119,
+  "d": 0.432,
+  "tris": 1599,
+  "source": "utility_box_01",
+  "wall": false
+ },
+ "Manhole": {
+  "w": 0.746,
+  "h": 0.068,
+  "d": 0.746,
+  "tris": 600,
+  "source": "water_manhole_cover",
+  "wall": false
+ },
+ "CoveredCar": {
+  "w": 1.793,
+  "h": 1.413,
+  "d": 4.372,
+  "tris": 6000,
+  "source": "covered_car",
+  "wall": false
+ },
+ "ACUnit": {
+  "w": 0.8,
+  "h": 0.928,
+  "d": 0.375,
+  "tris": 2499,
+  "source": "exterior_aircon_unit",
+  "wall": true
+ },
+ "ACUnitRust": {
+  "w": 0.8,
+  "h": 0.928,
+  "d": 0.375,
+  "tris": 2500,
+  "source": "exterior_aircon_unit",
+  "wall": true
+ },
+ "FireEscape": {
+  "w": 6.661,
+  "h": 9.757,
+  "d": 1.421,
+  "tris": 11322,
+  "source": "modular_fire_escape",
+  "wall": true
+ },
+ "WallLamp": {
+  "w": 0.384,
+  "h": 1.673,
+  "d": 0.805,
+  "tris": 2500,
+  "source": "street_lamp_02",
+  "wall": true
+ },
+ "SecurityLight": {
+  "w": 0.322,
+  "h": 0.531,
+  "d": 0.416,
+  "tris": 1499,
+  "source": "security_light",
+  "wall": true
+ },
+ "SecurityCam": {
+  "w": 0.17,
+  "h": 0.286,
+  "d": 0.554,
+  "tris": 2000,
+  "source": "security_camera_01",
+  "wall": true
+ },
+ "RollerDoor": {
+  "w": 1.728,
+  "h": 3.84,
+  "d": 0.48,
+  "tris": 552,
+  "source": "rollershutter_door",
+  "wall": true
+ },
+ "RollerDoorGraffiti": {
+  "w": 1.728,
+  "h": 3.84,
+  "d": 0.48,
+  "tris": 552,
+  "source": "rollershutter_door",
+  "wall": true
+ },
+ "PostLamp": {
+  "w": 0.881,
+  "h": 4.838,
+  "d": 0.481,
+  "tris": 5000,
+  "source": "street_lamp_01",
+  "wall": false
+ },
+ "Payphone": {
+  "w": 0.401,
+  "h": 0.74,
+  "d": 0.301,
+  "tris": 5000,
+  "source": "korean_public_payphone_01",
+  "wall": true
+ },
+ "BarrelStove": {
+  "w": 0.593,
+  "h": 0.857,
+  "d": 0.59,
+  "tris": 2500,
+  "source": "barrel_stove",
+  "wall": false
+ },
+ "Barrel": {
+  "w": 0.564,
+  "h": 0.88,
+  "d": 0.564,
+  "tris": 1499,
+  "source": "Barrel_01",
+  "wall": false
+ },
+ "Tyre": {
+  "w": 0.605,
+  "h": 0.606,
+  "d": 0.166,
+  "tris": 899,
+  "source": "old_tyre",
+  "wall": false
+ },
+ "TrashBag": {
+  "w": 0.525,
+  "h": 0.575,
+  "d": 0.462,
+  "tris": 1499,
+  "source": "trashbag",
+  "wall": false
+ },
+ "Crate": {
+  "w": 0.82,
+  "h": 0.348,
+  "d": 0.408,
+  "tris": 1499,
+  "source": "wooden_crate_01",
+  "wall": false
+ },
+ "Cardboard": {
+  "w": 0.387,
+  "h": 0.34,
+  "d": 0.515,
+  "tris": 800,
+  "source": "cardboard_box_01",
+  "wall": false
+ },
+ "Planter": {
+  "w": 0.913,
+  "h": 0.425,
+  "d": 0.414,
+  "tris": 2500,
+  "source": "planter_box_01",
+  "wall": false
+ },
+ "PottedPlant": {
+  "w": 0.587,
+  "h": 1.357,
+  "d": 0.63,
+  "tris": 6000,
+  "source": "potted_plant_01",
+  "wall": false
+ },
+ "PicnicTable": {
+  "w": 2.241,
+  "h": 0.746,
+  "d": 3.022,
+  "tris": 3000,
+  "source": "wooden_picnic_table",
+  "wall": false
+ },
+ "CafeSet": {
+  "w": 0.742,
+  "h": 0.859,
+  "d": 1.718,
+  "tris": 3998,
+  "source": "outdoor_table_chair_set_01",
+  "wall": false
+ },
+ "WetFloorSign": {
+  "w": 0.3,
+  "h": 0.63,
+  "d": 0.359,
+  "tris": 228,
+  "source": "WetFloorSign_01",
+  "wall": false
+ }
+}

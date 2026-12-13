@@ -9,7 +9,9 @@ export type Interactable = {
   z: number;
 };
 
-export type Overlay = "map" | "journal" | "help" | "pause" | null;
+export type Overlay = "map" | "journal" | "help" | "credits" | "pause" | null;
+export type TimeOfDay = "day" | "sunset" | "night";
+export const TIMES: TimeOfDay[] = ["day", "sunset", "night"];
 
 type GameState = {
   started: boolean;
@@ -23,6 +25,9 @@ type GameState = {
   player: { x: number; z: number; yaw: number; heading: number };
   chunk: [number, number];
   visited: string[];
+  tod: TimeOfDay;
+  setTod: (t: TimeOfDay) => void;
+  cycleTod: () => void;
   start: () => void;
   setOverlay: (o: Overlay) => void;
   travel: (x: number, z: number) => void;
@@ -45,6 +50,9 @@ export const useGame = create<GameState>((set) => ({
   player: { x: 0, z: 10, yaw: 0, heading: 0 },
   chunk: [0, 0],
   visited: [],
+  tod: "sunset",
+  setTod: (tod) => set({ tod }),
+  cycleTod: () => set((s) => ({ tod: TIMES[(TIMES.indexOf(s.tod) + 1) % TIMES.length] })),
   start: () => set({ started: true }),
   setOverlay: (overlay) => set({ overlay, openRef: null }),
   travel: (x, z) => set({ teleport: { x, z }, overlay: null, openRef: null }),

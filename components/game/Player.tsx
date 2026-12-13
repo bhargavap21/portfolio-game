@@ -6,7 +6,7 @@ import { useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { POI_DOOR_OFFSET, interactables, live } from "./shared";
+import { POI_DOOR_OFFSET, interactables, live, touch } from "./shared";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, preloadHumans, type HumanHandle } from "./Human";
 
@@ -59,6 +59,7 @@ export default function Player() {
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
+  const autoOpened = useRef<string | null>(null);
 
   // Mouse look: pointer lock while playing, drag as a fallback.
   useEffect(() => {
@@ -76,7 +77,7 @@ export default function Player() {
     };
     const onDown = () => {
       const s = useGame.getState();
-      if (!s.started || s.openRef || s.overlay) return;
+      if (!s.started || s.openRef || s.overlay || touch.active) return;
       dragging = true;
       lockPointer(el);
     };
@@ -110,21 +111,31 @@ export default function Player() {
       useGame.getState().clearTeleport();
     }
 
-    // Arrow keys also turn the camera, for trackpads.
+    // Arrow keys also turn the camera, for trackpads; a drag on the right of a touch screen too.
     if (canMove) {
       if (keys.turnLeft) yaw.current += 2.2 * dt;
       if (keys.turnRight) yaw.current -= 2.2 * dt;
+      yaw.current -= touch.lookX * 0.006;
+      pitch.current = THREE.MathUtils.clamp(pitch.current + touch.lookY * 0.004, -0.15, 1.2);
     }
+    touch.lookX = touch.lookY = 0;
 
     let ix = 0;
     let iz = 0;
+    let analog = 1;
     if (canMove) {
       ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       iz = (keys.back ? 1 : 0) - (keys.forward ? 1 : 0);
+      if (touch.active && !ix && !iz) {
+        ix = touch.mx;
+        iz = touch.my;
+        analog = Math.min(1, Math.hypot(ix, iz));
+      }
     }
     const len = Math.hypot(ix, iz);
     const v = b.linvel();
-    const speed = keys.sprint ? RUN : WALK;
+    const sprint = keys.sprint || (touch.active && touch.run);
+    const speed = (sprint ? RUN : WALK) * analog;
     let vx = 0;
     let vz = 0;
     if (len > 0) {
@@ -160,7 +171,7 @@ export default function Player() {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       model.current.rotation.y = cur + d * Math.min(1, dt * 12);
       const moving = len > 0 && grounded;
-      const target = moving ? (keys.sprint ? 1 : 0.75) : 0;
+      const target = moving ? (sprint ? 1 : 0.75) : 0;
       moveAmt.current += (target - moveAmt.current) * Math.min(1, dt * 10);
       // One full stride per ~1.6 m walked, so feet don't skate.
       stride.current += Math.hypot(vx, vz) * dt * 1.9;
@@ -200,6 +211,14 @@ export default function Player() {
     }
     const g = useGame.getState();
     if (g.nearby?.id !== best?.id) g.setNearby(best);
+    // Walking onto a site's marker opens it, once per visit; step away to re-arm.
+    if (best && bestD < 1.5 && canMove && autoOpened.current !== best.id) {
+      autoOpened.current = best.id;
+      g.visit(best.id);
+      g.open(best.ref);
+      document.exitPointerLock?.();
+    }
+    if (autoOpened.current && best?.id !== autoOpened.current) autoOpened.current = null;
 
     // HUD position at ~12 Hz.
     if (state.clock.elapsedTime - lastHud.current > 0.08) {

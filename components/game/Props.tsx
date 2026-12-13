@@ -3,9 +3,15 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 
-/** Where one prop stands: position, yaw and uniform scale. */
-export type Placement = { x: number; z: number; rot: number; s?: number };
-export type PropName = "StreetLamp" | "Bench" | "Hydrant" | "TrashCan" | "Tree" | "TrafficLight";
+import street from "./street-props.json";
+import { registerLamp } from "./Lighting";
+
+/** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
+export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
+/** Procedural props (blender/props.py) and Poly Haven scans (blender/street_props.py). */
+export type PropName = "StreetLamp" | "Tree" | "TrafficLight" | keyof typeof street;
+export const STREET = street as Record<string, { w: number; h: number; d: number; wall: boolean }>;
+const fileOf = (name: string) => (name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
 type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
 
@@ -18,8 +24,46 @@ function partsOf(root: THREE.Object3D): Part[] {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const glow = /Glow|light_/.test(o.name) || (m.material as THREE.MeshStandardMaterial).emissiveIntensity > 0;
-    const material = (m.material as THREE.Material).clone();
-    if (glow) (material as THREE.MeshStandardMaterial).toneMapped = false;
+    const material = (m.material as THREE.MeshStandardMaterial).clone();
+    if (glow) material.toneMapped = false;
+    if (/LampGlow/.test(o.name)) registerLamp(material, Math.max(material.emissiveIntensity, 1) * 3);
+    // Baked leaf cards: cut out, two-sided, never sorted as transparent.
+    if (material.name === "Leaves") {
+      material.transparent = false;
+      material.alphaTest = 0.25;
+      material.side = THREE.DoubleSide;
+      material.color.set("#e2f0c8");
+      // A little light through the leaves, so the shaded underside isn't a black cut-out.
+      material.emissive.set("#ffffff");
+      material.emissiveMap = material.map;
+      material.emissiveIntensity = 0.12;
+      // Mipmaps average alpha away, so far trees go bald. Scale alpha up with the mip level (Golus).
+      material.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <alphatest_fragment>",
+          `#ifdef USE_MAP
+            vec2 texel = vMapUv * 1024.0;
+            float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
+            diffuseColor.a *= 1.0 + mip * 0.3;
+          #endif
+          // Fade the crown out right in front of the camera, so a tree between you and the camera
+          // turns to a few leaves instead of a wall of them.
+          diffuseColor.a *= smoothstep(2.0, 9.0, length(vViewPosition));
+          #include <alphatest_fragment>`,
+        );
+      };
+    } else if (/Bark|Trunk|Branch/i.test(material.name) && root.name !== "StreetLamp") {
+      // Bark: dither away up close for the same reason (no blending, so no sorting cost).
+      material.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <alphatest_fragment>",
+          `{ float k = smoothstep(1.5, 6.0, length(vViewPosition));
+             float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+             if (n > k) discard; }
+          #include <alphatest_fragment>`,
+        );
+      };
+    }
     out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow });
   });
   return out;
@@ -35,7 +79,7 @@ function PartInstances({ part, placements }: { part: Part; placements: Placement
     const up = new THREE.Vector3(0, 1, 0);
     placements.forEach((p, i) => {
       const s = p.s ?? 1;
-      m.compose(new THREE.Vector3(p.x, 0.11, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s, s));
+      m.compose(new THREE.Vector3(p.x, p.y ?? 0.11, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s, s));
       mesh.setMatrixAt(i, m.multiply(part.local));
     });
     mesh.count = placements.length;
@@ -53,24 +97,34 @@ function PartInstances({ part, placements }: { part: Part; placements: Placement
   );
 }
 
-/** Every placement of every prop in a handful of instanced draw calls. Models from blender/props.py. */
-export default function Props({ placements }: { placements: Record<PropName, Placement[]> }) {
-  const { scene } = useGLTF("/models/props.glb");
+/** Every placement of every prop in a handful of instanced draw calls. */
+export default function Props({ placements }: { placements: Partial<Record<PropName, Placement[]>> }) {
+  const proc = useGLTF("/models/props.glb").scene;
+  const scans = useGLTF("/models/street.glb").scene;
+  const trees = useGLTF("/models/trees.glb").scene;
   const parts = useMemo(() => {
-    const out = {} as Record<PropName, Part[]>;
-    (Object.keys(placements) as PropName[]).forEach((name) => {
-      const node = scene.getObjectByName(name);
-      out[name] = node ? partsOf(node) : [];
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene]);
+    const cache = new Map<string, Part[]>();
+    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees };
+    return (name: string) => {
+      if (!cache.has(name)) {
+        const file = fileOf(name);
+        // gltf-transform flattens trees.glb, so the whole file is the tree.
+        const node = file === "/models/trees.glb" ? files[file] : files[file].getObjectByName(name);
+        cache.set(name, node ? partsOf(node) : []);
+      }
+      return cache.get(name)!;
+    };
+  }, [proc, scans, trees]);
   return (
     <>
-      {(Object.keys(placements) as PropName[]).flatMap((name) =>
-        parts[name].map((part, i) => <PartInstances key={`${name}${i}-${placements[name].length}`} part={part} placements={placements[name]} />),
-      )}
+      {(Object.keys(placements) as PropName[]).flatMap((name) => {
+        const list = placements[name]!;
+        if (!list.length) return [];
+        return parts(name).map((part, i) => <PartInstances key={`${name}${i}-${list.length}`} part={part} placements={list} />);
+      })}
     </>
   );
 }
 useGLTF.preload("/models/props.glb");
+useGLTF.preload("/models/street.glb");
+useGLTF.preload("/models/trees.glb");

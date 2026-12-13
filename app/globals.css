@@ -19,7 +19,7 @@ a { color: var(--accent-2); }
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-.loading {
+.boot {
   position: fixed; inset: 0; display: grid; place-items: center;
   font-family: var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
 }
@@ -147,3 +147,50 @@ a { color: var(--accent-2); }
 .pause-menu .chip { text-align: center; padding: 11px; font-size: .95rem; }
 .pause-menu .play { margin-top: 0; }
 .hud-help .key { font-size: .75em; }
+
+/* Touch controls (phones and tablets) */
+.touch { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.touch-look { position: absolute; top: 70px; right: 0; bottom: 0; left: 40%; pointer-events: auto; touch-action: none; }
+.touch-stick {
+  position: absolute; left: 28px; bottom: 34px; width: 150px; height: 150px; pointer-events: auto; touch-action: none;
+  display: grid; place-items: center;
+}
+.touch-ring {
+  position: absolute; width: 124px; height: 124px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35); background: rgba(10,12,18,.28); backdrop-filter: blur(3px);
+}
+.touch-knob {
+  position: relative; width: 56px; height: 56px; border-radius: 50%;
+  background: rgba(255,255,255,.75); box-shadow: 0 2px 10px rgba(0,0,0,.4); pointer-events: none;
+}
+.touch-buttons { position: absolute; right: 18px; bottom: 30px; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+.touch-btn {
+  min-width: 78px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.25);
+  background: rgba(10,12,18,.55); color: #fff; font: inherit; font-size: .9rem; backdrop-filter: blur(4px);
+}
+.touch-btn.primary { background: var(--accent, #ffb347); color: #111; font-weight: 600; }
+.chip.tod { cursor: pointer; font: inherit; }
+.is-touch .hud-help, .is-touch .minimap { display: none; }
+.is-touch .hud-links { top: 12px; right: 12px; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
+.is-touch .hud-links .chip { padding: 6px 10px; font-size: .8rem; }
+
+/* Loading screen */
+.loading {
+  position: fixed; inset: 0; z-index: 40; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 40%, #232a3a, #0b0d12 70%); transition: opacity .6s ease;
+}
+.loading.done { opacity: 0; pointer-events: none; }
+.loading-box { width: min(360px, 80vw); text-align: center; color: #e8e3d8; }
+.loading-box p { margin: 0 0 14px; letter-spacing: .08em; text-transform: uppercase; font-size: .85rem; }
+.loading-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+.loading-bar div { height: 100%; background: linear-gradient(90deg, #ffb347, #ff6f61); transition: width .25s ease; }
+.loading-box small { display: block; margin-top: 10px; opacity: .65; font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.contact-links { display: flex; gap: 12px; margin-top: 18px; } .contact-links .chip { font-size: 1rem; padding: 12px 18px; }
+.credits-note { opacity: .8; font-size: .9rem; line-height: 1.5; }
+.credits { list-style: none; padding: 0; margin: 10px 0 0; max-height: 52vh; overflow: auto; columns: 2 280px; }
+.credits li { break-inside: avoid; margin-bottom: 8px; font-size: .88rem; }
+.credits small { display: block; opacity: .6; }
+.credits a, .credits-note a { color: inherit; }
+.linkish { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+.intro-progress { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; z-index: 41; pointer-events: none; }
+.intro-progress div { height: 100%; background: linear-gradient(90deg, #ffb347, #ff6f61); transition: width .25s ease; }
