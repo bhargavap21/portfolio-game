@@ -12,8 +12,9 @@ import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } 
 
 preloadHumans();
 
-const WALK = 5.5;
-const RUN = 11;
+// A jog by default and a sprint with Shift, close to the speeds the clips were made at, so feet do not skate.
+const WALK = 3.4;
+const RUN = 6.8;
 const JUMP = 6.5;
 const CAM_DIST = 7;
 const INTERACT_RADIUS = 3.2;

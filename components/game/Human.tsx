@@ -27,7 +27,7 @@ const url = (id: string) => `/models/people/${id}.glb`;
 
 /** Speeds the clips were authored at, in m/s, so feet don't skate when we play them faster. */
 const WALK_CLIP_SPEED = 1.45;
-const RUN_CLIP_SPEED = 4.2;
+const RUN_CLIP_SPEED = 2.67; // measured: the Run clip's hips travel 3.47 m per 1.30 s loop
 
 /**
  * Call every frame with the frame time, how fast the body moves over the ground (m/s) and, optionally,
@@ -125,6 +125,39 @@ function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.
   return m;
 }
 
+/**
+ * The capsule moves the body, so a clip must not. Some Mixamo clips travel even when downloaded
+ * "In Place" (our Run goes 3.5 m forward per loop, Start Walking 1.8 m), and three.js plays that
+ * as a slide forward and a snap back each loop: the player "teleports" as they run. Take the
+ * travel out of the hips: the two ground axes keep their sway, minus the straight-line drift
+ * from the first frame to the last; the height axis is left alone.
+ */
+const steadied = new WeakSet<THREE.AnimationClip>();
+function inPlace(clip: THREE.AnimationClip) {
+  if (steadied.has(clip)) return;
+  steadied.add(clip);
+  const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
+  if (!track) return;
+  const v = track.values;
+  const t = track.times;
+  const n = t.length;
+  if (n < 2) return;
+  // The height axis is the one far from zero on the first frame (the hips stand ~0.9 m up); the
+  // ground axes start near zero. (Mean values would pick the forward axis of a clip that travels.)
+  const first = [0, 1, 2].map((a) => Math.abs(v[a]));
+  const up = first.indexOf(Math.max(...first));
+  const span = t[n - 1] - t[0] || 1;
+  for (const a of [0, 1, 2]) {
+    if (a === up) continue;
+    const first = v[a];
+    const drift = v[(n - 1) * 3 + a] - first;
+    for (let i = 0; i < n; i++) v[i * 3 + a] -= drift * ((t[i] - t[0]) / span);
+    // A clip that ends somewhere else (a step-off) would still lean the body off the capsule:
+    // for those, pin the ground axes to where the clip starts.
+    if (Math.abs(drift) > 30) for (let i = 0; i < n; i++) v[i * 3 + a] = first;
+  }
+}
+
 const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [number, number, number] }>(function Human(
   { id, variant, scale },
   ref,
@@ -192,6 +225,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   );
 
   const rig = useMemo(() => {
+    animations.forEach(inPlace);
     const mixer = new THREE.AnimationMixer(body);
     const clip = (name: string) => {
       const c = animations.find((a) => a.name === name) ?? animations.find((a) => a.name.toLowerCase().includes(name.toLowerCase()));
@@ -205,21 +239,11 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     const idle = clip("Idle");
     const walk = clip("Walk");
     const run = clip("Run");
-    // Mixamo's "Start Walking" steps off from a standstill. It travels, so pin its hips in x/z:
-    // the capsule moves the body. Played once, then the walk loop takes over.
+    // Start walking steps off from a standstill. Played once, then the walk loop takes over.
     const startSrc = animations.find((a) => a.name === "StartWalk");
     let start: THREE.AnimationAction | null = null;
     if (startSrc) {
-      const c = startSrc.clone();
-      const hips = c.tracks.find((t) => /Hips\.position$/.test(t.name));
-      if (hips) {
-        const v = hips.values;
-        for (let i = 0; i < v.length; i += 3) {
-          v[i] = v[0];
-          v[i + 2] = v[2];
-        }
-      }
-      start = mixer.clipAction(c);
+      start = mixer.clipAction(startSrc);
       start.setLoop(THREE.LoopOnce, 1);
       start.clampWhenFinished = true;
       start.setEffectiveWeight(0);
@@ -229,14 +253,18 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   }, [body, animations]);
 
   useEffect(() => () => void rig.mixer.stopAllAction(), [rig]);
+  // The player's body, for playtests that check it stays on its capsule.
+  useEffect(() => {
+    if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body });
+  }, [id, body]);
 
   useImperativeHandle(
     ref,
     () => ({
       update(dt, speed, look = 0) {
-        // Target weights: idle below a stroll, walk up to ~2.5 m/s, then blend into the run.
+        // Target weights: idle below a stroll, walk up to ~2 m/s, then the run (a jog at 3.4, a sprint at 6.8).
         const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
-        const running = THREE.MathUtils.smoothstep(speed, 2.5, 5.5);
+        const running = THREE.MathUtils.smoothstep(speed, 2.0, 3.0);
         const target = { idle: 1 - moving, walk: moving * (1 - running), run: moving * running };
         const k = Math.min(1, dt * 8);
         // Stepping off after standing a while: lead with the start-walking clip for its first steps.
@@ -258,7 +286,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           rig[n]?.setEffectiveWeight(rig.w[n] * rest);
         }
         if (rig.walk) rig.walk.timeScale = THREE.MathUtils.clamp(speed / WALK_CLIP_SPEED, 0.6, 2.2);
-        if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 2.4);
+        if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 2.6);
         rig.mixer.update(dt);
         // Turn the head toward whoever they are looking at, on top of the clip, split over neck and head.
         head.cur += (THREE.MathUtils.clamp(look, -1.1, 1.1) - head.cur) * Math.min(1, dt * 5);
