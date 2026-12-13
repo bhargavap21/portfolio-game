@@ -16,7 +16,9 @@ preloadHumans();
 const WALK = 3.4;
 const RUN = 6.8;
 const JUMP = 6.5;
-const CAM_DIST = 7;
+// `?selfie` pulls the camera in close and low, for looking at the player's face in playtests.
+const SELFIE = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("selfie");
+const CAM_DIST = SELFIE ? 1.5 : 7;
 const INTERACT_RADIUS = 3.2;
 const TALK_RADIUS = 2.4;
 
@@ -56,7 +58,7 @@ export default function Player() {
   const { rapier, world: physics } = useRapier();
   const { camera, gl } = useThree();
   const yaw = useRef(0);
-  const pitch = useRef(0.35);
+  const pitch = useRef(SELFIE ? -0.1 : 0.35);
   const facing = useRef(Math.PI);
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
@@ -186,7 +188,7 @@ export default function Player() {
     live.speed = grounded ? Math.hypot(vx, vz) : 0;
 
     // Third-person camera, pulled in when a wall is between it and the player.
-    head.set(p.x, p.y + 1.1, p.z);
+    head.set(p.x, p.y + (SELFIE ? 0.72 : 1.1), p.z);
     dir.set(Math.sin(yaw.current) * Math.cos(pitch.current), Math.sin(pitch.current), Math.cos(yaw.current) * Math.cos(pitch.current));
     const camWant = camFar ? CAM_DIST * 1.9 : CAM_DIST;
     let dist = camWant;

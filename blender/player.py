@@ -12,12 +12,14 @@ What it does, on top of the plain conversion in people.py:
 - projects the face from the photo onto the head, front-facing triangles only, faded out at the
   hairline, ears and jaw so it blends into the body texture, with the base mouth kept (a painted
   smile on a closed mesh mouth looks wrong up close);
-- makes the T-shirt plain white and the hair near-black and fuller.
+- makes the T-shirt plain white, and replaces the straight hair with a head of dark curls (a short
+  cap for the faded sides, loose curls on top and a fringe over the forehead), from the side and
+  back photos.
 
 Height and build are not baked in: the anims move the hips in absolute metres, so the body is scaled
 as a whole at run time (PLAYER_SCALE in components/game/Human.tsx).
 
-Landmarks: MESH_* are where Ch42's eyes and mouth sit seen from the front, in metres (x, z). PHOTO_*
+Landmarks: MESH_LM and PHOTO_LM are the same face points on the base mesh (front view, metres) and on
 are the same points on the photo, as fractions of its width and height; measure them again for a new
 photo (--eyes-mouth x1,y1,x2,y2,x3,y3).
 """
@@ -32,15 +34,34 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from people import import_fbx, strip_prefixes  # noqa: E402
 
-MESH_LEFT_EYE = (-0.030, 1.651)
-MESH_RIGHT_EYE = (0.031, 1.651)
-MESH_MOUTH = (0.0, 1.575)
-# Bhargava's photo (4284 x 5712): image-left eye, image-right eye, mouth centre.
-PHOTO_POINTS = (0.4488, 0.4924, 0.5388, 0.4924, 0.4944, 0.5570)
+# Landmarks: the same points on the base mesh seen from the front (x, z in metres) and on the photo
+# (fractions of its width and height). They drive both the reshaping of the head and the projection.
+MESH_LM = {
+    "leye": (-0.030, 1.651), "reye": (0.031, 1.651),
+    "leo": (-0.045, 1.651), "lei": (-0.016, 1.649), "rei": (0.016, 1.649), "reo": (0.046, 1.651),
+    "lbrow": (-0.030, 1.6675), "rbrow": (0.031, 1.6675),
+    "nose": (0.0, 1.6075),
+    "lmc": (-0.0225, 1.576), "rmc": (0.0225, 1.576), "ulip": (0.0, 1.5825), "llip": (0.0, 1.5675),
+    "chin": (0.0, 1.530), "lcheek": (-0.0625, 1.575), "rcheek": (0.0625, 1.575),
+    "ljaw": (-0.050, 1.545), "rjaw": (0.050, 1.545),
+}
+# Bhargava's photo (4284 x 5712).
+PHOTO_LM = {
+    "leye": (0.4500, 0.4916), "reye": (0.5349, 0.4912),
+    "leo": (0.4327, 0.4924), "lei": (0.4666, 0.4933), "rei": (0.5177, 0.4924), "reo": (0.5516, 0.4912),
+    "lbrow": (0.4483, 0.4720), "rbrow": (0.5405, 0.4720),
+    "nose": (0.4944, 0.5278),
+    "lmc": (0.4444, 0.5553), "rmc": (0.5405, 0.5541), "ulip": (0.4944, 0.5449), "llip": (0.4944, 0.5720),
+    "chin": (0.4944, 0.6040), "lcheek": (0.4055, 0.5582), "rcheek": (0.5832, 0.5582),
+    "ljaw": (0.4183, 0.5886), "rjaw": (0.5705, 0.5886),
+}
+# How far the head is reshaped toward the photo's proportions (0 keeps the base face, 1 matches).
+MORPH = 0.45
 # Face area to take from the photo, as an ellipse in photo fractions: centre x, y and radii.
 PHOTO_FACE = (0.4944, 0.5270, 0.0833, 0.0770)
 PHOTO_MOUTH = (0.4944, 0.5582, 0.0, 0.0)
 SKIN_PATCHES = ((0.4444, 0.5249), (0.5444, 0.5249))  # cheeks, below each eye
+SKIN_LIFT = 1.3
 SHIRT = np.array([0.90, 0.90, 0.885])
 HAIR = np.array([0.045, 0.036, 0.030])
 
@@ -99,6 +120,169 @@ def world_mesh(obj):
     return co, nr, tris
 
 
+def tps_fit(src, dst):
+    """Thin-plate spline from 2D points src to dst; returns a function mapping (N, 2) arrays."""
+    src = np.asarray(src, float)
+    dst = np.asarray(dst, float)
+    n = len(src)
+
+    def U(r):
+        return np.where(r > 0, r * r * np.log(r + 1e-12), 0.0)
+
+    K = U(np.linalg.norm(src[:, None] - src[None], axis=-1))
+    P = np.c_[np.ones(n), src]
+    L = np.zeros((n + 3, n + 3))
+    L[:n, :n] = K + np.eye(n) * 1e-9
+    L[:n, n:] = P
+    L[n:, :n] = P.T
+    W = np.linalg.solve(L, np.r_[dst, np.zeros((3, 2))])
+
+    def f(q):
+        q = np.atleast_2d(np.asarray(q, float))
+        return U(np.linalg.norm(q[:, None] - src[None], axis=-1)) @ W[:n] + np.c_[np.ones(len(q)), q] @ W[n:]
+
+    return f
+
+
+def similarity(src, dst):
+    """Least-squares scale + rotation + shift taking src to dst (Umeyama)."""
+    src = np.asarray(src, float)
+    dst = np.asarray(dst, float)
+    ms, md = src.mean(0), dst.mean(0)
+    a, b = src - ms, dst - md
+    u, sv, vt = np.linalg.svd(b.T @ a)
+    d = np.sign(np.linalg.det(u @ vt))
+    R = u @ np.diag([1, d]) @ vt
+    sc = (sv * [1, d]).sum() / (a**2).sum()
+    return lambda q: (np.asarray(q, float) - ms) @ (sc * R).T + md
+
+
+def reshape_head(objs, field):
+    """Move every head vertex (body, lashes, hair) in x and z by the field, fading out down the neck."""
+    for o in objs:
+        mw = np.array(o.matrix_world)
+        co = np.array([tuple(v.co) for v in o.data.vertices])
+        wc = (np.c_[co, np.ones(len(co))] @ mw.T)[:, :3]
+        w = np.clip((wc[:, 2] - 1.46) / 0.07, 0, 1)
+        w = w * w * (3 - 2 * w)
+        d = field(wc[:, [0, 2]])
+        wc[:, 0] += d[:, 0] * w
+        wc[:, 2] += d[:, 1] * w
+        lc = (np.c_[wc, np.ones(len(wc))] @ np.linalg.inv(mw).T)[:, :3]
+        o.data.vertices.foreach_set("co", lc.ravel())
+        o.data.update()
+
+
+def skin_to_head(ob, arm, n):
+    ob.parent = arm
+    ob.matrix_parent_inverse.identity()
+    g = ob.vertex_groups.new(name="Head")
+    g.add(list(range(n)), 1.0, "REPLACE")
+    ob.modifiers.new("Armature", "ARMATURE").object = arm
+
+
+def hair_material(name, rough):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (0.010, 0.0075, 0.006, 1)
+    bsdf.inputs["Roughness"].default_value = rough
+    return mat
+
+
+def curls(body, arm, count=760, fringe=220, seed=7):
+    """A head of tight dark curls: a short dark cap over the scalp (the faded sides), and curls on
+    top, at the back and falling over the forehead, as in Bhargava's photos."""
+    rng = np.random.default_rng(seed)
+    mw = np.array(body.matrix_world)
+    inv = np.linalg.inv(np.array(arm.matrix_world))
+    co = np.array([tuple(v.co) for v in body.data.vertices])
+    wc = (np.c_[co, np.ones(len(co))] @ mw.T)[:, :3]
+    centre = np.array([0.0, -0.005, 1.655])
+    rel = wc - centre
+    dist = np.linalg.norm(rel, axis=1)
+    x, y, z = rel[:, 0], rel[:, 1], rel[:, 2]
+    head = (dist > 0.07) & (dist < 0.14)
+    # Where hair grows: above the hairline at the front, above and behind the ears, down to the nape.
+    scalp = head & ((z > 0.040) | ((y > -0.005) & (z > -0.045)) | ((np.abs(x) > 0.05) & (z > 0.012) & (y > -0.07)))
+    scalp &= ~((np.abs(x) > 0.066) & (z < 0.045) & (y < 0.03))  # not the ears
+    top = head & ((z > 0.045) | ((y > 0.02) & (z > -0.02)))  # curls; the sides stay short
+
+    # The cap: the scalp's own faces, lifted 5 mm.
+    nrm = rel / dist[:, None]
+    idx = {}
+    cv, cf = [], []
+    for poly in body.data.polygons:
+        vs = list(poly.vertices)
+        if all(scalp[v] for v in vs):
+            for v in vs:
+                if v not in idx:
+                    idx[v] = len(cv)
+                    cv.append(wc[v] + nrm[v] * 0.005)
+            cf.append(tuple(idx[v] for v in vs))
+    cap = bpy.data.meshes.new("HairCap")
+    cap.from_pydata([tuple(p) for p in (np.c_[np.array(cv), np.ones(len(cv))] @ inv.T)[:, :3]], [], cf)
+    cap.materials.append(hair_material("HairCap", 0.8))
+    for p in cap.polygons:
+        p.use_smooth = True
+    cob = bpy.data.objects.new("Ch42_HairCap", cap)
+    bpy.context.scene.collection.objects.link(cob)
+    skin_to_head(cob, arm, len(cv))
+
+    roots = wc[top]
+    rn = nrm[top]
+    # The fringe: curls rooted along the front hairline that fall over the forehead.
+    hairline = head & (y < -0.045) & (z > 0.045) & (z < 0.075)
+    roots = np.r_[roots, wc[hairline]]
+    rn = np.r_[rn, nrm[hairline]]
+    n_top = int(top.sum())
+    picks = np.r_[rng.integers(0, n_top, count), rng.integers(n_top, len(roots), fringe)]
+    verts, faces = [], []
+    SIDES, SEG = 3, 16
+    for j in picks:
+        n = rn[j]
+        front = j >= n_top or (n[1] < -0.4 and n[2] > 0.15)
+        lift = rng.uniform(0.002, 0.016)  # curls stack: some sit on the cap, some on other curls
+        root = roots[j] + n * lift
+        length = rng.uniform(0.04, 0.07) * (0.85 if front else 1)
+        turns = rng.uniform(1.3, 2.3)
+        radius = rng.uniform(0.009, 0.015)
+        thick = rng.uniform(0.0022, 0.0032)
+        # Mostly along the head (curls pile up rather than stick out), falling forward at the fringe.
+        down = np.array([0.0, -0.8, -0.55]) if front else np.array([0.0, 0.35, -0.6])
+        d = n * rng.uniform(0.15, 0.45) + down * rng.uniform(0.5, 1.0) + rng.normal(0, 0.3, 3)
+        d /= np.linalg.norm(d)
+        u = np.cross(d, n)
+        if np.linalg.norm(u) < 1e-3:
+            u = np.cross(d, [1.0, 0, 0])
+        u /= np.linalg.norm(u)
+        v = np.cross(d, u)
+        ph = rng.uniform(0, 2 * np.pi)
+        base = len(verts)
+        for i in range(SEG + 1):
+            t = i / SEG
+            th = ph + 2 * np.pi * turns * t
+            c = root + d * length * t + radius * (np.cos(th) * u + np.sin(th) * v)
+            r = thick * (1 - 0.4 * t)
+            for k in range(SIDES):
+                a = 2 * np.pi * k / SIDES
+                verts.append(c + r * (np.cos(a) * u + np.sin(a) * v))
+        for i in range(SEG):
+            for k in range(SIDES):
+                a0 = base + i * SIDES + k
+                a1 = base + i * SIDES + (k + 1) % SIDES
+                faces.append((a0, a1, a1 + SIDES, a0 + SIDES))
+    me = bpy.data.meshes.new("Curls")
+    me.from_pydata([tuple(p) for p in (np.c_[np.array(verts), np.ones(len(verts))] @ inv.T)[:, :3]], [], faces)
+    me.materials.append(hair_material("Curls", 0.5))
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new("Ch42_Curls", me)
+    bpy.context.scene.collection.objects.link(ob)
+    skin_to_head(ob, arm, len(verts))
+    print(f"hair: cap {len(cf)} faces, {count} curls, {len(faces) * 2} triangles")
+
+
 def ellipse(shape, c, r, soft):
     h, w = shape
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -111,10 +295,8 @@ def main():
     ap.add_argument("--fbx", required=True)
     ap.add_argument("--photo", required=True)
     ap.add_argument("--out", default="public/models/people/player.glb")
-    ap.add_argument("--eyes-mouth", help="x1,y1,x2,y2,x3,y3 as photo fractions")
     ap.add_argument("--preview", help="write the edited body texture here too, to look at")
     a = ap.parse_args()
-    pts = [float(v) for v in a.eyes_mouth.split(",")] if a.eyes_mouth else PHOTO_POINTS
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objs = import_fbx(a.fbx)
@@ -131,6 +313,21 @@ def main():
 
     photo = cv2.cvtColor(cv2.imread(a.photo, cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB).astype(np.float32) / 255
     ph, pw = photo.shape[:2]
+
+    # 0. Reshape the head toward the photo's proportions: the photo's landmarks, brought into the
+    #    mesh's frame by the best scale/rotation/shift, give where each mesh landmark should go.
+    names = list(MESH_LM)
+    M = np.array([MESH_LM[k] for k in names])
+    P = np.array([(PHOTO_LM[k][0] * pw, -PHOTO_LM[k][1] * ph) for k in names])  # y up, like z
+    T = M + MORPH * (similarity(P, M)(P) - M)
+    # Fixed anchors around the head keep the neck, crown and ears where they are.
+    anchors = np.array([[x, 1.47] for x in (-0.09, -0.05, 0.0, 0.05, 0.09)] + [[0, 1.81], [-0.07, 1.77], [0.07, 1.77], [-0.11, 1.62], [0.11, 1.62]])
+    field = tps_fit(np.r_[M, anchors], np.r_[T - M, np.zeros_like(anchors)])
+    heads = [o for n, o in meshes.items() if any(k in n for k in ("Body", "Eyelash"))]
+    reshape_head(heads, field)
+    print("landmarks moved by up to", round(float(np.abs(T - M).max()) * 1000, 1), "mm")
+    # Projection: from the reshaped mesh (landmarks now at T) back to photo pixels.
+    to_photo_tps = tps_fit(T, np.c_[P[:, 0], -P[:, 1]])
 
     img = diffuse_of(body)
     tex = img_array(img)
@@ -170,10 +367,6 @@ def main():
     rgb[tone] = to_srgb(to_lin(rgb[tone]) * gain)
 
     # 3. The face: front-facing head triangles take their colour from the photo.
-    sx, sy = pw, ph
-    src = np.float32([[MESH_LEFT_EYE[0], MESH_LEFT_EYE[1]], [MESH_RIGHT_EYE[0], MESH_RIGHT_EYE[1]], [MESH_MOUTH[0], MESH_MOUTH[1]]])
-    dst = np.float32([[pts[0] * sx, pts[1] * sy], [pts[2] * sx, pts[3] * sy], [pts[4] * sx, pts[5] * sy]])
-    to_photo = cv2.getAffineTransform(src, dst)
     weight = ellipse((ph, pw), PHOTO_FACE[:2], PHOTO_FACE[2:], 0.25)
     if PHOTO_MOUTH[2]:
         weight *= 1 - ellipse((ph, pw), PHOTO_MOUTH[:2], PHOTO_MOUTH[2:], 0.6)
@@ -188,7 +381,7 @@ def main():
         if facing < 0.25:
             continue
         f = float(np.clip((facing - 0.25) / 0.4, 0, 1))
-        sp = np.float32([to_photo @ np.array([q[0], q[2], 1.0]) for q in p])
+        sp = np.float32(to_photo_tps(p[:, [0, 2]]))
         dp = np.float32([[u * W, (1 - v) * H] for u, v in uvs])
         x0, y0 = np.floor(dp.min(0)).astype(int) - 1
         x1, y1 = np.ceil(dp.max(0)).astype(int) + 2
@@ -208,6 +401,9 @@ def main():
     w = acc[..., 3:4]
     rgb = rgb * (1 - w) + acc[..., :3] * w
 
+    # The photo was taken in flat, bright overcast light; the game's sun and sky darken skin more than
+    # that, so lift all of it a little (face included) to read as the same tone in the city.
+    rgb[tone] = to_srgb(to_lin(rgb[tone]) * SKIN_LIFT)
     tex[..., :3] = np.clip(rgb, 0, 1)
     put_array(img, tex)
     if a.preview:
@@ -241,15 +437,12 @@ def main():
     base = ht[solid, :3].mean(0)
     ht[..., :3] = to_srgb(to_lin(ht[..., :3]) * (to_lin(HAIR) / np.maximum(to_lin(base), 1e-4)))
     put_array(himg, ht)
-    mw = np.array(hair.matrix_world)
-    inv = np.linalg.inv(mw)
-    hc = np.array([tuple(v.co) for v in hair.data.vertices])
-    wc = (np.c_[hc, np.ones(len(hc))] @ mw.T)[:, :3]
-    centre = np.array([0.0, -0.02, 1.64])
-    wc = centre + (wc - centre) * np.array([1.12, 1.10, 1.07])
-    lc = (np.c_[wc, np.ones(len(wc))] @ inv.T)[:, :3]
-    hair.data.vertices.foreach_set("co", lc.ravel())
-    hair.data.update()
+    # The base character's straight hair is replaced by the curls below (its lashes stay).
+    bpy.data.objects.remove(hair, do_unlink=True)
+
+    # 6. Curls: Bhargava's hair is a full head of tight dark curls, which no Mixamo body has.
+    #    Grow a few hundred small helical tubes from the scalp, skinned to the head bone.
+    curls(body, arm)
 
     # Textures: the face texture stays sharper than the rest.
     for im in bpy.data.images:
