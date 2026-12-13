@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 
 import street from "./street-props.json";
+import { registerLamp } from "./Lighting";
 
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
 export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
@@ -25,6 +26,7 @@ function partsOf(root: THREE.Object3D): Part[] {
     const glow = /Glow|light_/.test(o.name) || (m.material as THREE.MeshStandardMaterial).emissiveIntensity > 0;
     const material = (m.material as THREE.MeshStandardMaterial).clone();
     if (glow) material.toneMapped = false;
+    if (/LampGlow/.test(o.name)) registerLamp(material, Math.max(material.emissiveIntensity, 1) * 3);
     // Baked leaf cards: cut out, two-sided, never sorted as transparent.
     if (material.name === "Leaves") {
       material.transparent = false;

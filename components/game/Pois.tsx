@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { buildingGeometry, useFacadeTextures } from "./City";
+import { buildingGeometry, groundGrime, useFacadeTextures, useSurface } from "./City";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -32,6 +32,7 @@ function Box({ p, s, color, glass, glow }: { p: [number, number, number]; s: [nu
     const t = tex[glass ? 3 : 1];
     const m = new THREE.MeshStandardMaterial({ color, ...t, roughness: 1, metalness: glass ? 0.35 : 0, emissive: "#ffd39a", emissiveIntensity: 0.9 });
     registerGlow(m, 1.6);
+    groundGrime(m);
     const roof = new THREE.MeshStandardMaterial({ color: "#3b3f47", roughness: 1 });
     return [m, m, roof, roof, m, m];
   }, [facade, tex, glass, color]);
@@ -156,6 +157,7 @@ function Site({ poi }: { poi: Poi }) {
   const beam = useRef<THREE.Mesh>(null);
   const [labelVisible, setLabelVisible] = useState(false);
   const reading = useGame((s) => s.openRef !== null);
+  const plaza = useSurface("plaza", 36, 36, 2.5);
 
   useFrame(() => {
     const d = Math.hypot(live.pos.x - x, live.pos.z - z);
@@ -168,9 +170,8 @@ function Site({ poi }: { poi: Poi }) {
   return (
     <group position={[x, 0, z]}>
       {/* Plaza */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.12} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.12} receiveShadow material={plaza}>
         <planeGeometry args={[36, 36]} />
-        <meshStandardMaterial color="#c9c4b8" />
       </mesh>
       <RigidBody type="fixed" colliders="cuboid">
         <Building poi={poi} />

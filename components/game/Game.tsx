@@ -14,9 +14,9 @@ import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
 import Effects from "./Effects";
 import Lighting from "./Lighting";
-
-/** `?q=low` skips post-processing for slow machines. */
-const LOW = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("q") === "low";
+import Loading from "./Loading";
+import ContactBooth from "./ContactBooth";
+import { LOW, budget } from "./shared";
 
 export default function Game() {
   const keyMap = useMemo<KeyboardControlsEntry[]>(
@@ -81,6 +81,9 @@ export default function Game() {
         case "KeyT":
           s.cycleTod();
           break;
+        case "KeyI":
+          toggle("credits");
+          break;
         case "Escape":
           if (s.openRef) s.open(null);
           else if (s.overlay) s.setOverlay(null);
@@ -113,7 +116,7 @@ export default function Game() {
         <Canvas
           frameloop={frozen ? "never" : "always"}
           shadows
-          dpr={[1, 1.75]}
+          dpr={budget.dpr}
           camera={{ fov: 60, near: 0.1, far: 420, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
           onCreated={({ gl }) => {
@@ -123,15 +126,16 @@ export default function Game() {
           }}
         >
           <Suspense fallback={null}>
-            <Lighting />
+            <Lighting shadowSize={budget.shadowSize} />
           </Suspense>
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep="vary" paused={frozen}>
               <City />
               <Home />
+              <ContactBooth />
               <Pois />
               <Traffic />
-              <Pedestrians />
+              <Pedestrians count={budget.crowd} />
               <Player />
             </Physics>
           </Suspense>
@@ -139,6 +143,7 @@ export default function Game() {
         </Canvas>
       </KeyboardControls>
       <Hud />
+      <Loading />
     </div>
   );
 }

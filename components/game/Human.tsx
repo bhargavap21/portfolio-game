@@ -9,7 +9,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
  *
  * Every body is /models/people/<id>.glb: one skinned mesh on a Mixamo skeleton whose
  * bone names have had their "mixamorig:" prefix stripped, in metres, feet at y = 0,
- * facing +z. The clips live once in /models/people/anims.glb ("Idle", "Walk", "Run")
+ * facing +z. The clips live once in /models/people/anims.glb ("Idle", "Walk", "Run", "StartWalk")
  * and drive any body, because every body shares the bone names.
  *
  * Empty until the converted files are committed; callers fall back to the blocky Character.
@@ -54,7 +54,7 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
   const rig = useMemo(() => {
     const mixer = new THREE.AnimationMixer(body);
     const clip = (name: string) => {
-      const c = animations.find((a) => a.name.toLowerCase().includes(name.toLowerCase()));
+      const c = animations.find((a) => a.name === name) ?? animations.find((a) => a.name.toLowerCase().includes(name.toLowerCase()));
       if (!c) return null;
       // Walk and run are downloaded "In Place", so the capsule, not the clip, moves the body.
       const a = mixer.clipAction(c);
@@ -65,8 +65,27 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
     const idle = clip("Idle");
     const walk = clip("Walk");
     const run = clip("Run");
+    // Mixamo's "Start Walking" steps off from a standstill. It travels, so pin its hips in x/z:
+    // the capsule moves the body. Played once, then the walk loop takes over.
+    const startSrc = animations.find((a) => a.name === "StartWalk");
+    let start: THREE.AnimationAction | null = null;
+    if (startSrc) {
+      const c = startSrc.clone();
+      const hips = c.tracks.find((t) => /Hips\.position$/.test(t.name));
+      if (hips) {
+        const v = hips.values;
+        for (let i = 0; i < v.length; i += 3) {
+          v[i] = v[0];
+          v[i + 2] = v[2];
+        }
+      }
+      start = mixer.clipAction(c);
+      start.setLoop(THREE.LoopOnce, 1);
+      start.clampWhenFinished = true;
+      start.setEffectiveWeight(0);
+    }
     idle?.setEffectiveWeight(1);
-    return { mixer, idle, walk, run, w: { idle: 1, walk: 0, run: 0 } };
+    return { mixer, idle, walk, run, start, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0 } };
   }, [body, animations]);
 
   useEffect(() => () => void rig.mixer.stopAllAction(), [rig]);
@@ -80,9 +99,23 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
         const running = THREE.MathUtils.smoothstep(speed, 2.5, 5.5);
         const target = { idle: 1 - moving, walk: moving * (1 - running), run: moving * running };
         const k = Math.min(1, dt * 8);
+        // Stepping off after standing a while: lead with the start-walking clip for its first steps.
+        if (speed < 0.15) rig.still += dt;
+        else if (rig.still > 0.5 && running < 0.5 && rig.start) {
+          rig.start.reset().play();
+          rig.start.time = 0.25;
+          rig.start.timeScale = 1.5;
+          rig.startW = 1;
+          rig.still = 0;
+        } else rig.still = 0;
+        if (rig.start) {
+          rig.startW = rig.start.isRunning() && rig.start.time < 1.6 && speed > 0.15 ? rig.startW : Math.max(0, rig.startW - dt * 4);
+          rig.start.setEffectiveWeight(rig.startW);
+        }
+        const rest = 1 - rig.startW;
         for (const n of ["idle", "walk", "run"] as const) {
           rig.w[n] += (target[n] - rig.w[n]) * k;
-          rig[n]?.setEffectiveWeight(rig.w[n]);
+          rig[n]?.setEffectiveWeight(rig.w[n] * rest);
         }
         if (rig.walk) rig.walk.timeScale = THREE.MathUtils.clamp(speed / WALK_CLIP_SPEED, 0.6, 2.2);
         if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 2.4);

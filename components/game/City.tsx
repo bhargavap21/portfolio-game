@@ -7,10 +7,11 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { BLOCK, CHUNK, ROAD, chunkOf, live, reservedChunks } from "./shared";
+import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks } from "./shared";
 import Props, { STREET, type Placement, type PropName } from "./Props";
 import { dashTexture, windowGlowTexture, windowTexture } from "./textures";
 import { registerGlow } from "./Lighting";
+import StreetLights from "./StreetLights";
 
 /* ---------- Deterministic chunk layout ---------- */
 
@@ -153,18 +154,21 @@ function chunkData(cx: number, cz: number): ChunkData {
 /* ---------- Shared geometry and materials ---------- */
 
 /** Baked in Blender by blender/facades.py: a 4 x 4 bay wall section, 12 m x 14 m. */
-export const STYLES = ["brick", "concrete", "stucco", "glass"] as const;
+export const STYLES = ["brick", "concrete", "stucco", "glass", "darkbrick", "redbrick"] as const;
 const FACADE_W = 12;
 const FACADE_H = 14;
 // Light tints so two brick towers side by side don't read as clones.
 const TONES = [
   { style: 0, tint: "#ffffff" },
-  { style: 0, tint: "#e9ddd2" },
+  { style: 0, tint: "#eadfd6" },
   { style: 1, tint: "#ffffff" },
   { style: 1, tint: "#dfe4ea" },
   { style: 2, tint: "#ffffff" },
-  { style: 2, tint: "#f3e6da" },
+  { style: 2, tint: "#f6e2cf" },
   { style: 3, tint: "#ffffff" },
+  { style: 4, tint: "#ffffff" },
+  { style: 5, tint: "#ffffff" },
+  { style: 5, tint: "#f0e4dc" },
 ];
 
 export function useFacadeTextures() {
@@ -201,6 +205,21 @@ export function useGroundTextures() {
   }, [tex]);
 }
 
+/** A scanned-surface material for a w x d metre patch, one texture tile per `metres`. */
+export function useSurface(kind: (typeof SURFACES)[number], w: number, d: number, metres: number) {
+  const ground = useGroundTextures();
+  return useMemo(() => {
+    const t = ground[kind];
+    const maps = [t.albedo, t.normal, t.arm].map((src) => {
+      const c = src.clone();
+      c.repeat.set(w / metres, d / metres);
+      c.needsUpdate = true;
+      return c;
+    });
+    return new THREE.MeshStandardMaterial({ map: maps[0], normalMap: maps[1], aoMap: maps[2], roughnessMap: maps[2], metalnessMap: maps[2], metalness: 1, roughness: 1 });
+  }, [ground, kind, w, d, metres]);
+}
+
 function useMaterials() {
   const facadeTex = useFacadeTextures();
   const ground = useGroundTextures();
@@ -219,7 +238,10 @@ function useMaterials() {
         emissiveIntensity: 0.9,
       });
     });
-    facades.forEach((m) => registerGlow(m, 1.6));
+    facades.forEach((m) => {
+      registerGlow(m, 1.6);
+      groundGrime(m);
+    });
     const roof = new THREE.MeshStandardMaterial({ color: "#3b3f47", roughness: 1 });
     // Scanned ground (Poly Haven, baked by blender/surfaces.py), one tile per `metres`.
     const surface = (kind: keyof typeof ground, span: number, metres: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
@@ -246,13 +268,25 @@ function useMaterials() {
     const asphalt = surface("asphalt", CHUNK, 5);
     const sidewalk = surface("sidewalk", BLOCK + 3, 3.2);
     const grass = surface("grass", BLOCK, 3);
-    const dash = new THREE.MeshStandardMaterial({ map: dashTexture(), transparent: true, roughness: 1, depthWrite: false });
+    const dash = new THREE.MeshStandardMaterial({ map: dashTexture(), color: "#b8ab86", opacity: 0.7, transparent: true, roughness: 0.9, depthWrite: false });
     const trunk = new THREE.MeshStandardMaterial({ color: "#5a3d2b" });
     const leaves = new THREE.MeshStandardMaterial({ color: "#3e6b35", flatShading: true });
     return { facades, roof, asphalt, sidewalk, grass, dash, trunk, leaves };
   }, [facadeTex, ground]);
 }
 type Mats = ReturnType<typeof useMaterials>;
+
+/** Street grime: walls darken toward the pavement, as real ones do (splash, soot, damp). */
+export function groundGrime(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vWorldY;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWorldY = (modelMatrix * vec4(transformed, 1.0)).y;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vWorldY;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 3.2, vWorldY));");
+  };
+}
 
 /** A box whose facade UVs repeat one window per ~3 m, so tall towers keep the same window size. */
 const geoCache = new Map<string, THREE.BoxGeometry>();
@@ -368,7 +402,7 @@ export default function City() {
     if (cx !== cur[0] || cz !== cur[1]) setChunk([cx, cz]);
   });
 
-  const R = world.viewRadius;
+  const R = world.viewRadius - budget.viewRadiusCut;
   const list: { cx: number; cz: number; near: boolean }[] = [];
   for (let dx = -R; dx <= R; dx++) {
     for (let dz = -R; dz <= R; dz++) {
@@ -396,6 +430,7 @@ export default function City() {
   return (
     <>
       <Props placements={placements} />
+      <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
       {list.map((c) => (
         <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
       ))}

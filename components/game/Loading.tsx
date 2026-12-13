@@ -1,0 +1,35 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useProgress } from "@react-three/drei";
+
+/**
+ * Covers the city while its models, textures and sky download, with a real progress bar
+ * (files loaded out of files requested, from three's loading manager).
+ */
+export default function Loading() {
+  const { active, progress, loaded, total, item } = useProgress();
+  const [gone, setGone] = useState(false);
+  const done = !active && total > 0 && progress >= 100;
+
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setGone(true), 700);
+    return () => clearTimeout(t);
+  }, [done]);
+
+  if (gone) return null;
+  const name = item ? item.split("/").pop()?.split("?")[0] : "";
+  return (
+    <div className={`loading${done ? " done" : ""}`} role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
+      <div className="loading-box">
+        <p>Building the city</p>
+        <div className="loading-bar">
+          <div style={{ width: `${progress}%` }} />
+        </div>
+        <small>
+          {Math.round(progress)}% · {loaded} of {Math.max(total, loaded)} files{name ? ` · ${name}` : ""}
+        </small>
+      </div>
+    </div>
+  );
+}

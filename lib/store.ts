@@ -9,7 +9,7 @@ export type Interactable = {
   z: number;
 };
 
-export type Overlay = "map" | "journal" | "help" | "pause" | null;
+export type Overlay = "map" | "journal" | "help" | "credits" | "pause" | null;
 export type TimeOfDay = "day" | "sunset" | "night";
 export const TIMES: TimeOfDay[] = ["day", "sunset", "night"];
 

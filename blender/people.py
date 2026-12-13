@@ -21,7 +21,7 @@ import sys
 import bpy
 
 PREFIX = re.compile(r"^mixamorig\d*:")
-CLIPS = {"idle": "Idle", "walk": "Walk", "run": "Run"}
+CLIPS = {"start": "StartWalk", "idle": "Idle", "walk": "Walk", "run": "Run"}  # "start" first: "Start Walking" also says walk
 
 
 def reset():
@@ -96,7 +96,7 @@ def animations(folder, out):
     for f in files:
         name = clip_name(f)
         if not name:
-            print(f"skipping {f}: name it Idle / Walking / Running")
+            print(f"skipping {f}: name it Idle / Walking / Running / Start Walking")
             continue
         objs = import_fbx(os.path.join(folder, f))
         arm = next(o for o in objs if o.type == "ARMATURE")
@@ -137,14 +137,14 @@ def animations(folder, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--chars", required=True)
+    ap.add_argument("--chars", help="omit to rebuild only anims.glb")
     ap.add_argument("--anims", required=True)
     ap.add_argument("--out", default="public/models/people")
     ap.add_argument("--tex", type=int, default=1024)
     a = ap.parse_args()
     names = [
         character(os.path.join(a.chars, f), a.out, a.tex)
-        for f in sorted(os.listdir(a.chars))
+        for f in sorted(os.listdir(a.chars) if a.chars else [])
         if f.lower().endswith(".fbx")
     ]
     animations(a.anims, a.out)

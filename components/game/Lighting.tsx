@@ -99,6 +99,13 @@ export function registerGlow(m: THREE.MeshStandardMaterial, base = m.emissiveInt
   m.emissiveIntensity = base * mood.current.windows;
 }
 
+/** Lamp bulbs: dim by day, bright after dark. */
+const bulbs = new Map<THREE.MeshStandardMaterial, number>();
+export function registerLamp(m: THREE.MeshStandardMaterial, base = m.emissiveIntensity) {
+  bulbs.set(m, base);
+  m.emissiveIntensity = base * Math.max(0.08, mood.current.lamps);
+}
+
 function Sky({ tod }: { tod: TimeOfDay }) {
   const { scene } = useThree();
   const bg = useLoader(THREE.TextureLoader, `/sky/${tod}.jpg`);
@@ -158,6 +165,7 @@ export default function Lighting({ shadowSize = 2048 }: { shadowSize?: number })
     scene.backgroundIntensity = m.bg;
     gl.toneMappingExposure = m.exposure;
     glowing.forEach((base, mat) => (mat.emissiveIntensity = base * m.windows));
+    bulbs.forEach((base, mat) => (mat.emissiveIntensity = base * Math.max(0.08, m.lamps)));
   }, [m, scene, gl]);
 
   return (

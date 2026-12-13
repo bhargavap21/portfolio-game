@@ -6,6 +6,7 @@ import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { DESK, live } from "./shared";
 import Marker from "./Marker";
+import { useSurface } from "./City";
 
 const W = 12; // x
 const D = 10; // z
@@ -43,6 +44,11 @@ function HouseModel({ roofRef }: { roofRef: React.MutableRefObject<THREE.Object3
       }
     });
     roofRef.current = scene.getObjectByName("Roof") ?? null;
+    // The baked tiles came out a candy red; weather them toward a dusty terracotta.
+    roofRef.current?.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) (m.material as THREE.MeshStandardMaterial).color.setRGB(0.62, 0.5, 0.46);
+    });
   }, [scene, roofRef]);
   return <primitive object={scene} />;
 }
@@ -60,16 +66,16 @@ export default function Home() {
   });
 
   const side = (W - DOOR) / 2;
+  const lawn = useSurface("grass", 30, 26, 3);
+  const path = useSurface("plaza", DOOR, 14, 2.2);
   return (
     <group>
       {/* Lawn and path */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.115, 2]} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.115, 2]} receiveShadow material={lawn}>
         <planeGeometry args={[30, 26]} />
-        <meshStandardMaterial color="#5c8a3f" />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.12, 12]} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.12, 12]} receiveShadow material={path}>
         <planeGeometry args={[DOOR, 14]} />
-        <meshStandardMaterial color="#b9b1a2" />
       </mesh>
 
       <RigidBody type="fixed" colliders={false}>
