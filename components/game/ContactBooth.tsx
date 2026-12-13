@@ -1,11 +1,12 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGLTF, Html } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { useGame } from "@/lib/store";
 import Marker from "./Marker";
-import { CONTACT, CONTACT_BOOTH } from "./shared";
+import { CONTACT, CONTACT_BOOTH, live } from "./shared";
 import { registerLamp } from "./Lighting";
 
 const W = 1.15; // inner width and depth
@@ -19,6 +20,11 @@ const POST = 0.07;
 export default function ContactBooth() {
   const [bx, , bz] = CONTACT_BOOTH;
   const reading = useGame((s) => s.openRef !== null);
+  const [near, setNear] = useState(true);
+  useFrame(() => {
+    const n = Math.hypot(live.pos.x - bx, live.pos.z - bz) < 40;
+    if (n !== near) setNear(n);
+  });
   const { scene } = useGLTF("/models/street.glb");
   const phone = useMemo(() => {
     const node = scene.getObjectByName("Payphone");
@@ -90,7 +96,7 @@ export default function ContactBooth() {
       {phone && <primitive object={phone} position={[0, 1.05, -h + 0.03]} scale={1.15} />}
       <pointLight position={[0, H - 0.15, 0]} intensity={1.6} distance={4} color="#d8f0ff" />
       <Marker x={0} z={CONTACT.z - bz} color="#7fd3ff" small />
-      {!reading && (
+      {near && !reading && (
         <Html position={[0, H + 0.8, 0]} center zIndexRange={[5, 0]}>
           <div className="poi-label">Contact</div>
         </Html>

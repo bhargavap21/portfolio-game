@@ -33,7 +33,11 @@ _origin = None
 def wall_material(style):
     """A scanned wall at real scale, mapped from one shared origin so the wall pieces line up."""
     global _origin
-    if _origin is None or _origin.name not in bpy.data.objects:
+    try:
+        alive = _origin is not None and _origin.name in bpy.data.objects
+    except ReferenceError:  # the scene was reset between styles
+        alive = False
+    if not alive:
         _origin = bpy.data.objects.new("uv_origin", None)
         bpy.context.scene.collection.objects.link(_origin)
     src, metres, tint = SCANS[style]

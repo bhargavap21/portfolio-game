@@ -68,7 +68,9 @@ async function waitFor(url, tries = 60) {
     if (arg("tod", "")) q.set("tod", arg("tod", ""));
     await page.goto(`${base}/?${q}`);
     await page.getByText("ENTER THE CITY").click({ timeout: 30000 });
-    await sleep(3000);
+    // Wait for the loading screen (models, textures, sky) to clear before the first step.
+    await page.waitForFunction(() => !document.querySelector(".loading"), null, { timeout: 240000 });
+    await sleep(2000);
 
     const where = () =>
       page.evaluate(() => (window.__game ? window.__game.pos.toArray().map((v) => +v.toFixed(2)) : null));

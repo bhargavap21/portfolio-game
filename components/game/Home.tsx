@@ -47,7 +47,15 @@ function HouseModel({ roofRef }: { roofRef: React.MutableRefObject<THREE.Object3
     // The baked tiles came out a candy red; weather them toward a dusty terracotta.
     roofRef.current?.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh) (m.material as THREE.MeshStandardMaterial).color.setRGB(0.62, 0.5, 0.46);
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      mat.color.setRGB(0.85, 0.78, 0.74);
+      mat.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <map_fragment>",
+          "#include <map_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.5);",
+        );
+      };
     });
   }, [scene, roofRef]);
   return <primitive object={scene} />;

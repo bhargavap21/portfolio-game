@@ -21,6 +21,7 @@ export default function TouchControls() {
     const coarse = window.matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
     setOn(coarse);
     touch.active = coarse;
+    document.documentElement.classList.toggle("is-touch", coarse);
   }, []);
 
   if (!on || !started) return null;

@@ -33,6 +33,10 @@ function partsOf(root: THREE.Object3D): Part[] {
       material.alphaTest = 0.25;
       material.side = THREE.DoubleSide;
       material.color.set("#e2f0c8");
+      // A little light through the leaves, so the shaded underside isn't a black cut-out.
+      material.emissive.set("#ffffff");
+      material.emissiveMap = material.map;
+      material.emissiveIntensity = 0.12;
       // Mipmaps average alpha away, so far trees go bald. Scale alpha up with the mip level (Golus).
       material.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace(
@@ -42,6 +46,20 @@ function partsOf(root: THREE.Object3D): Part[] {
             float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
             diffuseColor.a *= 1.0 + mip * 0.3;
           #endif
+          // Fade the crown out right in front of the camera, so a tree between you and the camera
+          // turns to a few leaves instead of a wall of them.
+          diffuseColor.a *= smoothstep(2.0, 9.0, length(vViewPosition));
+          #include <alphatest_fragment>`,
+        );
+      };
+    } else if (/Bark|Trunk|Branch/i.test(material.name) && root.name !== "StreetLamp") {
+      // Bark: dither away up close for the same reason (no blending, so no sorting cost).
+      material.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <alphatest_fragment>",
+          `{ float k = smoothstep(1.5, 6.0, length(vViewPosition));
+             float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+             if (n > k) discard; }
           #include <alphatest_fragment>`,
         );
       };

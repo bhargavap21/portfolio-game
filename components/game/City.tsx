@@ -17,6 +17,10 @@ import StreetLights from "./StreetLights";
 
 type Building = { x: number; z: number; w: number; d: number; h: number; tone: number };
 type Tree = { x: number; z: number; s: number };
+
+/** The street in front of each site and the house stays clear of trees, so the camera can see the way in. */
+const APPROACHES = [{ x: 0, z: 0 }, ...world.pois.map((p) => ({ x: p.position[0], z: p.position[2] }))];
+const onApproach = (x: number, z: number) => APPROACHES.some((a) => Math.abs(x - a.x) < 10 && z > a.z + 15 && z < a.z + 32);
 type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
@@ -82,7 +86,7 @@ function chunkData(cx: number, cz: number): ChunkData {
       for (const t of [-BLOCK / 8 * 3, 0, BLOCK / 8 * 3]) {
         if (r() < 0.55) {
           const p = at(edge - 0.2, t);
-          trees.push({ x: p.x, z: p.z, s: 0.65 + r() * 0.25 });
+          if (!onApproach(p.x, p.z)) trees.push({ x: p.x, z: p.z, s: 0.65 + r() * 0.25 });
         }
       }
     }

@@ -1,14 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useProgress } from "@react-three/drei";
+import { useGame } from "@/lib/store";
 
 /**
- * Covers the city while its models, textures and sky download, with a real progress bar
+ * Covers the city, once you enter, while its models, textures and sky download, with a real progress bar
  * (files loaded out of files requested, from three's loading manager).
  */
 export default function Loading() {
   const { active, progress, loaded, total, item } = useProgress();
   const [gone, setGone] = useState(false);
+  const started = useGame((s) => s.started);
   const done = !active && total > 0 && progress >= 100;
 
   useEffect(() => {
@@ -18,6 +20,13 @@ export default function Loading() {
   }, [done]);
 
   if (gone) return null;
+  // The intro shows a slim bar while you read it; the full screen covers the city only if you enter early.
+  if (!started)
+    return (
+      <div className="intro-progress" aria-hidden>
+        <div style={{ width: `${progress}%` }} />
+      </div>
+    );
   const name = item ? item.split("/").pop()?.split("?")[0] : "";
   return (
     <div className={`loading${done ? " done" : ""}`} role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
