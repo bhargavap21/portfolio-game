@@ -282,7 +282,7 @@ function plazaProps(): Partial<Record<PropName, Placement[]>> {
     const [x, , z] = poi.position;
     const f = (FRONT[poi.kind] ?? 8) + 0.6;
     for (const sx of [-1, 1]) {
-      out.Bench!.push({ x: x + sx * 11, z: z + 14.5, rot: sx > 0 ? -Math.PI / 2 : Math.PI / 2 });
+      out.Bench!.push({ x: x + sx * 13.8, z: z + 14.5, rot: sx > 0 ? -Math.PI / 2 : Math.PI / 2 });
       out.PostLamp!.push({ x: x + sx * 5, z: z + 17, rot: sx > 0 ? -Math.PI / 2 : Math.PI / 2, s: 1.25 });
       for (const dz of [11, 13, 15]) out.Planter!.push({ x: x + sx * 7.5, z: z + dz, rot: 0, s: 1.6 });
       if (poi.kind !== "construction" && poi.kind !== "tower") out.PottedPlant!.push({ x: x + sx * 3, z: z + f, rot: 0 });

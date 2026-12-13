@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store";
 import { touch } from "./shared";
+import { carTouch } from "./vehicles";
+import { TouchDrive } from "./DriveHud";
+import { enterCar } from "./Cars";
 import { talkTo } from "./npcTalk";
 
 const R = 56; // stick travel in px
@@ -18,6 +21,8 @@ export default function TouchControls() {
   const nearby = useGame((s) => s.nearby);
   const nearNpc = useGame((s) => s.nearNpc);
   const started = useGame((s) => s.started);
+  const driving = useGame((s) => s.driving);
+  const nearCar = useGame((s) => s.nearCar);
 
   useEffect(() => {
     const coarse = window.matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
@@ -44,6 +49,7 @@ export default function TouchControls() {
       dy = (dy / d) * R;
     }
     touch.mx = dx / R;
+    carTouch.steer = dx / R;
     touch.my = dy / R;
     touch.run = d > R * 1.15;
     setKnob({ x: dx, y: dy });
@@ -51,6 +57,7 @@ export default function TouchControls() {
   const stickUp = () => {
     base.current = null;
     touch.mx = touch.my = 0;
+    carTouch.steer = 0;
     touch.run = false;
     setKnob(null);
   };
@@ -76,7 +83,15 @@ export default function TouchControls() {
         <div className="touch-ring" />
         <div className="touch-knob" style={knob ? { transform: `translate(${knob.x}px, ${knob.y}px)` } : undefined} />
       </div>
+      {driving ? (
+        <TouchDrive />
+      ) : (
       <div className="touch-buttons">
+        {nearCar && !nearby && (
+          <button className="touch-btn primary" onClick={() => enterCar(nearCar)}>
+            Drive
+          </button>
+        )}
         {nearby && (
           <button
             className="touch-btn primary"
@@ -103,6 +118,7 @@ export default function TouchControls() {
           Time
         </button>
       </div>
+      )}
     </div>
   );
 }

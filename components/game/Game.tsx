@@ -16,6 +16,8 @@ import Effects from "./Effects";
 import Lighting from "./Lighting";
 import Loading from "./Loading";
 import ContactBooth from "./ContactBooth";
+import Cars from "./Cars";
+import { engineSound } from "./engineSound";
 import { LOW, budget } from "./shared";
 import { talkTo } from "./npcTalk";
 
@@ -50,6 +52,8 @@ export default function Game() {
     const onKey = (e: KeyboardEvent) => {
       const s = useGame.getState();
       if (!s.started || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      // In a car these keys belong to driving (gears, camera, reset).
+      if (s.driving && (e.code === "KeyE" || e.code === "KeyR" || e.code === "KeyC" || e.code === "KeyQ")) return;
       switch (e.code) {
         case "KeyE":
           if (s.openRef) s.open(null);
@@ -110,6 +114,8 @@ export default function Game() {
 
   // The world stands still while the game is paused or you're reading.
   const frozen = useGame((s) => s.overlay !== null || s.openRef !== null);
+  const driving = useGame((s) => s.driving);
+  useEffect(() => engineSound.setMuted(frozen || !driving), [frozen, driving]);
 
   return (
     <div className="game">
@@ -130,10 +136,11 @@ export default function Game() {
             <Lighting shadowSize={budget.shadowSize} />
           </Suspense>
           <Suspense fallback={null}>
-            <Physics gravity={[0, -20, 0]} timeStep="vary" paused={frozen}>
+            <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
               <City />
               <Home />
               <ContactBooth />
+              <Cars />
               <Pois />
               <Traffic />
               <Pedestrians count={budget.crowd} />

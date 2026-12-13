@@ -95,8 +95,6 @@ function chunkData(cx: number, cz: number): ChunkData {
       const t = (r() < 0.5 ? -1 : 1) * (BLOCK / 2 - 2.5);
       put(r() < 0.6 ? "UtilityBox" : "UtilityBoxSmall", { ...at(edge - 0.5, t), rot: face });
     }
-    // A car parked under a cover against the kerb, nose along the road.
-    if (r() < 0.3) put("CoveredCar", { ...at(BLOCK / 2 + 2.6, (r() - 0.5) * (BLOCK - 14)), rot: sd.nx !== 0 ? 0 : Math.PI / 2 });
     // Concrete barriers where the city is "under works".
     if (r() < 0.07) {
       const t = (r() - 0.5) * (BLOCK - 10);
@@ -142,6 +140,8 @@ function chunkData(cx: number, cz: number): ChunkData {
   // Back lot between the four buildings: a burn barrel and junk, the city's hidden side.
   if (!park && r() < 0.5) {
     put("BarrelStove", { x: ox, z: oz, rot: r() * 6.28 });
+    // A car under a cover, left in the back lot (the streets stay clear for driving).
+    if (r() < 0.45) put("CoveredCar", { x: ox + 4.2, z: oz + (r() - 0.5) * 3, rot: Math.PI / 2 + (r() - 0.5) * 0.4 });
     put("Tyre", { x: ox + 1.1, z: oz + 0.4, rot: r() * 6.28 });
     put("Crate", { x: ox - 0.9, z: oz - 0.7, rot: r() * 6.28 });
   }
@@ -375,6 +375,9 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
           {(data.props.StreetLamp ?? []).map((p, i) => (
             <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, 2.9, p.z]} />
           ))}
+          {(data.props.TrafficLight ?? []).map((p, i) => (
+            <CuboidCollider key={`tl${i}`} args={[0.14, 2.6, 0.14]} position={[p.x, 2.6, p.z]} />
+          ))}
           {(Object.keys(data.props) as PropName[])
             .filter((k) => SOLID.has(k))
             .flatMap((k) =>
@@ -393,7 +396,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
 
 const SMALL = new Set<PropName>(["Bench", "Hydrant", "TrashCan", "TrashCanRust", "TrashBag", "Cardboard", "Crate", "Barrel", "Tyre", "Manhole", "SecurityCam", "WallLamp", "BarrelStove", "UtilityBoxSmall"]);
 /** Props you bump into; the rest (rubbish, wall fittings) you walk through or can't reach. */
-const SOLID = new Set<PropName>(["Bench", "UtilityBox", "UtilityBoxSmall", "CoveredCar", "Barrier", "BarrierLow", "PicnicTable", "Planter", "BarrelStove", "TrashCan", "TrashCanRust", "Hydrant"]);
+const SOLID = new Set<PropName>(["Barrel", "Crate", "Tyre", "PottedPlant", "CafeSet", "WetFloorSign", "Bench", "UtilityBox", "UtilityBoxSmall", "CoveredCar", "Barrier", "BarrierLow", "PicnicTable", "Planter", "BarrelStove", "TrashCan", "TrashCanRust", "Hydrant"]);
 
 export default function City() {
   const mats = useMaterials();
