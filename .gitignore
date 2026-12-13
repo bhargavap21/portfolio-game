@@ -11,3 +11,6 @@ next-env.d.ts
 __pycache__
 .bpy
 .dream-loop
+
+# Poly Haven downloads (raw, fetched by scripts/fetch-polyhaven.py)
+.cache

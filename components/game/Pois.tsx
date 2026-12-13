@@ -9,6 +9,7 @@ import { world, type Poi } from "@/lib/content";
 import { POI_DOOR_OFFSET, live } from "./shared";
 import { useGame } from "@/lib/store";
 import Marker from "./Marker";
+import { registerGlow } from "./Lighting";
 
 function Mat({ color, glass = false, glow = 0 }: { color: string; glass?: boolean; glow?: number }) {
   return (
@@ -30,6 +31,7 @@ function Box({ p, s, color, glass, glow }: { p: [number, number, number]; s: [nu
     if (!facade) return null;
     const t = tex[glass ? 3 : 1];
     const m = new THREE.MeshStandardMaterial({ color, ...t, roughness: 1, metalness: glass ? 0.35 : 0, emissive: "#ffd39a", emissiveIntensity: 0.9 });
+    registerGlow(m, 1.6);
     const roof = new THREE.MeshStandardMaterial({ color: "#3b3f47", roughness: 1 });
     return [m, m, roof, roof, m, m];
   }, [facade, tex, glass, color]);

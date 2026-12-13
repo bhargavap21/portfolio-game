@@ -8,8 +8,9 @@ import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { BLOCK, CHUNK, ROAD, chunkOf, live, reservedChunks } from "./shared";
-import Props, { type Placement, type PropName } from "./Props";
-import { dashTexture, surfaceTexture, windowGlowTexture, windowTexture } from "./textures";
+import Props, { STREET, type Placement, type PropName } from "./Props";
+import { dashTexture, windowGlowTexture, windowTexture } from "./textures";
+import { registerGlow } from "./Lighting";
 
 /* ---------- Deterministic chunk layout ---------- */
 
@@ -55,7 +56,9 @@ function chunkData(cx: number, cz: number): ChunkData {
     }
   }
   // Street furniture on the sidewalk ring, arms and faces toward the road.
-  const props: ChunkData["props"] = { StreetLamp: [], Bench: [], Hydrant: [], TrashCan: [], TrafficLight: [] };
+  const props: ChunkData["props"] = {};
+  const put = (k: PropName, p: Placement) => (props[k] ??= []).push(p);
+  const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const edge = BLOCK / 2 + 0.9;
   const sides = [
     { nx: 1, nz: 0, rot: 0 },
@@ -64,28 +67,84 @@ function chunkData(cx: number, cz: number): ChunkData {
     { nx: 0, nz: -1, rot: Math.PI / 2 },
   ];
   for (const sd of sides) {
-    for (const t of [-BLOCK / 4, BLOCK / 4]) {
-      const along = sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 };
-      props.StreetLamp!.push({ x: ox + sd.nx * edge + along.x, z: oz + sd.nz * edge + along.z, rot: sd.rot });
-    }
+    // Scanned props face +z, so this yaw turns them toward the road.
+    const face = Math.atan2(sd.nx, sd.nz);
+    const along = (t: number) => (sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 });
+    const at = (out: number, t: number) => ({ x: ox + sd.nx * out + along(t).x, z: oz + sd.nz * out + along(t).z });
+    for (const t of [-BLOCK / 4, BLOCK / 4]) put("StreetLamp", { ...at(edge, t), rot: sd.rot });
     if (!reserved && r() < 0.5) {
       const t = (r() - 0.5) * BLOCK * 0.3;
-      const along = sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 };
-      // A bench faces the road: its back is local +z in the model.
-      props.Bench!.push({ x: ox + sd.nx * (edge - 0.6) + along.x, z: oz + sd.nz * (edge - 0.6) + along.z, rot: sd.rot + Math.PI / 2 });
-      props.TrashCan!.push({ x: ox + sd.nx * (edge - 0.4) + along.x * 1.0 + (sd.nx === 0 ? 1.4 : 0), z: oz + sd.nz * (edge - 0.4) + along.z + (sd.nz === 0 ? 1.4 : 0), rot: 0 });
+      put("Bench", { ...at(edge - 0.7, t), rot: face });
+      put(r() < 0.5 ? "TrashCan" : "TrashCanRust", { ...at(edge - 0.4, t + 1.8), rot: r() * 6.28 });
     }
     if (!park) {
       for (const t of [-BLOCK / 8 * 3, 0, BLOCK / 8 * 3]) {
         if (r() < 0.55) {
-          const along = sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 };
-          trees.push({ x: ox + sd.nx * (edge - 0.2) + along.x, z: oz + sd.nz * (edge - 0.2) + along.z, s: 0.65 + r() * 0.25 });
+          const p = at(edge - 0.2, t);
+          trees.push({ x: p.x, z: p.z, s: 0.65 + r() * 0.25 });
         }
       }
     }
+    // Utility cabinets near the corners, sometimes a pair.
+    if (r() < 0.45) {
+      const t = (r() < 0.5 ? -1 : 1) * (BLOCK / 2 - 2.5);
+      put(r() < 0.6 ? "UtilityBox" : "UtilityBoxSmall", { ...at(edge - 0.5, t), rot: face });
+    }
+    // A car parked under a cover against the kerb, nose along the road.
+    if (r() < 0.3) put("CoveredCar", { ...at(BLOCK / 2 + 2.6, (r() - 0.5) * (BLOCK - 14)), rot: sd.nx !== 0 ? 0 : Math.PI / 2 });
+    // Concrete barriers where the city is "under works".
+    if (r() < 0.07) {
+      const t = (r() - 0.5) * (BLOCK - 10);
+      for (let k = 0; k < 3; k++) put(k === 1 ? "BarrierLow" : "Barrier", { ...at(BLOCK / 2 + 1.0, t + (k - 1) * 1.7), rot: face + Math.PI / 2 });
+    }
   }
-  props.Hydrant!.push({ x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: 0 });
-  props.TrafficLight!.push({ x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
+  // One manhole in this chunk's +x road.
+  put("Manhole", { x: ox + CHUNK / 2 + (r() - 0.5) * 4, z: oz + (r() - 0.5) * (BLOCK - 6), rot: r() * 6.28, y: 0.005 });
+  put("Hydrant", { x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: Math.PI / 2 });
+  put("TrafficLight", { x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
+
+  // Facades: air conditioners, fire escapes, shutters, lamps, and rubbish at the foot of the wall.
+  for (const b of buildings) {
+    const faces = [
+      { nx: 1, nz: 0, len: b.d, cx: b.x + b.w / 2, cz: b.z },
+      { nx: -1, nz: 0, len: b.d, cx: b.x - b.w / 2, cz: b.z },
+      { nx: 0, nz: 1, len: b.w, cx: b.x, cz: b.z + b.d / 2 },
+      { nx: 0, nz: -1, len: b.w, cx: b.x, cz: b.z - b.d / 2 },
+    ];
+    let escape = b.h > 15 && r() < 0.45;
+    for (const f of faces) {
+      const rot = Math.atan2(f.nx, f.nz);
+      const wall = (t: number, y: number, out = 0.01) => ({ x: f.cx - f.nz * t + f.nx * out, z: f.cz + f.nx * t + f.nz * out, rot, y });
+      const floors = Math.max(1, Math.floor((b.h - 5) / 3.5));
+      const nAc = Math.floor(r() * 4);
+      for (let k = 0; k < nAc; k++) put(r() < 0.6 ? "ACUnit" : "ACUnitRust", wall((r() - 0.5) * (f.len - 2), 3.4 + Math.floor(r() * floors) * 3.5));
+      if (escape && f.len > 9) {
+        put("FireEscape", wall((r() - 0.5) * (f.len - 8), 0.12));
+        escape = false;
+        continue;
+      }
+      if (r() < 0.35 && f.len > 6) put(r() < 0.5 ? "RollerDoor" : "RollerDoorGraffiti", wall((r() - 0.5) * (f.len - 4), 0.1));
+      if (r() < 0.3) put("WallLamp", wall((r() - 0.5) * (f.len - 2), 2.6));
+      if (r() < 0.15) put("SecurityCam", wall(f.len / 2 - 0.4, 3.2));
+      if (r() < 0.35) {
+        const t = (r() - 0.5) * (f.len - 3);
+        put("TrashBag", wall(t, 0.11, 0.3));
+        if (r() < 0.6) put("TrashBag", wall(t + 0.55, 0.11, 0.35));
+        if (r() < 0.5) put(pick<PropName>(["Cardboard", "Crate", "Barrel", "Tyre"]), wall(t - 0.7, 0.11, 0.45));
+      }
+    }
+  }
+  // Back lot between the four buildings: a burn barrel and junk, the city's hidden side.
+  if (!park && r() < 0.5) {
+    put("BarrelStove", { x: ox, z: oz, rot: r() * 6.28 });
+    put("Tyre", { x: ox + 1.1, z: oz + 0.4, rot: r() * 6.28 });
+    put("Crate", { x: ox - 0.9, z: oz - 0.7, rot: r() * 6.28 });
+  }
+  // Parks get picnic tables and planters instead.
+  if (park && !reserved) {
+    for (let k = 0; k < 2; k++) put("PicnicTable", { x: ox + (r() - 0.5) * 20, z: oz + (r() - 0.5) * 20, rot: r() * 6.28 });
+    for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put("Planter", { x: ox + px * (BLOCK / 2 - 2), z: oz + pz * (BLOCK / 2 - 2), rot: Math.atan2(px, pz) });
+  }
   const data = { buildings, trees, park, props };
   cache.set(key, data);
   return data;
@@ -123,8 +182,28 @@ export function useFacadeTextures() {
   }, [tex]);
 }
 
+const SURFACES = ["asphalt", "sidewalk", "grass", "plaza"] as const;
+
+/** Albedo, normal and ARM (AO, roughness, metal) for each scanned ground surface. */
+export function useGroundTextures() {
+  const urls = SURFACES.flatMap((s) => ["albedo", "normal", "arm"].map((k) => `/textures/ground/${s}_${k}.webp`));
+  const tex = useTexture(urls);
+  return useMemo(() => {
+    tex.forEach((t, i) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 8;
+      t.colorSpace = i % 3 === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.needsUpdate = true;
+    });
+    const out = {} as Record<(typeof SURFACES)[number], { albedo: THREE.Texture; normal: THREE.Texture; arm: THREE.Texture }>;
+    SURFACES.forEach((s, k) => (out[s] = { albedo: tex[k * 3], normal: tex[k * 3 + 1], arm: tex[k * 3 + 2] }));
+    return out;
+  }, [tex]);
+}
+
 function useMaterials() {
   const facadeTex = useFacadeTextures();
+  const ground = useGroundTextures();
   return useMemo(() => {
     void windowTexture;
     void windowGlowTexture;
@@ -140,22 +219,38 @@ function useMaterials() {
         emissiveIntensity: 0.9,
       });
     });
+    facades.forEach((m) => registerGlow(m, 1.6));
     const roof = new THREE.MeshStandardMaterial({ color: "#3b3f47", roughness: 1 });
-    // One texture tile per chunk; ground uses world-scale UVs via the repeat.
-    const tile = (kind: "asphalt" | "paving" | "grass", rep: number) => {
-      const t = surfaceTexture(kind).clone();
-      t.repeat.set(rep, rep);
-      t.needsUpdate = true;
-      return t;
+    // Scanned ground (Poly Haven, baked by blender/surfaces.py), one tile per `metres`.
+    const surface = (kind: keyof typeof ground, span: number, metres: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
+      const t = ground[kind];
+      const rep = span / metres;
+      const maps = [t.albedo, t.normal, t.arm].map((src) => {
+        const c = src.clone();
+        c.repeat.set(rep, rep);
+        c.needsUpdate = true;
+        return c;
+      });
+      return new THREE.MeshStandardMaterial({
+        map: maps[0],
+        normalMap: maps[1],
+        aoMap: maps[2],
+        roughnessMap: maps[2],
+        metalnessMap: maps[2],
+        metalness: 1,
+        roughness: 1,
+        normalScale: new THREE.Vector2(1, 1),
+        ...extra,
+      });
     };
-    const asphalt = new THREE.MeshStandardMaterial({ map: tile("asphalt", 6), roughness: 0.95 });
-    const sidewalk = new THREE.MeshStandardMaterial({ map: tile("paving", 12), roughness: 1 });
-    const grass = new THREE.MeshStandardMaterial({ map: tile("grass", 8), roughness: 1 });
+    const asphalt = surface("asphalt", CHUNK, 5);
+    const sidewalk = surface("sidewalk", BLOCK + 3, 3.2);
+    const grass = surface("grass", BLOCK, 3);
     const dash = new THREE.MeshStandardMaterial({ map: dashTexture(), transparent: true, roughness: 1, depthWrite: false });
     const trunk = new THREE.MeshStandardMaterial({ color: "#5a3d2b" });
     const leaves = new THREE.MeshStandardMaterial({ color: "#3e6b35", flatShading: true });
     return { facades, roof, asphalt, sidewalk, grass, dash, trunk, leaves };
-  }, [facadeTex]);
+  }, [facadeTex, ground]);
 }
 type Mats = ReturnType<typeof useMaterials>;
 
@@ -239,9 +334,17 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
           {data.trees.map((t, i) => (
             <CuboidCollider key={`t${i}`} args={[0.25 * t.s, 1.5 * t.s, 0.25 * t.s]} position={[t.x, 1.5 * t.s, t.z]} />
           ))}
-          {data.props.StreetLamp!.map((p, i) => (
+          {(data.props.StreetLamp ?? []).map((p, i) => (
             <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, 2.9, p.z]} />
           ))}
+          {(Object.keys(data.props) as PropName[])
+            .filter((k) => SOLID.has(k))
+            .flatMap((k) =>
+              data.props[k]!.map((p, i) => {
+                const b = STREET[k];
+                return <CuboidCollider key={`${k}${i}`} args={[b.w / 2, b.h / 2, b.d / 2]} position={[p.x, b.h / 2 + 0.1, p.z]} rotation={[0, p.rot, 0]} />;
+              }),
+            )}
         </RigidBody>
       )}
     </group>
@@ -249,6 +352,10 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
 });
 
 /* ---------- Streaming ---------- */
+
+const SMALL = new Set<PropName>(["Bench", "Hydrant", "TrashCan", "TrashCanRust", "TrashBag", "Cardboard", "Crate", "Barrel", "Tyre", "Manhole", "SecurityCam", "WallLamp", "BarrelStove", "UtilityBoxSmall"]);
+/** Props you bump into; the rest (rubbish, wall fittings) you walk through or can't reach. */
+const SOLID = new Set<PropName>(["Bench", "UtilityBox", "UtilityBoxSmall", "CoveredCar", "Barrier", "BarrierLow", "PicnicTable", "Planter", "BarrelStove", "TrashCan", "TrashCanRust", "Hydrant"]);
 
 export default function City() {
   const mats = useMaterials();
@@ -271,15 +378,15 @@ export default function City() {
   }
 
   const placements = useMemo(() => {
-    const out: Record<PropName, Placement[]> = { StreetLamp: [], Bench: [], Hydrant: [], TrashCan: [], Tree: [], TrafficLight: [] };
+    const out: Partial<Record<PropName, Placement[]>> = { Tree: [] };
     for (const c of list) {
       const d = chunkData(c.cx, c.cz);
       const close = Math.max(Math.abs(c.cx - chunk[0]), Math.abs(c.cz - chunk[1])) <= 2;
-      for (const t of d.trees) out.Tree.push({ x: t.x, z: t.z, rot: (t.x * 7 + t.z * 13) % 6.28, s: t.s });
+      for (const t of d.trees) out.Tree!.push({ x: t.x, z: t.z, rot: (t.x * 7 + t.z * 13) % 6.28, s: t.s });
       for (const k of Object.keys(d.props) as PropName[]) {
-        // Small props only near the player; lamps and lights everywhere you can see.
-        if (!close && (k === "Bench" || k === "Hydrant" || k === "TrashCan")) continue;
-        out[k].push(...d.props[k]!);
+        // Small props only near the player; lamps, cars and facade pieces everywhere you can see.
+        if (!close && SMALL.has(k)) continue;
+        (out[k] ??= []).push(...d.props[k]!);
       }
     }
     return out;

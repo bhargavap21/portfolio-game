@@ -9,6 +9,7 @@
  *
  * --keys is a comma list of steps. "w:1500" holds W for 1.5 s; "Shift+w:1500" sprints;
  * a step without a time ("m", "Escape") is a single press. Exits 1 on any page error.
+ * --tod day|sunset|night sets the light; --size 1280x720 the viewport; --quality high turns post on.
  */
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -56,13 +57,15 @@ async function waitFor(url, tries = 60) {
   try {
     await waitFor(base);
     browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"] });
-    const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+    const [vw, vh] = arg("size", "1100x700").split("x").map(Number);
+    const page = await browser.newPage({ viewport: { width: vw, height: vh } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
     const q = new URLSearchParams({ q: arg("quality", "low") });
     if (AT) q.set("at", AT);
+    if (arg("tod", "")) q.set("tod", arg("tod", ""));
     await page.goto(`${base}/?${q}`);
     await page.getByText("ENTER THE CITY").click({ timeout: 30000 });
     await sleep(3000);
