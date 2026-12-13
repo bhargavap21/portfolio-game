@@ -8,3 +8,6 @@ next-env.d.ts
 
 # raw Mixamo downloads stay local
 *.fbx
+__pycache__
+.bpy
+.dream-loop

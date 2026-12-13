@@ -1,0 +1,95 @@
+# Portfolio game
+
+Bhargava's personal site as a walkable open-world city: every building is a job, project or role.
+`/` is the game, `/resume` is the same content as a plain page. Live: production deploys from `main` on Vercel.
+
+## Rules that outrank the task
+
+- **Original world.** Crime-city *genre*, never a recreation: no names, logos, characters, music, maps or
+  recognisable landmarks from an existing game. This applies to generated assets too (Meshy prompts, textures).
+- **Content is real.** Everything a visitor reads comes from `content/profile.json`, which follows the
+  resume. Never invent a job, date or metric; if the resume doesn't say it, the game doesn't.
+- **Private stays private.** No phone number, no personal email, no Mobius internal numbers (revenue, cash,
+  customers, raise, MRR, MAU). The repo is public, so this covers code, content, commit messages and PR text.
+  `npm run check:content` enforces the content half; run it after any change under `content/`.
+- **Raw downloads are not committed.** Mixamo FBX and other source files stay local (`*.fbx` is ignored);
+  only converted GLB / WebP goes in `public/`. Record every third-party asset and its licence in the README.
+- **Never merge or deploy to production on your own.** Open a PR, give the preview, merge when asked.
+
+## Commands
+
+```bash
+npm run dev            # http://localhost:3000
+npm run build          # must pass before any push
+npx tsc --noEmit       # fast type check while iterating
+npm run check:content  # refs resolve, no private data
+node scripts/playtest.cjs   # headless walk-through, see the playtest skill
+```
+
+There is no unit-test suite. A change to anything under `components/game/` is verified by building and
+by a playtest with a screenshot you have looked at, not by the type checker alone.
+
+## Map of the code
+
+| Where | What |
+|---|---|
+| `content/profile.json`, `content/world.json` | What is said, and where each site stands (`ref` joins them) |
+| `lib/store.ts` | zustand state: overlay, travel, visited, nearby, camera |
+| `components/game/shared.ts` | `live` (player pos, yaw, game clock), chunk constants, interactables |
+| `components/game/City.tsx` | Seeded 48 m chunks; all within `viewRadius` render, only the 3×3 near the player get colliders |
+| `components/game/Pois.tsx`, `Home.tsx` | Hand-built sites and the house; they reserve their chunk |
+| `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
+| `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
+| `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
+| `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
+| `blender/*.py` | Every art asset, rebuilt headless; see the blender-asset skill |
+
+## Things that bit us
+
+- **Game time is `live.t`**, advanced only in `Player`. Anything animated must read it (not the R3F clock),
+  or it keeps moving while paused.
+- **Pause is real:** on blur or an open overlay the canvas `frameloop` is `"never"` and physics is paused.
+  New per-frame code needs nothing extra; new timers or `setInterval`s must check the store.
+- **Pointer-lock spikes.** Browsers emit one enormous `movementX` now and then. `Player` drops them; keep
+  that guard when touching mouse look, or the camera flips and WASD "teleports" the player.
+- **Skinned meshes** need `SkeletonUtils.clone` (a plain clone shares the skeleton) and
+  `frustumCulled = false`. Bone names are prefix-stripped by `blender/people.py` so any clip fits any body.
+- **Don't recolour or re-key shared materials per instance**: props and facades share them city-wide.
+- **Doorstep hitch** at the house is known and unfixed; the ramp collider in `Home.tsx` is the place.
+- A stale `next start` keeps serving the old build. `scripts/playtest.cjs` starts and stops its own; if you
+  start one by hand, kill it before the next build.
+- TypeScript is pinned to 5.x on purpose.
+
+## Tools on Bhargava's machine
+
+Blender (through its MCP), Meshy for generated meshes, the world taste skill for art direction, and the
+Vercel CLI are set up there. A cloud session may not reach them: check what is actually listed before
+planning around one, and fall back to headless `bpy` and the GitHub → Vercel integration, which always work.
+Use the world taste skill, when it is listed, before deciding how something should look, not after.
+
+## Skills in `.claude/skills`
+
+`playtest`, `add-content`, `blender-asset`, `add-character` and `ship` are ours. `dream-loop` is third-party
+(MIT, by Anshu Chimala, vendored unchanged from github.com/achimala/dream-loop): generate a target
+screenshot, build toward it, have a fresh-context judge score the live screenshot, repeat. Use it for
+visual-quality passes. It was written for another agent, so here:
+
+- This file's rules win over it. A target image or asset prompt never names an existing game, and the
+  panels' text never comes from an image.
+- Use its **Pro** workflow (you build; a fresh subagent judges). Its screenshots come from
+  `scripts/playtest.cjs`, at the same spot and camera each round.
+- It needs an image generator for the target and, for image-to-3D, a `FAL_KEY`. Fal jobs cost money per
+  asset: with no key or no stated budget from Bhargava, use Meshy or Blender instead and say so. If there
+  is no way to make the target image, ask for one rather than looping without it.
+- Whatever it generates goes through the blender-asset budgets and the README asset table.
+- Its working folder `.dream-loop/` is ignored by git.
+
+Long unattended runs: keep a short log in `.dream-loop/log.md` (round, what changed, judge score, screenshot
+path), commit each round that improves the score to the PR branch, and stop at the skill's exit criteria
+or the time budget, whichever comes first. Do not merge at the end.
+
+## Working with Bhargava
+
+They drop short requests and check back later. Do the reversible thing and show it (a screenshot beats a
+description); ask only when the choice changes what the site is. They want realistic, game-quality people
+and surfaces, not low-poly. Say what you measured, and never quote a frame rate or load time you didn't.
