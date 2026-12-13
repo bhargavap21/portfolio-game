@@ -20,8 +20,16 @@ It strips the `mixamorig:` / `mixamorig1:` prefixes so clips fit every body, shr
 writes one GLB per character plus `anims.glb`. A clip is recognised by `idle`, `walk` or `run` in its file
 name; remove duplicates and near-matches (`Start Walking`) from the folder first, or they collide.
 
-Then list the ids in `HUMANS` in `components/game/Human.tsx`. **The first id is the player**; the crowd
-shares the rest. Only the player's body is preloaded, so order matters for load size.
+Then list the ids in `HUMANS` in `components/game/Human.tsx`: the crowd. Every pedestrian wears one of
+them in a random `Variant` (top, bottom, shoes and hair recoloured at the garment's own light and shade,
+skin multiplied, height and build scaled), so a new body multiplies the variety. Meshes are sorted into
+parts by name (`partOf`): a new body whose meshes are named differently needs a rule there. Check with
+`/?lineup`, which stands the first dozen people in front of the house.
+
+**The player** is `PLAYER` (`player.glb`), built by `blender/player.py` from Ch42 and a front photo of
+Bhargava: tattoos inpainted, skin set to the photo's cheeks, face projected from the photo onto the
+front of the head, white tee, dark fuller hair. The photo stays local (pass its path); landmarks for a
+new photo are `--eyes-mouth`. Height (5'9") and build are `PLAYER_SCALE`, at run time.
 
 Adding a new clip (jump, sit, wave): extend `CLIPS` in `people.py`, add an action in `Human.tsx` beside
 idle / walk / run with its own weight, and drive it from the handle. Keep the blend by ground speed.

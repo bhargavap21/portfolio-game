@@ -9,6 +9,9 @@ export type Interactable = {
   z: number;
 };
 
+/** A pedestrian you are talking to (or who reacted to you): what they say and until when (game time). */
+export type Talk = { npc: number; text: string; until: number };
+
 export type Overlay = "map" | "journal" | "help" | "credits" | "pause" | null;
 export type TimeOfDay = "day" | "sunset" | "night";
 export const TIMES: TimeOfDay[] = ["day", "sunset", "night"];
@@ -20,6 +23,9 @@ type GameState = {
   teleport: { x: number; z: number } | null;
   camFar: boolean;
   nearby: Interactable | null;
+  /** Index of the pedestrian close enough to talk to, when no site is nearer. */
+  nearNpc: number | null;
+  talk: Talk | null;
   openRef: string | null;
   /** Throttled copy of the player's position, for HUD and streaming. */
   player: { x: number; z: number; yaw: number; heading: number };
@@ -34,6 +40,8 @@ type GameState = {
   clearTeleport: () => void;
   toggleCam: () => void;
   setNearby: (i: Interactable | null) => void;
+  setNearNpc: (i: number | null) => void;
+  say: (t: Talk | null) => void;
   open: (ref: string | null) => void;
   setPlayer: (p: GameState["player"]) => void;
   setChunk: (c: [number, number]) => void;
@@ -46,6 +54,8 @@ export const useGame = create<GameState>((set) => ({
   teleport: null,
   camFar: false,
   nearby: null,
+  nearNpc: null,
+  talk: null,
   openRef: null,
   player: { x: 0, z: 10, yaw: 0, heading: 0 },
   chunk: [0, 0],
@@ -59,8 +69,13 @@ export const useGame = create<GameState>((set) => ({
   clearTeleport: () => set({ teleport: null }),
   toggleCam: () => set((s) => ({ camFar: !s.camFar })),
   setNearby: (nearby) => set({ nearby }),
+  setNearNpc: (nearNpc) => set({ nearNpc }),
+  say: (talk) => set({ talk }),
   open: (openRef) => set({ openRef, overlay: null }),
   setPlayer: (player) => set({ player }),
   setChunk: (chunk) => set({ chunk }),
   visit: (id) => set((s) => (s.visited.includes(id) ? s : { visited: [...s.visited, id] })),
 }));
+
+// For automated playtests: drive the game (travel, talk) without a mouse.
+if (typeof window !== "undefined") Object.assign(window, { __store: useGame });

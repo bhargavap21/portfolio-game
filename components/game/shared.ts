@@ -8,7 +8,20 @@ export const live = {
   yaw: 0,
   /** Game time in seconds: stops while paused, so cars and people don't jump on resume. */
   t: 0,
+  /** Ground speed in m/s, for people who notice you running at them. */
+  speed: 0,
 };
+
+/**
+ * Moving things people should get out of the way of: a car being driven, for now. Whatever moves
+ * one writes its entry every frame (position, velocity in m/s, radius in m) with the game time;
+ * pedestrians ignore entries older than a few frames. Keyed by source, e.g. "car:home-1".
+ */
+export type Threat = { x: number; z: number; vx: number; vz: number; r: number; t: number };
+export const threats = new Map<string, Threat>();
+
+/** Where each pedestrian is right now, written by Pedestrians every frame; read by Player to find who is near. */
+export const crowd: { x: number; z: number; on: boolean }[] = [];
 
 /** Touch joysticks write here; Player reads it like the keyboard. */
 export const touch = {
@@ -56,7 +69,7 @@ export const reservedChunks = new Set<string>([
 ]);
 
 // Handy in the browser console, and for automated playtests.
-if (typeof window !== "undefined") (window as unknown as { __game: typeof live }).__game = live;
+if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd, __threats: threats });
 
 /**
  * Device budget, read once. Phones and tablets (a coarse pointer, or `?touch`) and `?q=low` get the
