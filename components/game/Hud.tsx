@@ -152,7 +152,7 @@ export const SHORTCUTS: [string, string][] = [
   ["Shift", "Run"],
   ["Space", "Jump"],
   ["Mouse / ← →", "Look around"],
-  ["E", "Read the site you're standing at"],
+  ["E", "Read the site you're standing at, or talk to someone nearby"],
   ["M", "City map, click a site to travel there"],
   ["J", "Journal: every site, visited or not"],
   ["R", "Open the full resume"],
@@ -360,6 +360,8 @@ function Pause() {
 export default function Hud() {
   const started = useGame((s) => s.started);
   const nearby = useGame((s) => s.nearby);
+  const nearNpc = useGame((s) => s.nearNpc);
+  const talking = useGame((s) => s.talk != null && s.talk.npc === s.nearNpc);
   const openRef = useGame((s) => s.openRef);
   const visited = useGame((s) => s.visited);
   const overlay = useGame((s) => s.overlay);
@@ -403,8 +405,13 @@ export default function Hud() {
           Press <span className="key">E</span> or step onto the marker to read {nearby.title}
         </div>
       )}
+      {!driving && !nearby && nearNpc != null && !talking && !openRef && !overlay && (
+        <div className="hud-prompt">
+          Press <span className="key">E</span> to talk
+        </div>
+      )}
       <div className="hud-help" hidden={!!driving}>
-        WASD move · Shift run · E read · <span className="key">M</span> map · <span className="key">J</span> journal ·{" "}
+        WASD move · Shift run · E read / talk · <span className="key">M</span> map · <span className="key">J</span> journal ·{" "}
         <span className="key">T</span> time · <span className="key">H</span> all keys
       </div>
       <Minimap />

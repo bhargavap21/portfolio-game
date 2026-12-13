@@ -19,6 +19,7 @@ import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
 import { engineSound } from "./engineSound";
 import { LOW, budget } from "./shared";
+import { talkTo } from "./npcTalk";
 
 export default function Game() {
   const keyMap = useMemo<KeyboardControlsEntry[]>(
@@ -60,7 +61,7 @@ export default function Game() {
             s.visit(s.nearby.id);
             s.open(s.nearby.ref);
             document.exitPointerLock?.();
-          }
+          } else if (s.nearNpc != null && !s.overlay) talkTo(s.nearNpc);
           break;
         case "KeyR":
           if (s.openRef === "resume") s.open(null);

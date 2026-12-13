@@ -6,7 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { CuboidCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import type { DynamicRayCastVehicleController } from "@dimforge/rapier3d-compat";
 import { useGame } from "@/lib/store";
-import { live } from "./shared";
+import { live, threats } from "./shared";
 import { PARKED, SPECS, carKeys, carTouch, drive, type CarSpec, type ParkedCar } from "./vehicles";
 import { registerLamp } from "./Lighting";
 import { engineSound } from "./engineSound";
@@ -258,6 +258,8 @@ function Car({ car }: { car: ParkedCar }) {
     drive.yaw = Math.atan2(fwd.x, fwd.z);
     live.pos.set(p.x, p.y, p.z);
     live.yaw = drive.yaw + Math.PI;
+    // Pedestrians dodge the car, and get knocked down if it hits them.
+    threats.set("car:" + car.id, { x: p.x, z: p.z, vx: vel.x, vz: vel.z, r: 1.4, t: live.t });
     engineSound.update(drive.rpm / spec.redline, Math.abs(throttle), drive.boosting, drive.drifting ? Math.min(1, abs / 20) : 0, drive.horn);
 
     // Flipped or stuck on its side: put it back on its wheels.
@@ -501,11 +503,13 @@ export function enterCar(id: string) {
 
 export function exitCar() {
   const s = useGame.getState();
+  const id = drive.id;
   Object.keys(carKeys).forEach((k) => ((carKeys as Record<string, boolean>)[k] = false));
   drive.horn = false;
   drive.id = null;
   engineSound.stop();
   s.setDriving(null);
+  if (id) threats.delete("car:" + id);
 }
 
 useGLTF.preload("/models/props.glb");

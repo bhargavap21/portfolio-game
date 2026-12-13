@@ -5,6 +5,7 @@ import { touch } from "./shared";
 import { carTouch } from "./vehicles";
 import { TouchDrive } from "./DriveHud";
 import { enterCar } from "./Cars";
+import { talkTo } from "./npcTalk";
 
 const R = 56; // stick travel in px
 
@@ -18,6 +19,7 @@ export default function TouchControls() {
   const base = useRef<{ x: number; y: number; id: number } | null>(null);
   const look = useRef<{ x: number; y: number; id: number } | null>(null);
   const nearby = useGame((s) => s.nearby);
+  const nearNpc = useGame((s) => s.nearNpc);
   const started = useGame((s) => s.started);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
@@ -99,6 +101,11 @@ export default function TouchControls() {
             }}
           >
             Read
+          </button>
+        )}
+        {!nearby && nearNpc != null && (
+          <button className="touch-btn primary" onClick={() => talkTo(nearNpc)}>
+            Talk
           </button>
         )}
         <button className="touch-btn" onClick={() => s().setOverlay("map")}>

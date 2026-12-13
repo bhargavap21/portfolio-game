@@ -2,57 +2,258 @@
 import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
 import { mulberry32 } from "@/lib/rng";
+import { useGame } from "@/lib/store";
 import Character, { lookFor, type CharacterHandle, type Look } from "./Character";
-import Human, { HUMANS, type HumanHandle } from "./Human";
-import { BLOCK, CHUNK, live } from "./shared";
+import Human, { HUMANS, type HumanHandle, type Variant } from "./Human";
+import { bumpLine } from "./npcTalk";
+import { BLOCK, CHUNK, crowd, live, threats } from "./shared";
 
 const SPAN = 8 * CHUNK; // they walk the same central 8 x 8 blocks as the traffic
 const INSET = BLOCK / 2 - 0.8; // on the paving, inside the lamps and street trees
 
-type Walker = { axis: "x" | "z"; line: number; dir: 1 | -1; speed: number; phase: number; look: Look; human?: string };
+type Walker = { axis: "x" | "z"; line: number; dir: 1 | -1; speed: number; phase: number; look: Look; human?: string; variant?: Variant };
 
-function Person({ w }: { w: Walker }) {
+// What people wear. Colours are sRGB; recolouring keeps each garment's own folds and seams.
+const TOPS = [
+  "#f2f0ea", "#1c1c1e", "#1f2a44", "#8d9196", "#4b5a3a", "#6e1f2b", "#c9a13b", "#2f6f73", "#cdbb9c", "#b3322f",
+  "#7fa7cf", "#24462e", "#3a3d42", "#d98ca0", "#e07a3a", "#5a3f73",
+];
+const BOTTOMS = ["#3b5578", "#23272e", "#b8a582", "#6b6e73", "#1f2a44", "#56603f", "#5a4130", "#8aa1b8"];
+const SHOES = ["#f0f0ec", "#16171a", "#7d7f84", "#5c3f2a", "#b7a48c"];
+const HAIR = ["#14110f", "#14110f", "#2e2119", "#4a3424", "#6e4a2e", "#7a3a22", "#a8844f", "#c9b07a", "#8b8782", "#c8c6c2"];
+// Multipliers on the base bodies' (fair) skin, from the base itself to deep brown.
+const SKIN: [number, number, number][] = [
+  [1, 1, 1], [0.95, 0.9, 0.86], [0.82, 0.7, 0.6], [0.7, 0.55, 0.45], [0.56, 0.41, 0.32], [0.42, 0.29, 0.22],
+  [0.3, 0.2, 0.15], [0.98, 0.94, 0.86],
+];
+
+function variantFor(r: () => number): Variant {
+  const p = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  const own = r() < 0.15; // some keep the outfit their body came with
+  return {
+    skin: p(SKIN),
+    hair: r() < 0.8 ? p(HAIR) : null,
+    top: own ? null : p(TOPS),
+    bottom: own ? null : p(BOTTOMS),
+    shoes: own || r() < 0.3 ? null : p(SHOES),
+    height: 0.93 + r() * 0.13,
+    width: 0.92 + r() * 0.2,
+  };
+}
+
+/** `?lineup` stands the first dozen people in a row in front of the house, facing you: for checking looks. */
+const LINEUP = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("lineup");
+
+const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+
+const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+type Mode = "walk" | "flee" | "down" | "getup" | "back";
+
+/** The nearest live threat to (x, z): distance, closing speed and its velocity. */
+function threatNear(x: number, z: number) {
+  let best: { d: number; closing: number; vx: number; vz: number; r: number; dx: number; dz: number } | null = null;
+  for (const th of threats.values()) {
+    if (live.t - th.t > 0.2) continue;
+    const dx = x - th.x;
+    const dz = z - th.z;
+    const d = Math.hypot(dx, dz);
+    if (best && d >= best.d) continue;
+    const closing = d > 0.01 ? (th.vx * dx + th.vz * dz) / d : 0;
+    best = { d, closing, vx: th.vx, vz: th.vz, r: th.r, dx, dz };
+  }
+  return best;
+}
+
+function Person({ w, i }: { w: Walker; i: number }) {
   const group = useRef<THREE.Group>(null);
   const rig = useRef<CharacterHandle>(null);
   const human = useRef<HumanHandle>(null);
-  useFrame((_, dt) => {
+  const st = useRef({
+    dist: w.phase,
+    speed: w.speed,
+    yaw: 0,
+    lastBump: -99,
+    stride: 0,
+    mode: "walk" as Mode,
+    until: 0,
+    // Off the pavement: where they are relative to their path point, and how fast that is changing.
+    ox: 0,
+    oz: 0,
+    vx: 0,
+    vz: 0,
+    talking: false,
+  });
+  const said = useGame((s) => (s.talk?.npc === i ? s.talk.text : null));
+  const pathYaw = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+  useFrame((_, frame) => {
     const g = group.current;
     if (!g) return;
-    const t = live.t;
-    const s = ((((t * w.speed + w.phase) % SPAN) + SPAN) % SPAN) - SPAN / 2;
-    const along = s * w.dir;
-    if (w.axis === "z") g.position.set(w.line, 0.11, along);
-    else g.position.set(along, 0.11, w.line);
+    const dt = Math.min(frame, 0.05);
+    const s = st.current;
+    const h = human.current;
+    const game = useGame.getState();
+    const talking = game.talk?.npc === i && live.t < game.talk.until && s.mode === "walk";
+
+    if (LINEUP && i < 12) {
+      g.position.set((i - 5.5) * 1.5, 0.11, 5.2);
+      g.rotation.y = s.yaw = 0;
+      crowd[i] = { x: g.position.x, z: g.position.z, on: true };
+      h?.update(dt, 0, 0);
+      return;
+    }
+
+    // Where the player is relative to this person and their path.
+    const dx = live.pos.x - g.position.x;
+    const dz = live.pos.z - g.position.z;
+    const dp = Math.hypot(dx, dz);
+    const fx = w.axis === "x" ? w.dir : 0;
+    const fz = w.axis === "z" ? w.dir : 0;
+    const ahead = dx * fx + dz * fz;
+    const side = Math.abs(dx * fz - dz * fx);
+    const blocked = ahead > 0 && ahead < 1.6 && side < 0.75; // you're standing in their way: they wait
+    const say = (text: string, secs = 2.2) => game.say({ npc: i, text, until: live.t + secs });
+
+    // Cars: hit means knocked down; one bearing down means jump out of the way.
+    const th = threatNear(g.position.x, g.position.z);
+    if (th && (s.mode === "walk" || s.mode === "back" || s.mode === "flee")) {
+      const sp = Math.hypot(th.vx, th.vz);
+      if (th.d < th.r + 0.45 && sp > 2.5) {
+        s.mode = "down";
+        s.vx = th.vx * 0.7 + (th.dx / Math.max(th.d, 0.1)) * 2;
+        s.vz = th.vz * 0.7 + (th.dz / Math.max(th.d, 0.1)) * 2;
+        s.yaw = Math.atan2(-s.vx, -s.vz); // knocked over backwards, away from the car
+        const len = h?.play("KnockedDown", { hold: true, fade: 0.08 }) || 1.2;
+        s.until = live.t + len + 2.5;
+        if (game.talk?.npc === i) game.say(null);
+      } else if (th.d < 10 && th.closing > 3 && s.mode !== "flee") {
+        // Dive to the side the car isn't going.
+        const cross = th.vx * th.dz - th.vz * th.dx;
+        const n = Math.max(Math.hypot(th.vx, th.vz), 0.1);
+        const sideX = (cross > 0 ? -th.vz : th.vz) / n;
+        const sideZ = (cross > 0 ? th.vx : -th.vx) / n;
+        s.mode = "flee";
+        s.vx = sideX * 5.5;
+        s.vz = sideZ * 5.5;
+        s.until = live.t + 1.4;
+        h?.play("Flee", { loop: true, fade: 0.12 });
+        say(pick(["Whoa!", "Hey!", "Watch the road!", "Are you crazy?!"]), 1.8);
+      }
+    }
+
+    if (s.mode === "walk") {
+      // Someone sprinting right past makes them flinch and say so.
+      if (!talking && dp < 1.5 && live.speed > 5.5 && live.t - s.lastBump > 6) {
+        s.lastBump = live.t;
+        say(bumpLine(), 2);
+        h?.play("Flinch", { fade: 0.1 });
+      }
+      // Talking: a wave hello, then hands while they talk; released when the line ends.
+      if (talking && !s.talking) h?.play(h.has("Talk") ? "Talk" : "Wave", { loop: h.has("Talk") });
+      if (!talking && s.talking) h?.release();
+      s.talking = talking;
+      const want = talking || blocked ? 0 : w.speed;
+      s.speed += (want - s.speed) * Math.min(1, dt * 4);
+      s.dist += s.speed * dt;
+    } else if (s.mode === "flee") {
+      s.speed = Math.hypot(s.vx, s.vz);
+      s.ox += s.vx * dt;
+      s.oz += s.vz * dt;
+      if (live.t > s.until) {
+        s.mode = "back";
+        h?.release(0.3);
+      }
+    } else if (s.mode === "down") {
+      // Slide to a stop on the ground, then get up.
+      s.ox += s.vx * dt;
+      s.oz += s.vz * dt;
+      const k = Math.max(0, 1 - dt * 3.5);
+      s.vx *= k;
+      s.vz *= k;
+      s.speed = 0;
+      if (live.t > s.until) {
+        const len = h?.play("GetUp", { fade: 0.05 }) || 0;
+        if (!len) h?.release(0.6);
+        s.mode = "getup";
+        s.until = live.t + (len || 0.8);
+      }
+    } else if (s.mode === "getup") {
+      s.speed = 0;
+      if (live.t > s.until) {
+        s.mode = "back";
+        h?.release(0.3);
+        say(pick(["Ow... seriously?", "Learn to drive!", "My back...", "I'm calling my lawyer.", "Unbelievable."]), 2.5);
+      }
+    } else if (s.mode === "back") {
+      // Walk back onto the pavement, then carry on.
+      const d = Math.hypot(s.ox, s.oz);
+      if (d < 0.05) {
+        s.ox = s.oz = 0;
+        s.mode = "walk";
+      } else {
+        const v = Math.min(w.speed, d * 3);
+        s.vx = (-s.ox / d) * v;
+        s.vz = (-s.oz / d) * v;
+        s.ox += s.vx * dt;
+        s.oz += s.vz * dt;
+        s.speed = v;
+      }
+    }
+
+    const along = ((((s.dist % SPAN) + SPAN) % SPAN) - SPAN / 2) * w.dir;
+    if (w.axis === "z") g.position.set(w.line + s.ox, 0.11, along + s.oz);
+    else g.position.set(along + s.ox, 0.11, w.line + s.oz);
+
+    // Face you while talking, travel while fleeing or walking back, otherwise the path.
+    const toPlayer = Math.atan2(dx, dz);
+    const moving = s.mode === "flee" || s.mode === "back";
+    const target = talking ? toPlayer : moving && s.speed > 0.1 ? Math.atan2(s.vx, s.vz) : s.mode === "walk" ? pathYaw : s.yaw;
+    s.yaw += angleTo(s.yaw, target) * Math.min(1, dt * (talking ? 6 : moving ? 10 : 3));
+    g.rotation.y = s.yaw;
+
     // Skip animating people far from the player; they are specks there anyway.
-    const near = Math.abs(g.position.x - live.pos.x) + Math.abs(g.position.z - live.pos.z) < 90;
+    const near = Math.abs(dx) + Math.abs(dz) < 90;
     g.visible = near;
+    crowd[i] = { x: g.position.x, z: g.position.z, on: near && s.mode === "walk" };
     if (near) {
-      rig.current?.pose(t * w.speed * 1.9 + w.phase, 0.7, t);
-      human.current?.update(Math.min(dt, 0.05), w.speed);
+      // Glance at the player when they're close and in front of them.
+      const rel = angleTo(s.yaw, toPlayer);
+      const look = s.mode === "walk" && dp < 6 && Math.abs(rel) < 1.9 ? rel : 0;
+      s.stride += s.speed * dt * 1.9;
+      rig.current?.pose(s.stride, Math.min(0.7, s.speed), live.t);
+      h?.update(dt, s.speed, look);
     }
   });
-  const rot = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+
   return (
-    <group ref={group} rotation-y={rot}>
+    <group ref={group} rotation-y={pathYaw}>
       {w.human ? (
         <Suspense fallback={null}>
-          <Human ref={human} id={w.human} />
+          <Human ref={human} id={w.human} variant={w.variant} />
         </Suspense>
       ) : (
         <Character ref={rig} look={w.look} />
+      )}
+      {said && (
+        <Html position={[0, 2.15, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
+          <div className="npc-bubble">{said}</div>
+        </Html>
       )}
     </group>
   );
 }
 
-/** People strolling the sidewalks. Decoration only: they walk through you, like ghosts with good posture. */
+/** People strolling the sidewalks. Each wears their own variant of a few base bodies; walk up and press E to talk. */
 export default function Pedestrians({ count = 28 }: { count?: number }) {
   const walkers = useMemo(() => {
     const r = mulberry32(2024);
     return Array.from({ length: count }, (): Walker => {
       const block = Math.floor(r() * 8) - 4; // which block's edge
       const side = r() < 0.5 ? -1 : 1;
+      const human = HUMANS.length ? HUMANS[Math.floor(r() * HUMANS.length)] : undefined;
       return {
         axis: r() < 0.5 ? "x" : "z",
         line: block * CHUNK + side * INSET,
@@ -60,15 +261,22 @@ export default function Pedestrians({ count = 28 }: { count?: number }) {
         speed: 1.1 + r() * 0.6,
         phase: r() * SPAN,
         look: lookFor(r),
-        // The player wears the first body; the crowd shares the rest (or all, if there is only one).
-        human: HUMANS.length ? HUMANS[HUMANS.length > 1 ? 1 + Math.floor(r() * (HUMANS.length - 1)) : 0] : undefined,
+        human,
+        variant: human ? variantFor(r) : undefined,
       };
     });
   }, [count]);
+
+  // A line ends on its own after a few seconds.
+  useFrame(() => {
+    const t = useGame.getState().talk;
+    if (t && live.t > t.until) useGame.getState().say(null);
+  });
+
   return (
     <>
       {walkers.map((w, i) => (
-        <Person key={i} w={w} />
+        <Person key={i} w={w} i={i} />
       ))}
     </>
   );

@@ -12,32 +12,190 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
  * facing +z. The clips live once in /models/people/anims.glb ("Idle", "Walk", "Run", "StartWalk")
  * and drive any body, because every body shares the bone names.
  *
- * Empty until the converted files are committed; callers fall back to the blocky Character.
+ * The crowd wears these bodies in many variants (see Variant); the player wears PLAYER.
  */
 export const HUMANS: string[] = ["ch31", "ch01", "ch23", "ch33", "ch42"];
+/**
+ * The player: Ch42 re-skinned from Bhargava's photo by blender/player.py (face, skin tone, white tee,
+ * dark hair). Scaled to 5'9" (1.753 m, top of the head without hair) and a slim 148 lb build.
+ */
+export const PLAYER = "player";
+const PLAYER_MESH_HEIGHT = 1.764; // Ch42's body, crown to sole, in the GLB
+export const PLAYER_SCALE: [number, number, number] = [0.98 * (1.753 / PLAYER_MESH_HEIGHT), 1.753 / PLAYER_MESH_HEIGHT, 0.97 * (1.753 / PLAYER_MESH_HEIGHT)];
 const ANIMS = "/models/people/anims.glb";
 const url = (id: string) => `/models/people/${id}.glb`;
 
 /** Speeds the clips were authored at, in m/s, so feet don't skate when we play them faster. */
 const WALK_CLIP_SPEED = 1.45;
-const RUN_CLIP_SPEED = 4.2;
+// Fallbacks; a clip that travels is played at the speed it travelled (clipSpeed, measured at load).
+// Our Run's hips go 3.47 m per 1.30 s loop: 2.67 m/s.
+const RUN_CLIP_SPEED = 2.67;
+const SPRINT_CLIP_SPEED = 5.5;
 
-/** Call every frame with the frame time and how fast the body moves over the ground (m/s). */
-export type HumanHandle = { update: (dt: number, speed: number) => void };
+/**
+ * Call every frame with the frame time, how fast the body moves over the ground (m/s) and, optionally,
+ * how far to turn the head from the body (radians, + is to the person's left), to look at someone.
+ */
+export type HumanHandle = {
+  update: (dt: number, speed: number, look?: number) => void;
+  /**
+   * Play a clip over the walk/run blend: once (then back to walking), looped, or held on its last
+   * frame (lying on the ground). Returns its length in seconds, or 0 if this build has no such clip,
+   * so callers can fall back gracefully.
+   */
+  play: (name: string, opts?: { loop?: boolean; hold?: boolean; speed?: number; fade?: number }) => number;
+  /** Fade an override clip out, back to walking. */
+  release: (fade?: number) => void;
+  has: (name: string) => boolean;
+};
 
-const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref) {
+/**
+ * How one person in the crowd differs from the base body: colours are sRGB hex, `null` keeps the
+ * texture's own. `skin` multiplies the skin texture; `height` and `width` scale the whole body.
+ */
+export type Variant = {
+  skin: [number, number, number];
+  hair: string | null;
+  top: string | null;
+  bottom: string | null;
+  shoes: string | null;
+  height: number;
+  width: number;
+};
+
+type Part = "skin" | "hair" | "top" | "bottom" | "shoes" | null;
+function partOf(name: string, hasSuit: boolean): Part {
+  if (/Body/i.test(name)) return "skin";
+  if (/Hair|Eyelash/i.test(name)) return "hair";
+  if (/Suit|Sweater|Jacket|Hoodie/i.test(name)) return "top";
+  if (/Shirt/i.test(name)) return hasSuit ? null : "top"; // a shirt under a jacket keeps its colour
+  if (/Pants|Shorts|Jeans|Trousers/i.test(name)) return "bottom";
+  if (/Shoes|Sneakers|Boots/i.test(name)) return "shoes";
+  return null;
+}
+
+// Average brightness of each garment's part of the texture, measured once per body and part, so a
+// recolour keeps the fabric's folds and stitching but lands on the colour asked for.
+const pixelCache = new Map<string, Uint8ClampedArray | null>();
+const meanCache = new Map<string, number>();
+const SAMPLE = 128;
+const lin = (c: number) => (c <= 0.04045 * 255 ? c / 255 / 12.92 : Math.pow((c / 255 + 0.055) / 1.055, 2.4));
+function meanLum(key: string, mesh: THREE.SkinnedMesh, map: THREE.Texture | null): number {
+  if (meanCache.has(key)) return meanCache.get(key)!;
+  let mean = 0.35;
+  const img = map?.image as CanvasImageSource | undefined;
+  if (map && img && typeof document !== "undefined") {
+    if (!pixelCache.has(map.uuid)) {
+      try {
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = SAMPLE;
+        const ctx = cv.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
+        pixelCache.set(map.uuid, ctx.getImageData(0, 0, SAMPLE, SAMPLE).data);
+      } catch {
+        pixelCache.set(map.uuid, null);
+      }
+    }
+    const px = pixelCache.get(map.uuid);
+    const uv = mesh.geometry.getAttribute("uv");
+    if (px && uv) {
+      let sum = 0;
+      let n = 0;
+      const step = Math.max(1, Math.floor(uv.count / 400));
+      for (let i = 0; i < uv.count; i += step) {
+        const x = Math.min(SAMPLE - 1, Math.max(0, Math.floor(uv.getX(i) * SAMPLE)));
+        const y = Math.min(SAMPLE - 1, Math.max(0, Math.floor((map.flipY ? 1 - uv.getY(i) : uv.getY(i)) * SAMPLE)));
+        const o = (y * SAMPLE + x) * 4;
+        sum += 0.2126 * lin(px[o]) + 0.7152 * lin(px[o + 1]) + 0.0722 * lin(px[o + 2]);
+        n++;
+      }
+      if (n) mean = Math.max(0.02, sum / n);
+    }
+  }
+  meanCache.set(key, mean);
+  return mean;
+}
+
+/**
+ * A per-person copy of a shared material (the shared one is never touched). "recolor" swaps the
+ * texture's colour for `tint` at the texture's own light and shade; "multiply" scales it (skin).
+ */
+function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.Color, mean: number) {
+  const m = base.clone();
+  const uniforms = { uTint: { value: tint }, uMean: { value: mean } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTint;\nuniform float uMean;")
+      .replace(
+        "#include <map_fragment>",
+        mode === "recolor"
+          ? "#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = uTint * clamp(l / uMean, 0.4, 1.7); }"
+          : "#include <map_fragment>\ndiffuseColor.rgb *= uTint;",
+      );
+  };
+  m.customProgramCacheKey = () => `human-${mode}`;
+  m.userData.perPerson = true;
+  return m;
+}
+
+/**
+ * The capsule moves the body, so a clip must not. Some Mixamo clips travel even when downloaded
+ * "In Place" (our Run goes 3.5 m forward per loop, Start Walking 1.8 m), and three.js plays that
+ * as a slide forward and a snap back each loop: the player "teleports" as they run. Take the
+ * travel out of the hips: the two ground axes keep their sway, minus the straight-line drift
+ * from the first frame to the last; the height axis is left alone.
+ */
+const steadied = new WeakSet<THREE.AnimationClip>();
+/** How fast each clip travelled before it was steadied, in m/s (Mixamo hips are in cm): the speed to play it at. */
+const clipSpeed = new Map<string, number>();
+function inPlace(clip: THREE.AnimationClip) {
+  if (steadied.has(clip)) return;
+  steadied.add(clip);
+  const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
+  if (!track) return;
+  const v = track.values;
+  const t = track.times;
+  const n = t.length;
+  if (n < 2) return;
+  // The height axis is the one far from zero on the first frame (the hips stand ~0.9 m up); the
+  // ground axes start near zero. (Mean values would pick the forward axis of a clip that travels.)
+  const first = [0, 1, 2].map((a) => Math.abs(v[a]));
+  const up = first.indexOf(Math.max(...first));
+  const span = t[n - 1] - t[0] || 1;
+  const ground = [0, 1, 2].filter((a) => a !== up);
+  const travel = Math.hypot(...ground.map((a) => v[(n - 1) * 3 + a] - v[a])) / 100;
+  if (travel > 0.3) clipSpeed.set(clip.name, travel / span);
+  for (const a of [0, 1, 2]) {
+    if (a === up) continue;
+    const first = v[a];
+    const drift = v[(n - 1) * 3 + a] - first;
+    for (let i = 0; i < n; i++) v[i * 3 + a] -= drift * ((t[i] - t[0]) / span);
+    // A clip that ends somewhere else (a step-off) would still lean the body off the capsule:
+    // for those, pin the ground axes to where the clip starts.
+    if (Math.abs(drift) > 30) for (let i = 0; i < n; i++) v[i * 3 + a] = first;
+  }
+}
+
+const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [number, number, number] }>(function Human(
+  { id, variant, scale },
+  ref,
+) {
   const { scene } = useGLTF(url(id));
   const { animations } = useGLTF(ANIMS);
 
   // Each person needs its own skeleton, so clone with SkeletonUtils (a plain clone shares bones).
   const body = useMemo(() => {
     const c = SkeletonUtils.clone(scene) as THREE.Group;
+    let hasSuit = false;
+    c.traverse((o) => void (/Suit/i.test(o.name) && (hasSuit = true)));
     c.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (m.isSkinnedMesh) {
         m.castShadow = true;
         m.frustumCulled = false; // the bind-pose bounds don't follow the animation
         // Hair cards come in alpha-blended, which sorts badly against the head; cut them out instead.
+        // (Fixing the shared material once is fine: every copy wants the same.)
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         mats.forEach((mt) => {
           if (mt.transparent) {
@@ -46,12 +204,47 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
             mt.depthWrite = true;
           }
         });
+        if (!variant || Array.isArray(m.material)) return;
+        const part = partOf(m.name, hasSuit);
+        if (!part) return;
+        const base = m.material as THREE.MeshStandardMaterial;
+        if (part === "skin") {
+          const [r, g, b] = variant.skin;
+          if (r !== 1 || g !== 1 || b !== 1) m.material = tinted(base, "multiply", new THREE.Color(r, g, b), 1);
+          return;
+        }
+        const hex = variant[part];
+        if (!hex) return;
+        m.material = tinted(base, "recolor", new THREE.Color(hex), meanLum(`${id}/${m.name}`, m, base.map));
       }
     });
     return c;
-  }, [scene]);
+  }, [scene, variant, id]);
+
+  const head = useMemo(() => {
+    let h: THREE.Object3D | null = null;
+    let n: THREE.Object3D | null = null;
+    body.traverse((o) => {
+      if (o.name === "Head") h = o;
+      if (o.name === "Neck") n = o;
+    });
+    return { head: h as THREE.Object3D | null, neck: n as THREE.Object3D | null, cur: 0 };
+  }, [body]);
+
+  // Variant materials belong to this person alone: free them with it.
+  useEffect(
+    () => () => {
+      if (!variant) return;
+      body.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (m.isSkinnedMesh && !Array.isArray(m.material) && m.material.userData.perPerson) m.material.dispose();
+      });
+    },
+    [body, variant],
+  );
 
   const rig = useMemo(() => {
+    animations.forEach(inPlace);
     const mixer = new THREE.AnimationMixer(body);
     const clip = (name: string) => {
       const c = animations.find((a) => a.name === name) ?? animations.find((a) => a.name.toLowerCase().includes(name.toLowerCase()));
@@ -65,39 +258,48 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
     const idle = clip("Idle");
     const walk = clip("Walk");
     const run = clip("Run");
-    // Mixamo's "Start Walking" steps off from a standstill. It travels, so pin its hips in x/z:
-    // the capsule moves the body. Played once, then the walk loop takes over.
+    // Start walking steps off from a standstill. Played once, then the walk loop takes over.
     const startSrc = animations.find((a) => a.name === "StartWalk");
     let start: THREE.AnimationAction | null = null;
     if (startSrc) {
-      const c = startSrc.clone();
-      const hips = c.tracks.find((t) => /Hips\.position$/.test(t.name));
-      if (hips) {
-        const v = hips.values;
-        for (let i = 0; i < v.length; i += 3) {
-          v[i] = v[0];
-          v[i + 2] = v[2];
-        }
-      }
-      start = mixer.clipAction(c);
+      start = mixer.clipAction(startSrc);
       start.setLoop(THREE.LoopOnce, 1);
       start.clampWhenFinished = true;
       start.setEffectiveWeight(0);
     }
     idle?.setEffectiveWeight(1);
-    return { mixer, idle, walk, run, start, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0 } };
+    // A faster clip for a sprint, when the build has one; otherwise the run plays faster.
+    const sprintSrc = animations.find((a) => a.name === "Sprint");
+    const sprint = sprintSrc ? mixer.clipAction(sprintSrc) : null;
+    if (sprint) {
+      sprint.play();
+      sprint.setEffectiveWeight(0);
+    }
+    const byName = new Map(animations.map((a) => [a.name, a]));
+    const over = { action: null as THREE.AnimationAction | null, w: 0, target: 0, fade: 0.25, hold: false, loop: false };
+    return { mixer, idle, walk, run, sprint, start, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
   }, [body, animations]);
 
   useEffect(() => () => void rig.mixer.stopAllAction(), [rig]);
+  // The player's body, for playtests that check it stays on its capsule.
+  useEffect(() => {
+    if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body });
+  }, [id, body]);
 
   useImperativeHandle(
     ref,
     () => ({
-      update(dt, speed) {
-        // Target weights: idle below a stroll, walk up to ~2.5 m/s, then blend into the run.
+      update(dt, speed, look = 0) {
+        // Target weights: idle below a stroll, walk up to ~2 m/s, then the run (a jog at 3.4, a sprint at 6.8).
         const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
-        const running = THREE.MathUtils.smoothstep(speed, 2.5, 5.5);
-        const target = { idle: 1 - moving, walk: moving * (1 - running), run: moving * running };
+        const running = THREE.MathUtils.smoothstep(speed, 2.0, 3.0);
+        const sprinting = rig.sprint ? THREE.MathUtils.smoothstep(speed, 4.8, 6.2) : 0;
+        const target = {
+          idle: 1 - moving,
+          walk: moving * (1 - running),
+          run: moving * running * (1 - sprinting),
+          sprint: moving * running * sprinting,
+        };
         const k = Math.min(1, dt * 8);
         // Stepping off after standing a while: lead with the start-walking clip for its first steps.
         if (speed < 0.15) rig.still += dt;
@@ -112,19 +314,68 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
           rig.startW = rig.start.isRunning() && rig.start.time < 1.6 && speed > 0.15 ? rig.startW : Math.max(0, rig.startW - dt * 4);
           rig.start.setEffectiveWeight(rig.startW);
         }
-        const rest = 1 - rig.startW;
-        for (const n of ["idle", "walk", "run"] as const) {
+        // An override clip (wave, talk, fall, get up, get in a car) fades in over the locomotion.
+        const o = rig.over;
+        if (o.action && !o.loop && !o.hold && !o.action.isRunning()) o.target = 0;
+        o.w += Math.sign(o.target - o.w) * Math.min(Math.abs(o.target - o.w), dt / Math.max(0.01, o.fade));
+        if (o.action) {
+          o.action.setEffectiveWeight(o.w);
+          if (o.w <= 0 && o.target === 0) {
+            o.action.stop();
+            o.action = null;
+          }
+        }
+        const rest = (1 - rig.startW) * (1 - o.w);
+        if (rig.start) rig.start.setEffectiveWeight(rig.startW * (1 - o.w));
+        for (const n of ["idle", "walk", "run", "sprint"] as const) {
           rig.w[n] += (target[n] - rig.w[n]) * k;
           rig[n]?.setEffectiveWeight(rig.w[n] * rest);
         }
         if (rig.walk) rig.walk.timeScale = THREE.MathUtils.clamp(speed / WALK_CLIP_SPEED, 0.6, 2.2);
-        if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 2.4);
+        if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / (clipSpeed.get("Run") ?? RUN_CLIP_SPEED), 0.7, 2.6);
+        if (rig.sprint) rig.sprint.timeScale = THREE.MathUtils.clamp(speed / (clipSpeed.get("Sprint") ?? SPRINT_CLIP_SPEED), 0.7, 1.6);
         rig.mixer.update(dt);
+        // Turn the head toward whoever they are looking at, on top of the clip, split over neck and head.
+        head.cur += (THREE.MathUtils.clamp(look, -1.1, 1.1) - head.cur) * Math.min(1, dt * 5);
+        if (Math.abs(head.cur) > 0.001) {
+          head.neck?.rotateY(head.cur * 0.4);
+          head.head?.rotateY(head.cur * 0.6);
+        }
       },
+      play(name, opts = {}) {
+        const src = rig.byName.get(name);
+        if (!src) return 0;
+        const o = rig.over;
+        const a = rig.mixer.clipAction(src);
+        if (o.action && o.action !== a) o.action.stop();
+        a.reset();
+        a.setLoop(opts.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+        a.clampWhenFinished = !opts.loop;
+        a.timeScale = opts.speed ?? 1;
+        a.play();
+        // Coming from another override (down -> get up) cuts straight across; from walking it fades.
+        const fromOver = o.action != null && o.w > 0.5;
+        Object.assign(o, { action: a, target: 1, fade: opts.fade ?? 0.25, hold: !!opts.hold, loop: !!opts.loop });
+        if (fromOver) o.w = 1;
+        return src.duration / (opts.speed ?? 1);
+      },
+      release(fade = 0.3) {
+        rig.over.target = 0;
+        rig.over.fade = fade;
+      },
+      has: (name) => rig.byName.has(name),
     }),
-    [rig],
+    [rig, head],
   );
 
+  if (variant || scale) {
+    const s = scale ?? [variant!.width * variant!.height, variant!.height, variant!.width * variant!.height];
+    return (
+      <group scale={s}>
+        <primitive object={body} />
+      </group>
+    );
+  }
   return <primitive object={body} />;
 });
 
@@ -134,5 +385,5 @@ export function preloadHumans() {
   if (!HUMANS.length) return;
   // The player's body and the clips first; the crowd's bodies stream in as they appear.
   useGLTF.preload(ANIMS);
-  useGLTF.preload(url(HUMANS[0]));
+  useGLTF.preload(url(PLAYER));
 }

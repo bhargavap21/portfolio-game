@@ -226,3 +226,9 @@ a { color: var(--accent-2); }
 .touch-pedals { position: absolute; right: 16px; bottom: 24px; display: grid; grid-template-columns: auto auto; gap: 10px; pointer-events: auto; }
 .touch-btn.pedal { min-height: 84px; min-width: 84px; font-size: 1rem; touch-action: none; }
 .touch-drive-top { position: absolute; left: 16px; top: 64px; display: flex; gap: 8px; pointer-events: auto; }
+/* What a pedestrian says, over their head. */
+.npc-bubble {
+  max-width: 260px; width: max-content; padding: 8px 12px; border-radius: 12px; font-size: 0.85rem; line-height: 1.35;
+  background: rgba(250, 248, 242, 0.94); color: #15161a; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  text-align: center; transform: translateY(-6px);
+}
