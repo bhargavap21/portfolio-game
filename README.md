@@ -61,3 +61,17 @@ python -m venv .bpy && .bpy/bin/pip install bpy   # Blender 5.x as a Python modu
   lights) stays a separate named node.
 - Props are drawn with instancing: one draw call per part across the whole visible city.
 - You can open any script in desktop Blender (Scripting tab → Run) to see and tweak the scene.
+
+## Assets and licences
+
+| Asset | Source | Licence / terms |
+|---|---|---|
+| Facades, house, street props, car (`public/textures/facade`, `public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/`, procedural materials | Ours |
+| People and their idle / walk / run clips (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
+
+## Working on this with Claude
+
+`CLAUDE.md` holds the project's rules and gotchas; `.claude/skills/` holds the repeatable procedures
+(playtest, add content, Blender assets, characters, shipping). `.claude/skills/dream-loop` is
+[dream-loop](https://github.com/achimala/dream-loop) by Anshu Chimala, MIT, vendored unchanged.
+`node scripts/playtest.cjs` walks the built game headless and saves screenshots.
