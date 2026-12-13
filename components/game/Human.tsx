@@ -12,9 +12,16 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
  * facing +z. The clips live once in /models/people/anims.glb ("Idle", "Walk", "Run", "StartWalk")
  * and drive any body, because every body shares the bone names.
  *
- * Empty until the converted files are committed; callers fall back to the blocky Character.
+ * The crowd wears these bodies in many variants (see Variant); the player wears PLAYER.
  */
 export const HUMANS: string[] = ["ch31", "ch01", "ch23", "ch33", "ch42"];
+/**
+ * The player: Ch42 re-skinned from Bhargava's photo by blender/player.py (face, skin tone, white tee,
+ * dark hair). Scaled to 5'9" (1.753 m, top of the head without hair) and a slim 148 lb build.
+ */
+export const PLAYER = "player";
+const PLAYER_MESH_HEIGHT = 1.764; // Ch42's body, crown to sole, in the GLB
+export const PLAYER_SCALE: [number, number, number] = [0.98 * (1.753 / PLAYER_MESH_HEIGHT), 1.753 / PLAYER_MESH_HEIGHT, 0.97 * (1.753 / PLAYER_MESH_HEIGHT)];
 const ANIMS = "/models/people/anims.glb";
 const url = (id: string) => `/models/people/${id}.glb`;
 
@@ -22,22 +29,121 @@ const url = (id: string) => `/models/people/${id}.glb`;
 const WALK_CLIP_SPEED = 1.45;
 const RUN_CLIP_SPEED = 4.2;
 
-/** Call every frame with the frame time and how fast the body moves over the ground (m/s). */
-export type HumanHandle = { update: (dt: number, speed: number) => void };
+/**
+ * Call every frame with the frame time, how fast the body moves over the ground (m/s) and, optionally,
+ * how far to turn the head from the body (radians, + is to the person's left), to look at someone.
+ */
+export type HumanHandle = { update: (dt: number, speed: number, look?: number) => void };
 
-const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref) {
+/**
+ * How one person in the crowd differs from the base body: colours are sRGB hex, `null` keeps the
+ * texture's own. `skin` multiplies the skin texture; `height` and `width` scale the whole body.
+ */
+export type Variant = {
+  skin: [number, number, number];
+  hair: string | null;
+  top: string | null;
+  bottom: string | null;
+  shoes: string | null;
+  height: number;
+  width: number;
+};
+
+type Part = "skin" | "hair" | "top" | "bottom" | "shoes" | null;
+function partOf(name: string, hasSuit: boolean): Part {
+  if (/Body/i.test(name)) return "skin";
+  if (/Hair|Eyelash/i.test(name)) return "hair";
+  if (/Suit|Sweater|Jacket|Hoodie/i.test(name)) return "top";
+  if (/Shirt/i.test(name)) return hasSuit ? null : "top"; // a shirt under a jacket keeps its colour
+  if (/Pants|Shorts|Jeans|Trousers/i.test(name)) return "bottom";
+  if (/Shoes|Sneakers|Boots/i.test(name)) return "shoes";
+  return null;
+}
+
+// Average brightness of each garment's part of the texture, measured once per body and part, so a
+// recolour keeps the fabric's folds and stitching but lands on the colour asked for.
+const pixelCache = new Map<string, Uint8ClampedArray | null>();
+const meanCache = new Map<string, number>();
+const SAMPLE = 128;
+const lin = (c: number) => (c <= 0.04045 * 255 ? c / 255 / 12.92 : Math.pow((c / 255 + 0.055) / 1.055, 2.4));
+function meanLum(key: string, mesh: THREE.SkinnedMesh, map: THREE.Texture | null): number {
+  if (meanCache.has(key)) return meanCache.get(key)!;
+  let mean = 0.35;
+  const img = map?.image as CanvasImageSource | undefined;
+  if (map && img && typeof document !== "undefined") {
+    if (!pixelCache.has(map.uuid)) {
+      try {
+        const cv = document.createElement("canvas");
+        cv.width = cv.height = SAMPLE;
+        const ctx = cv.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
+        pixelCache.set(map.uuid, ctx.getImageData(0, 0, SAMPLE, SAMPLE).data);
+      } catch {
+        pixelCache.set(map.uuid, null);
+      }
+    }
+    const px = pixelCache.get(map.uuid);
+    const uv = mesh.geometry.getAttribute("uv");
+    if (px && uv) {
+      let sum = 0;
+      let n = 0;
+      const step = Math.max(1, Math.floor(uv.count / 400));
+      for (let i = 0; i < uv.count; i += step) {
+        const x = Math.min(SAMPLE - 1, Math.max(0, Math.floor(uv.getX(i) * SAMPLE)));
+        const y = Math.min(SAMPLE - 1, Math.max(0, Math.floor((map.flipY ? 1 - uv.getY(i) : uv.getY(i)) * SAMPLE)));
+        const o = (y * SAMPLE + x) * 4;
+        sum += 0.2126 * lin(px[o]) + 0.7152 * lin(px[o + 1]) + 0.0722 * lin(px[o + 2]);
+        n++;
+      }
+      if (n) mean = Math.max(0.02, sum / n);
+    }
+  }
+  meanCache.set(key, mean);
+  return mean;
+}
+
+/**
+ * A per-person copy of a shared material (the shared one is never touched). "recolor" swaps the
+ * texture's colour for `tint` at the texture's own light and shade; "multiply" scales it (skin).
+ */
+function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.Color, mean: number) {
+  const m = base.clone();
+  const uniforms = { uTint: { value: tint }, uMean: { value: mean } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTint;\nuniform float uMean;")
+      .replace(
+        "#include <map_fragment>",
+        mode === "recolor"
+          ? "#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = uTint * clamp(l / uMean, 0.4, 1.7); }"
+          : "#include <map_fragment>\ndiffuseColor.rgb *= uTint;",
+      );
+  };
+  m.customProgramCacheKey = () => `human-${mode}`;
+  m.userData.perPerson = true;
+  return m;
+}
+
+const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [number, number, number] }>(function Human(
+  { id, variant, scale },
+  ref,
+) {
   const { scene } = useGLTF(url(id));
   const { animations } = useGLTF(ANIMS);
 
   // Each person needs its own skeleton, so clone with SkeletonUtils (a plain clone shares bones).
   const body = useMemo(() => {
     const c = SkeletonUtils.clone(scene) as THREE.Group;
+    let hasSuit = false;
+    c.traverse((o) => void (/Suit/i.test(o.name) && (hasSuit = true)));
     c.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (m.isSkinnedMesh) {
         m.castShadow = true;
         m.frustumCulled = false; // the bind-pose bounds don't follow the animation
         // Hair cards come in alpha-blended, which sorts badly against the head; cut them out instead.
+        // (Fixing the shared material once is fine: every copy wants the same.)
         const mats = Array.isArray(m.material) ? m.material : [m.material];
         mats.forEach((mt) => {
           if (mt.transparent) {
@@ -46,10 +152,44 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
             mt.depthWrite = true;
           }
         });
+        if (!variant || Array.isArray(m.material)) return;
+        const part = partOf(m.name, hasSuit);
+        if (!part) return;
+        const base = m.material as THREE.MeshStandardMaterial;
+        if (part === "skin") {
+          const [r, g, b] = variant.skin;
+          if (r !== 1 || g !== 1 || b !== 1) m.material = tinted(base, "multiply", new THREE.Color(r, g, b), 1);
+          return;
+        }
+        const hex = variant[part];
+        if (!hex) return;
+        m.material = tinted(base, "recolor", new THREE.Color(hex), meanLum(`${id}/${m.name}`, m, base.map));
       }
     });
     return c;
-  }, [scene]);
+  }, [scene, variant, id]);
+
+  const head = useMemo(() => {
+    let h: THREE.Object3D | null = null;
+    let n: THREE.Object3D | null = null;
+    body.traverse((o) => {
+      if (o.name === "Head") h = o;
+      if (o.name === "Neck") n = o;
+    });
+    return { head: h as THREE.Object3D | null, neck: n as THREE.Object3D | null, cur: 0 };
+  }, [body]);
+
+  // Variant materials belong to this person alone: free them with it.
+  useEffect(
+    () => () => {
+      if (!variant) return;
+      body.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (m.isSkinnedMesh && !Array.isArray(m.material) && m.material.userData.perPerson) m.material.dispose();
+      });
+    },
+    [body, variant],
+  );
 
   const rig = useMemo(() => {
     const mixer = new THREE.AnimationMixer(body);
@@ -93,7 +233,7 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
   useImperativeHandle(
     ref,
     () => ({
-      update(dt, speed) {
+      update(dt, speed, look = 0) {
         // Target weights: idle below a stroll, walk up to ~2.5 m/s, then blend into the run.
         const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
         const running = THREE.MathUtils.smoothstep(speed, 2.5, 5.5);
@@ -120,11 +260,25 @@ const Human = forwardRef<HumanHandle, { id: string }>(function Human({ id }, ref
         if (rig.walk) rig.walk.timeScale = THREE.MathUtils.clamp(speed / WALK_CLIP_SPEED, 0.6, 2.2);
         if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / RUN_CLIP_SPEED, 0.7, 2.4);
         rig.mixer.update(dt);
+        // Turn the head toward whoever they are looking at, on top of the clip, split over neck and head.
+        head.cur += (THREE.MathUtils.clamp(look, -1.1, 1.1) - head.cur) * Math.min(1, dt * 5);
+        if (Math.abs(head.cur) > 0.001) {
+          head.neck?.rotateY(head.cur * 0.4);
+          head.head?.rotateY(head.cur * 0.6);
+        }
       },
     }),
-    [rig],
+    [rig, head],
   );
 
+  if (variant || scale) {
+    const s = scale ?? [variant!.width * variant!.height, variant!.height, variant!.width * variant!.height];
+    return (
+      <group scale={s}>
+        <primitive object={body} />
+      </group>
+    );
+  }
   return <primitive object={body} />;
 });
 
@@ -134,5 +288,5 @@ export function preloadHumans() {
   if (!HUMANS.length) return;
   // The player's body and the clips first; the crowd's bodies stream in as they appear.
   useGLTF.preload(ANIMS);
-  useGLTF.preload(url(HUMANS[0]));
+  useGLTF.preload(url(PLAYER));
 }

@@ -8,7 +8,12 @@ export const live = {
   yaw: 0,
   /** Game time in seconds: stops while paused, so cars and people don't jump on resume. */
   t: 0,
+  /** Ground speed in m/s, for people who notice you running at them. */
+  speed: 0,
 };
+
+/** Where each pedestrian is right now, written by Pedestrians every frame; read by Player to find who is near. */
+export const crowd: { x: number; z: number; on: boolean }[] = [];
 
 /** Touch joysticks write here; Player reads it like the keyboard. */
 export const touch = {
@@ -56,7 +61,7 @@ export const reservedChunks = new Set<string>([
 ]);
 
 // Handy in the browser console, and for automated playtests.
-if (typeof window !== "undefined") (window as unknown as { __game: typeof live }).__game = live;
+if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd });
 
 /**
  * Device budget, read once. Phones and tablets (a coarse pointer, or `?touch`) and `?q=low` get the

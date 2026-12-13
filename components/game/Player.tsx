@@ -6,9 +6,9 @@ import { useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { POI_DOOR_OFFSET, interactables, live, touch } from "./shared";
+import { POI_DOOR_OFFSET, crowd, interactables, live, touch } from "./shared";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
-import Human, { HUMANS, preloadHumans, type HumanHandle } from "./Human";
+import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
 
 preloadHumans();
 
@@ -17,6 +17,7 @@ const RUN = 11;
 const JUMP = 6.5;
 const CAM_DIST = 7;
 const INTERACT_RADIUS = 3.2;
+const TALK_RADIUS = 2.4;
 
 /** `/?at=<site id>` drops you at that site's entrance: handy for sharing a link to one project. */
 function spawnPoint(): [number, number, number] {
@@ -181,6 +182,7 @@ export default function Player() {
 
     live.pos.set(p.x, p.y, p.z);
     live.yaw = yaw.current;
+    live.speed = grounded ? Math.hypot(vx, vz) : 0;
 
     // Third-person camera, pulled in when a wall is between it and the player.
     head.set(p.x, p.y + 1.1, p.z);
@@ -211,6 +213,19 @@ export default function Player() {
     }
     const g = useGame.getState();
     if (g.nearby?.id !== best?.id) g.setNearby(best);
+    // Otherwise, the nearest pedestrian you could talk to.
+    let npc: number | null = null;
+    if (!best) {
+      let nd = TALK_RADIUS;
+      crowd.forEach((c, i) => {
+        const d = c.on ? Math.hypot(c.x - p.x, c.z - p.z) : Infinity;
+        if (d < nd) {
+          nd = d;
+          npc = i;
+        }
+      });
+    }
+    if (g.nearNpc !== npc) g.setNearNpc(npc);
     // Walking onto a site's marker opens it, once per visit; step away to re-arm.
     if (best && bestD < 1.5 && canMove && autoOpened.current !== best.id) {
       autoOpened.current = best.id;
@@ -241,7 +256,7 @@ export default function Player() {
       <group ref={model} position-y={-0.9} rotation-y={Math.PI}>
         {HUMANS.length ? (
           <Suspense fallback={<Character ref={rig} look={PLAYER_LOOK} />}>
-            <Human ref={human} id={HUMANS[0]} />
+            <Human ref={human} id={PLAYER} scale={PLAYER_SCALE} />
           </Suspense>
         ) : (
           <Character ref={rig} look={PLAYER_LOOK} />

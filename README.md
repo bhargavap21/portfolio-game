@@ -74,6 +74,7 @@ and these rows from the build scripts.
 |---|---|---|
 | Facade layout, windows, trims, house, car, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/` | Ours |
 | People and their idle / start-walking / walk / run clips (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42 and clips, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
+| The player (`public/models/people/player.glb`) | Mixamo Ch42, re-skinned by `blender/player.py` with Bhargava's face and colouring from a photo Bhargava supplied (the photo is not in this repo) | Mixamo terms, as above; the likeness is Bhargava's, used at Bhargava's request |
 | Sky and light, day | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
 | Sky and light, sunset | [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
 | Sky and light, night | [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |

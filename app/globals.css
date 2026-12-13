@@ -194,3 +194,10 @@ a { color: var(--accent-2); }
 .linkish { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
 .intro-progress { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; z-index: 41; pointer-events: none; }
 .intro-progress div { height: 100%; background: linear-gradient(90deg, #ffb347, #ff6f61); transition: width .25s ease; }
+
+/* What a pedestrian says, over their head. */
+.npc-bubble {
+  max-width: 260px; width: max-content; padding: 8px 12px; border-radius: 12px; font-size: 0.85rem; line-height: 1.35;
+  background: rgba(250, 248, 242, 0.94); color: #15161a; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  text-align: center; transform: translateY(-6px);
+}
