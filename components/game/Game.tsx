@@ -18,7 +18,7 @@ import Loading from "./Loading";
 import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
 import { engineSound } from "./engineSound";
-import { LOW, budget } from "./shared";
+import { LOW, budget, doors } from "./shared";
 import { talkTo } from "./npcTalk";
 
 export default function Game() {
@@ -57,7 +57,10 @@ export default function Game() {
       switch (e.code) {
         case "KeyE":
           if (s.openRef) s.open(null);
-          else if (s.nearby && !s.overlay) {
+          else if (s.nearby?.action === "door" && !s.overlay) {
+            const d = doors.get(s.nearby.id);
+            if (d) d.want = !d.want;
+          } else if (s.nearby && !s.overlay) {
             s.visit(s.nearby.id);
             s.open(s.nearby.ref);
             document.exitPointerLock?.();

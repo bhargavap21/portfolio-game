@@ -428,6 +428,210 @@
   "url": "https://polyhaven.com/a/WetFloorSign_01"
  },
  {
+  "id": "laminate_floor_02",
+  "name": "Laminate Floor 02",
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "Interior: wood",
+  "url": "https://polyhaven.com/a/laminate_floor_02"
+ },
+ {
+  "id": "herringbone_parquet",
+  "name": "Herringbone Parquet",
+  "authors": [
+   "Jenelle van Heerden",
+   "Sergej Majboroda"
+  ],
+  "license": "CC0",
+  "use": "Interior: parquet",
+  "url": "https://polyhaven.com/a/herringbone_parquet"
+ },
+ {
+  "id": "marble_01",
+  "name": "Marble 01",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Interior: marble",
+  "url": "https://polyhaven.com/a/marble_01"
+ },
+ {
+  "id": "concrete_floor_worn_001",
+  "name": "Concrete Floor Worn 001",
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Interior: concrete",
+  "url": "https://polyhaven.com/a/concrete_floor_worn_001"
+ },
+ {
+  "id": "floor_tiles_06",
+  "name": "Floor Tiles 06",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Interior: tiles",
+  "url": "https://polyhaven.com/a/floor_tiles_06"
+ },
+ {
+  "id": "beige_wall_001",
+  "name": "Beige Wall 001",
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Interior: plaster",
+  "url": "https://polyhaven.com/a/beige_wall_001"
+ },
+ {
+  "id": "metal_office_desk",
+  "name": "Metal Office Desk",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Desk",
+  "url": "https://polyhaven.com/a/metal_office_desk"
+ },
+ {
+  "id": "modern_arm_chair_01",
+  "name": "Modern Arm Chair 01",
+  "authors": [
+   "Vibrant Nordic"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Armchair",
+  "url": "https://polyhaven.com/a/modern_arm_chair_01"
+ },
+ {
+  "id": "sofa_02",
+  "name": "Sofa 02",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Sofa",
+  "url": "https://polyhaven.com/a/sofa_02"
+ },
+ {
+  "id": "modern_coffee_table_01",
+  "name": "Modern Coffee Table 01",
+  "authors": [
+   "Amin"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: CoffeeTable",
+  "url": "https://polyhaven.com/a/modern_coffee_table_01"
+ },
+ {
+  "id": "wooden_bookshelf_worn",
+  "name": "Wooden Bookshelf Worn",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Bookshelf",
+  "url": "https://polyhaven.com/a/wooden_bookshelf_worn"
+ },
+ {
+  "id": "SchoolDesk_01",
+  "name": "School Desk 01",
+  "authors": [
+   "Ethan Place"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: SchoolDesk",
+  "url": "https://polyhaven.com/a/SchoolDesk_01"
+ },
+ {
+  "id": "SchoolChair_01",
+  "name": "School Chair 01",
+  "authors": [
+   "Ethan Place"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: SchoolChair",
+  "url": "https://polyhaven.com/a/SchoolChair_01"
+ },
+ {
+  "id": "dining_table",
+  "name": "Dining Table",
+  "authors": [
+   "Aron \u0141yczek"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Table",
+  "url": "https://polyhaven.com/a/dining_table"
+ },
+ {
+  "id": "dining_chair_02",
+  "name": "Dining Chair 02",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Chair",
+  "url": "https://polyhaven.com/a/dining_chair_02"
+ },
+ {
+  "id": "tool_cart",
+  "name": "Tool Cart",
+  "authors": [
+   "Savva Zakharov"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: ToolCart",
+  "url": "https://polyhaven.com/a/tool_cart"
+ },
+ {
+  "id": "industrial_microscope",
+  "name": "Industrial Microscope",
+  "authors": [
+   "Lukas Walzer"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Microscope",
+  "url": "https://polyhaven.com/a/industrial_microscope"
+ },
+ {
+  "id": "steel_frame_shelves_03",
+  "name": "Steel Frame Shelves 03",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Shelves",
+  "url": "https://polyhaven.com/a/steel_frame_shelves_03"
+ },
+ {
+  "id": "drawer_cabinet",
+  "name": "Drawer Cabinet",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Cabinet",
+  "url": "https://polyhaven.com/a/drawer_cabinet"
+ },
+ {
+  "id": "metal_stool_01",
+  "name": "Metal Stool 01",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Stool",
+  "url": "https://polyhaven.com/a/metal_stool_01"
+ },
+ {
   "id": "kiri",
   "name": "Kiri '86",
   "authors": [

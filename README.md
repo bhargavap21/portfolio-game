@@ -53,6 +53,22 @@ python -m venv .bpy && .bpy/bin/pip install bpy   # Blender 5.x as a Python modu
 .bpy/bin/python -I blender/props.py     # public/models/props.glb: lamps, benches, trees, car...
 ```
 
+Landmark interiors use Poly Haven scans (CC0), fetched full-quality and cut down the same way as the
+street furniture:
+
+```bash
+python3 scripts/fetch-polyhaven.py models 2k <ids in blender/interior_props.py>
+python3 scripts/fetch-polyhaven.py textures 2k <ids in blender/interior_surfaces.py>
+.bpy/bin/python -I blender/interior_props.py   # public/models/interior.glb: desks, chairs, shelves...
+python3 blender/interior_surfaces.py           # public/textures/interior/*: floors and plaster
+```
+
+- **Interiors.** Every landmark's ground floor is a room (`components/game/Interior.tsx`, shells in
+  `sites.ts`): the outer block is drawn with its doorway discarded in the shader, the walls, ceiling and
+  furniture get real colliders, and the doors (`Door.tsx`) slide or swing open. What the walls say is
+  drawn into canvases from `content/profile.json` (`signage.ts`), and a room is only built while you
+  are near it, so one is in memory at a time.
+
 - **Facades** are a 12 m × 14 m wall section modelled in 3D (recessed windows, frames, sills, bands),
   baked to albedo with ambient occlusion, a normal map from the real relief, roughness, and a lit-window
   mask. The game maps them at world scale onto every building box, so towers get depth for free.
@@ -126,6 +142,26 @@ and these rows from the build scripts.
 | Prop: PicnicTable | [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) by Ulan Cabanilla, Poly Haven | CC0 |
 | Prop: CafeSet | [Outdoor Table Chair Set 01](https://polyhaven.com/a/outdoor_table_chair_set_01) by James Ray Cock, Poly Haven | CC0 |
 | Prop: WetFloorSign | [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) by Fran Calvente, Poly Haven | CC0 |
+| Interior: wood | [Laminate Floor 02](https://polyhaven.com/a/laminate_floor_02) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
+| Interior: parquet | [Herringbone Parquet](https://polyhaven.com/a/herringbone_parquet) by Jenelle van Heerden, Sergej Majboroda, Poly Haven | CC0 |
+| Interior: marble | [Marble 01](https://polyhaven.com/a/marble_01) by Rob Tuytel, Poly Haven | CC0 |
+| Interior: concrete | [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) by Dimitrios Savva, Rico Cilliers, Poly Haven | CC0 |
+| Interior: tiles | [Floor Tiles 06](https://polyhaven.com/a/floor_tiles_06) by Rob Tuytel, Poly Haven | CC0 |
+| Interior: plaster | [Beige Wall 001](https://polyhaven.com/a/beige_wall_001) by Dimitrios Savva, Rico Cilliers, Poly Haven | CC0 |
+| Interior furniture: Desk | [Metal Office Desk](https://polyhaven.com/a/metal_office_desk) by Ulan Cabanilla, Poly Haven | CC0 |
+| Interior furniture: Armchair | [Modern Arm Chair 01](https://polyhaven.com/a/modern_arm_chair_01) by Vibrant Nordic, Poly Haven | CC0 |
+| Interior furniture: Sofa | [Sofa 02](https://polyhaven.com/a/sofa_02) by Kirill Sannikov, Poly Haven | CC0 |
+| Interior furniture: CoffeeTable | [Modern Coffee Table 01](https://polyhaven.com/a/modern_coffee_table_01) by Amin, Poly Haven | CC0 |
+| Interior furniture: Bookshelf | [Wooden Bookshelf Worn](https://polyhaven.com/a/wooden_bookshelf_worn) by Ulan Cabanilla, Poly Haven | CC0 |
+| Interior furniture: SchoolDesk | [School Desk 01](https://polyhaven.com/a/SchoolDesk_01) by Ethan Place, Poly Haven | CC0 |
+| Interior furniture: SchoolChair | [School Chair 01](https://polyhaven.com/a/SchoolChair_01) by Ethan Place, Poly Haven | CC0 |
+| Interior furniture: Table | [Dining Table](https://polyhaven.com/a/dining_table) by Aron Łyczek, Poly Haven | CC0 |
+| Interior furniture: Chair | [Dining Chair 02](https://polyhaven.com/a/dining_chair_02) by James Ray Cock, Poly Haven | CC0 |
+| Interior furniture: ToolCart | [Tool Cart](https://polyhaven.com/a/tool_cart) by Savva Zakharov, Poly Haven | CC0 |
+| Interior furniture: Microscope | [Industrial Microscope](https://polyhaven.com/a/industrial_microscope) by Lukas Walzer, Poly Haven | CC0 |
+| Interior furniture: Shelves | [Steel Frame Shelves 03](https://polyhaven.com/a/steel_frame_shelves_03) by Ulan Cabanilla, Poly Haven | CC0 |
+| Interior furniture: Cabinet | [Drawer Cabinet](https://polyhaven.com/a/drawer_cabinet) by Ulan Cabanilla, Poly Haven | CC0 |
+| Interior furniture: Stool | [Metal Stool 01](https://polyhaven.com/a/metal_stool_01) by Ulan Cabanilla, Poly Haven | CC0 |
 
 ## Controls and limits
 

@@ -27,7 +27,7 @@ function Intro() {
         <h1>{profile.identity.name}</h1>
         <p className="intro-tag">{profile.identity.tagline}</p>
         <p>Every building in this city is something I built or am building. Walk up to one and read it.</p>
-        {touch && <p className="touch-note">Left thumb walks (push to the rim to run), right thumb looks. Walk onto a glowing marker to read a building.</p>}
+        {touch && <p className="touch-note">Left thumb walks (push to the rim to run), right thumb looks. Walk in through a landmark's doors and tap Read at reception.</p>}
         <button className="btn btn-primary play" onClick={start} autoFocus>
           Enter the city
         </button>
@@ -181,7 +181,7 @@ export const SHORTCUTS: [string, string][] = [
   ["Shift", "Run"],
   ["Space", "Jump"],
   ["Mouse / ← →", "Look around"],
-  ["E", "Read the site you're standing at, or talk to someone nearby"],
+  ["E", "Read at a reception desk, open a door, or talk to someone nearby"],
   ["M", "City map, click a site to travel there"],
   ["J", "Journal: every site, visited or not"],
   ["R", "Open the full resume"],
@@ -215,7 +215,7 @@ function Help() {
         ))}
       </dl>
       <p className="credits-note">
-        Walk onto a glowing marker to open a building. Press <Key k="R" /> to skip the city and read the whole resume.{" "}
+        Walk through a landmark's doors and ask at reception, or read its walls. Press <Key k="R" /> to skip the city and read the whole resume.{" "}
         <button className="linkish" onClick={() => useGame.getState().setOverlay("credits")}>
           Credits
         </button>
@@ -401,7 +401,15 @@ export default function Hud() {
       <DriveHud />
       {!driving && nearby && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="E" /> or step onto the marker to read <b>{nearby.title}</b>
+          {nearby.action === "door" ? (
+            <>
+              Press <Key k="E" /> to open or shut <b>{nearby.title}</b>
+            </>
+          ) : (
+            <>
+              Press <Key k="E" /> to read <b>{nearby.title}</b>
+            </>
+          )}
         </div>
       )}
       {!driving && !nearby && nearNpc != null && !talking && !openRef && !overlay && (

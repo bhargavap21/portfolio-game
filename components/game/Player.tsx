@@ -8,6 +8,7 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { drive } from "./vehicles";
 import { POI_DOOR_OFFSET, crowd, interactables, live, touch } from "./shared";
+import { roomAt } from "./sites";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
 
@@ -65,7 +66,6 @@ export default function Player() {
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
-  const autoOpened = useRef<string | null>(null);
 
   // Mouse look: pointer lock while playing, drag as a fallback.
   useEffect(() => {
@@ -229,6 +229,13 @@ export default function Player() {
     camDist.current += (dist - camDist.current) * Math.min(1, dt * (dist < camDist.current ? 20 : 4));
     want.copy(head).addScaledVector(dir, camDist.current);
     if (want.y < 0.4) want.y = 0.4;
+    // Inside a landmark, the camera stays in the room (the open doorway would otherwise let it out).
+    const room = roomAt(p.x, p.z);
+    if (room) {
+      want.x = THREE.MathUtils.clamp(want.x, room.x0 + 0.35, room.x1 - 0.35);
+      want.z = THREE.MathUtils.clamp(want.z, room.z0 + 0.35, room.z1 - 0.35);
+      want.y = Math.min(want.y, room.y1 - 0.3);
+    }
     camera.position.lerp(want, Math.min(1, dt * 14));
     camera.lookAt(head);
 
@@ -257,14 +264,6 @@ export default function Player() {
       });
     }
     if (g.nearNpc !== npc) g.setNearNpc(npc);
-    // Walking onto a site's marker opens it, once per visit; step away to re-arm.
-    if (best && bestD < 1.5 && canMove && autoOpened.current !== best.id) {
-      autoOpened.current = best.id;
-      g.visit(best.id);
-      g.open(best.ref);
-      document.exitPointerLock?.();
-    }
-    if (autoOpened.current && best?.id !== autoOpened.current) autoOpened.current = null;
 
     // HUD position at ~12 Hz.
     if (state.clock.elapsedTime - lastHud.current > 0.08) {

@@ -38,6 +38,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/shared.ts` | `live` (player pos, yaw, game clock), chunk constants, interactables |
 | `components/game/City.tsx` | Seeded 48 m chunks; all within `viewRadius` render, only the 3×3 near the player get colliders |
 | `components/game/Pois.tsx`, `Home.tsx` | Hand-built sites and the house; they reserve their chunk |
+| `components/game/sites.ts`, `Interior.tsx`, `Door.tsx`, `signage.ts` | Each landmark's room: shell, doorway, colliders, furniture, walls drawn from the profile; doors (`doors` map in `shared.ts`) |
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
