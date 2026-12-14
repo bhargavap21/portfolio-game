@@ -59,7 +59,7 @@ function fit(g: CanvasRenderingContext2D, text: string, max: number, rows: numbe
 }
 
 /** The feature wall behind reception: section, name, role, dates and place. */
-export function heroTexture(entry: Entry, kicker: string, color: string) {
+export function heroTexture(entry: Entry, kicker: string, color: string, showMeta = true) {
   const { sans, mono } = fonts();
   const [c, g] = canvas(2048, 768);
   g.fillStyle = INK;
@@ -69,25 +69,33 @@ export function heroTexture(entry: Entry, kicker: string, color: string) {
   g.fillStyle = DUST;
   g.font = `500 44px ${mono}`;
   g.fillText(kicker.toUpperCase(), 110, 130);
+  // Lay the name and role out to fit the board: shrink the name until name, role and dates all fit.
+  const sub = entry.subheading ? fit(g, entry.subheading, 1820, 2, 72, 44, (s) => `500 ${s}px ${sans}`) : null;
+  const subH = sub ? sub.lines.length * sub.size * 1.25 : 0;
+  const room = c.height - 150 - subH - 150;
+  let head = fit(g, entry.heading.toUpperCase(), 1820, 2, 190, 70, (s) => `800 ${s}px ${sans}`);
+  while (head.lines.length * head.size * 0.95 > room && head.size > 70) {
+    head = fit(g, entry.heading.toUpperCase(), 1820, 2, head.size - 8, 70, (s) => `800 ${s}px ${sans}`);
+  }
   g.fillStyle = BONE;
-  const head = fit(g, entry.heading.toUpperCase(), 1820, 2, 190, 90, (s) => `800 ${s}px ${sans}`);
+  g.font = `800 ${head.size}px ${sans}`;
   let y = 150;
   for (const l of head.lines) {
     y += head.size * 0.95;
     g.fillText(l, 104, y);
   }
-  if (entry.subheading) {
-    const sub = fit(g, entry.subheading, 1820, 2, 72, 44, (s) => `500 ${s}px ${sans}`);
+  if (sub) {
+    g.font = `500 ${sub.size}px ${sans}`;
     for (const l of sub.lines) {
       y += sub.size * 1.25;
       g.fillText(l, 110, y);
     }
   }
   g.fillStyle = color;
-  g.fillRect(110, y + 46, 180, 8);
+  g.fillRect(110, y + 40, 180, 8);
   g.fillStyle = DUST;
   g.font = `500 46px ${mono}`;
-  g.fillText([entry.dates, entry.meta].filter(Boolean).join("   ·   "), 110, Math.min(y + 130, c.height - 50));
+  g.fillText([entry.dates, showMeta ? entry.meta : null].filter(Boolean).join("   ·   "), 110, y + 115);
   return texture(c);
 }
 

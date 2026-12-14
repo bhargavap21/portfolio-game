@@ -298,6 +298,57 @@ function Monitors({ list, screen }: { list: Placement[]; screen: THREE.Texture }
   );
 }
 
+/** Shelf tops of the scanned bookshelf (measured in blender), and how much room each has above. */
+const SHELF_TOPS: [number, number][] = [[0.11, 0.28], [0.39, 0.28], [0.67, 0.29], [0.96, 0.32], [1.28, 0.38], [1.66, 0.4]];
+const BOOK_COLOURS = ["#5b2a26", "#2c3e50", "#7a6a4f", "#1f4a3a", "#8c3b2a", "#d8cfbd", "#3a3a40", "#6b4f7a", "#a8873f", "#24456b"];
+
+/** Rows of books on every bookshelf: one instanced draw, seeded so they never reshuffle. */
+function Books({ shelves }: { shelves: Placement[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const books = useMemo(() => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const out: { m: THREE.Matrix4; c: THREE.Color }[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const pl of shelves) {
+      const q = new THREE.Quaternion().setFromAxisAngle(up, pl.rot);
+      for (const [y, room] of SHELF_TOPS) {
+        let x = -0.6;
+        while (x < 0.58) {
+          if (rnd() < 0.07) {
+            x += 0.08 + rnd() * 0.15; // a gap
+            continue;
+          }
+          const w = 0.025 + rnd() * 0.03;
+          const h = Math.min(room - 0.04, 0.17 + rnd() * 0.09);
+          const d = 0.15 + rnd() * 0.06;
+          if (x + w > 0.6) break;
+          const local = new THREE.Vector3(x + w / 2, y + h / 2, 0.02).applyQuaternion(q);
+          const m = new THREE.Matrix4().compose(new THREE.Vector3(pl.x + local.x, (pl.y ?? FLOOR_Y) + local.y, pl.z + local.z), q, new THREE.Vector3(w, h, d));
+          out.push({ m, c: new THREE.Color(BOOK_COLOURS[Math.floor(rnd() * BOOK_COLOURS.length)]).multiplyScalar(0.8 + rnd() * 0.3) });
+          x += w + 0.002;
+        }
+      }
+    }
+    return out;
+  }, [shelves]);
+  const geo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.75 }), []);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    books.forEach((b, i) => {
+      mesh.setMatrixAt(i, b.m);
+      mesh.setColorAt(i, b.c);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [books]);
+  if (!books.length) return null;
+  return <instancedMesh ref={ref} args={[geo, mat, books.length]} castShadow receiveShadow frustumCulled={false} />;
+}
+
 /** Reception: a long counter with the site's name on its face and a screen for whoever works it. */
 function Reception({ poi, x, z, screen }: { poi: Poi; x: number; z: number; screen: THREE.Texture }) {
   const mats = useMemo(() => {
@@ -374,7 +425,7 @@ function useWalls(poi: Poi, entry: Entry, s: Shell) {
         glow: 0.08,
       });
     } else {
-      out.push({ tex: heroTexture(entry, kicker, poi.color), w: heroW, h: heroH, pos: [0, heroY, zb], rot: 0, glow: 0.35 });
+      out.push({ tex: heroTexture(entry, kicker, poi.color, section !== "projects"), w: heroW, h: heroH, pos: [0, heroY, zb], rot: 0, glow: 0.35 });
     }
     // Bullets: alternate left and right walls, spread between the back and the front.
     const bullets = poi.kind === "construction" ? [] : entry.bullets;
@@ -640,6 +691,7 @@ export function Interior({ poi }: { poi: Poi }) {
       <Room poi={poi} />
       <Furniture layout={layout} />
       <Monitors list={layout.monitors} screen={screen} />
+      <Books shelves={layout.props.Bookshelf ?? []} />
       <Reception poi={poi} x={s.desk[0]} z={s.desk[1]} screen={screen} />
       {walls.map((p, i) => (
         <WallPlane key={i} p={p} />
