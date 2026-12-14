@@ -1,38 +1,5 @@
 [
  {
-  "id": "kloofendal_48d_partly_cloudy_puresky",
-  "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
-  "authors": [
-   "Greg Zaal",
-   "Jarod Guest"
-  ],
-  "license": "CC0",
-  "use": "Sky and light, day",
-  "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"
- },
- {
-  "id": "qwantani_sunset_puresky",
-  "name": "Qwantani Sunset (Pure Sky)",
-  "authors": [
-   "Greg Zaal",
-   "Jarod Guest"
-  ],
-  "license": "CC0",
-  "use": "Sky and light, sunset",
-  "url": "https://polyhaven.com/a/qwantani_sunset_puresky"
- },
- {
-  "id": "qwantani_night_puresky",
-  "name": "Qwantani Night (Pure Sky)",
-  "authors": [
-   "Greg Zaal",
-   "Jarod Guest"
-  ],
-  "license": "CC0",
-  "use": "Sky and light, night",
-  "url": "https://polyhaven.com/a/qwantani_night_puresky"
- },
- {
   "id": "asphalt_02",
   "name": "Asphalt 02",
   "authors": [
@@ -101,7 +68,7 @@
    "Rico Cilliers"
   ],
   "license": "CC0",
-  "use": "Facade: stucco",
+  "use": "Facade: stucco; Interior: plaster",
   "url": "https://polyhaven.com/a/beige_wall_001"
  },
  {
@@ -145,6 +112,553 @@
   "license": "CC0",
   "use": "Street trees (baked leaf cards)",
   "url": "https://polyhaven.com/a/jacaranda_tree"
+ },
+ {
+  "id": "brick_wall_003",
+  "name": "Brick Wall 003",
+  "authors": [
+   "Rob Tuytel",
+   "Dimitrios Savva"
+  ],
+  "license": "CC0",
+  "use": "House: brick",
+  "url": "https://polyhaven.com/a/brick_wall_003"
+ },
+ {
+  "id": "plastered_wall_04",
+  "name": "Plastered Wall 04",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "House: render",
+  "url": "https://polyhaven.com/a/plastered_wall_04"
+ },
+ {
+  "id": "plaster_grey_04",
+  "name": "Plaster Grey 04",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "House: plaster",
+  "url": "https://polyhaven.com/a/plaster_grey_04"
+ },
+ {
+  "id": "laminate_floor_02",
+  "name": "Laminate Floor 02",
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "House: wood floor; Interior: wood",
+  "url": "https://polyhaven.com/a/laminate_floor_02"
+ },
+ {
+  "id": "long_white_tiles",
+  "name": "Long White Tiles",
+  "authors": [
+   "Jenelle van Heerden",
+   "Sergej Majboroda"
+  ],
+  "license": "CC0",
+  "use": "House: tiles",
+  "url": "https://polyhaven.com/a/long_white_tiles"
+ },
+ {
+  "id": "garage_floor",
+  "name": "Garage Floor",
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "license": "CC0",
+  "use": "House: garage floor",
+  "url": "https://polyhaven.com/a/garage_floor"
+ },
+ {
+  "id": "grey_roof_tiles_02",
+  "name": "Grey Roof Tiles 02",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "House: roof",
+  "url": "https://polyhaven.com/a/grey_roof_tiles_02"
+ },
+ {
+  "id": "painted_metal_shutter",
+  "name": "Painted Metal Shutter",
+  "authors": [
+   "Dario Barresi",
+   "Rico Cilliers",
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "House: shutter",
+  "url": "https://polyhaven.com/a/painted_metal_shutter"
+ },
+ {
+  "id": "kitchen_wood",
+  "name": "Kitchen Wood",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "House: cabinet",
+  "url": "https://polyhaven.com/a/kitchen_wood"
+ },
+ {
+  "id": "patio_tiles",
+  "name": "Patio Tiles",
+  "authors": [
+   "Dario Barresi"
+  ],
+  "license": "CC0",
+  "use": "House: patio",
+  "url": "https://polyhaven.com/a/patio_tiles"
+ },
+ {
+  "id": "roof_slates_03",
+  "name": "Roof Slates 03",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "House: slate",
+  "url": "https://polyhaven.com/a/roof_slates_03"
+ },
+ {
+  "id": "painted_brick",
+  "name": "Painted Brick",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0",
+  "use": "House: painted brick",
+  "url": "https://polyhaven.com/a/painted_brick"
+ },
+ {
+  "id": "plastered_wall_05",
+  "name": "Plastered Wall 05",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "House: render2",
+  "url": "https://polyhaven.com/a/plastered_wall_05"
+ },
+ {
+  "id": "clay_roof_tiles_02",
+  "name": "Clay Roof Tiles 02",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0",
+  "use": "House: clay roof",
+  "url": "https://polyhaven.com/a/clay_roof_tiles_02"
+ },
+ {
+  "id": "brown_planks_05",
+  "name": "Brown Planks 05",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "House: planks",
+  "url": "https://polyhaven.com/a/brown_planks_05"
+ },
+ {
+  "id": "ArmChair_01",
+  "name": "Arm Chair 01",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/ArmChair_01"
+ },
+ {
+  "id": "ClassicNightstand_01",
+  "name": "Classic Nightstand 01",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/ClassicNightstand_01"
+ },
+ {
+  "id": "Ottoman_01",
+  "name": "Ottoman 01",
+  "authors": [
+   "Caspian Fortune"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/Ottoman_01"
+ },
+ {
+  "id": "WoodenTable_03",
+  "name": "Wooden Table 03",
+  "authors": [
+   "Gabriel Radi\u0107"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/WoodenTable_03"
+ },
+ {
+  "id": "cardboard_box_01",
+  "name": "Cardboard Box 01",
+  "authors": [
+   "Rahul Chaudhary"
+  ],
+  "license": "CC0",
+  "use": "House furniture; Prop: Cardboard",
+  "url": "https://polyhaven.com/a/cardboard_box_01"
+ },
+ {
+  "id": "desk_lamp_arm_01",
+  "name": "Desk Lamp Arm 01",
+  "authors": [
+   "Yann Kervran",
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/desk_lamp_arm_01"
+ },
+ {
+  "id": "dining_chair_02",
+  "name": "Dining Chair 02",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture; Interior furniture: Chair",
+  "url": "https://polyhaven.com/a/dining_chair_02"
+ },
+ {
+  "id": "electric_stove",
+  "name": "Electric Stove",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/electric_stove"
+ },
+ {
+  "id": "garden_gnome",
+  "name": "Garden Gnome",
+  "authors": [
+   "Bhargav Kubal"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/garden_gnome"
+ },
+ {
+  "id": "garden_hose_wall_mounted_01",
+  "name": "Garden Hose Wall Mounted 01",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/garden_hose_wall_mounted_01"
+ },
+ {
+  "id": "hanging_picture_frame_01",
+  "name": "Hanging Picture Frame 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/hanging_picture_frame_01"
+ },
+ {
+  "id": "hanging_picture_frame_02",
+  "name": "Hanging Picture Frame 02",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/hanging_picture_frame_02"
+ },
+ {
+  "id": "ladder_sectioned_01",
+  "name": "Ladder Sectioned 01",
+  "authors": [
+   "MP"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/ladder_sectioned_01"
+ },
+ {
+  "id": "metal_tool_chest",
+  "name": "Metal Tool Chest",
+  "authors": [
+   "Yann Kervran",
+   "John Hutcheson"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/metal_tool_chest"
+ },
+ {
+  "id": "modern_arm_chair_01",
+  "name": "Modern Arm Chair 01",
+  "authors": [
+   "Vibrant Nordic"
+  ],
+  "license": "CC0",
+  "use": "House furniture; Interior furniture: Armchair",
+  "url": "https://polyhaven.com/a/modern_arm_chair_01"
+ },
+ {
+  "id": "modern_coffee_table_01",
+  "name": "Modern Coffee Table 01",
+  "authors": [
+   "Amin"
+  ],
+  "license": "CC0",
+  "use": "House furniture; Interior furniture: CoffeeTable",
+  "url": "https://polyhaven.com/a/modern_coffee_table_01"
+ },
+ {
+  "id": "modern_wooden_cabinet",
+  "name": "Modern Wooden Cabinet",
+  "authors": [
+   "Patrik Pangerl"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/modern_wooden_cabinet"
+ },
+ {
+  "id": "ornate_mirror_01",
+  "name": "Ornate Mirror 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/ornate_mirror_01"
+ },
+ {
+  "id": "outdoor_table_chair_set_01",
+  "name": "Outdoor Table Chair Set 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture; Prop: CafeSet",
+  "url": "https://polyhaven.com/a/outdoor_table_chair_set_01"
+ },
+ {
+  "id": "painted_wooden_nightstand",
+  "name": "Painted Wooden Nightstand",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/painted_wooden_nightstand"
+ },
+ {
+  "id": "planter_box_02",
+  "name": "Planter Box 02",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/planter_box_02"
+ },
+ {
+  "id": "plastic_crate_01",
+  "name": "Plastic Crate 01",
+  "authors": [
+   "PierreB3D"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/plastic_crate_01"
+ },
+ {
+  "id": "potted_plant_01",
+  "name": "Potted Plant 01",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "House furniture; Prop: PottedPlant",
+  "url": "https://polyhaven.com/a/potted_plant_01"
+ },
+ {
+  "id": "potted_plant_02",
+  "name": "Potted Plant 02",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/potted_plant_02"
+ },
+ {
+  "id": "potted_plant_04",
+  "name": "Potted Plant 04",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/potted_plant_04"
+ },
+ {
+  "id": "round_wooden_table_01",
+  "name": "Round Wooden Table 01",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/round_wooden_table_01"
+ },
+ {
+  "id": "rubber_duck_toy",
+  "name": "Rubber Duck Toy",
+  "authors": [
+   "Plat251"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/rubber_duck_toy"
+ },
+ {
+  "id": "side_table_01",
+  "name": "Side Table 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/side_table_01"
+ },
+ {
+  "id": "sofa_03",
+  "name": "Sofa 03",
+  "authors": [
+   "Fran Calvente"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/sofa_03"
+ },
+ {
+  "id": "steel_frame_shelves_01",
+  "name": "Steel Frame Shelves 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/steel_frame_shelves_01"
+ },
+ {
+  "id": "stone_fire_pit",
+  "name": "Stone Fire Pit",
+  "authors": [
+   "Sebastian Platen"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/stone_fire_pit"
+ },
+ {
+  "id": "throw_pillows_01",
+  "name": "Throw Pillows 01",
+  "authors": [
+   "Serhii Khromov"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/throw_pillows_01"
+ },
+ {
+  "id": "tire_pump",
+  "name": "Tire Pump",
+  "authors": [
+   "Garrison Gager"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/tire_pump"
+ },
+ {
+  "id": "vintage_electric_kettle",
+  "name": "Vintage Electric Kettle",
+  "authors": [
+   "SV Garip"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/vintage_electric_kettle"
+ },
+ {
+  "id": "vintage_microwave",
+  "name": "Vintage Microwave",
+  "authors": [
+   "Adam Nekola"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/vintage_microwave"
+ },
+ {
+  "id": "vintage_wooden_drawer_01",
+  "name": "Vintage Wooden Drawer 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/vintage_wooden_drawer_01"
+ },
+ {
+  "id": "wall_clock",
+  "name": "Wall Clock",
+  "authors": [
+   "PierreB3D"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/wall_clock"
+ },
+ {
+  "id": "wooden_bowl_01",
+  "name": "Wooden Bowl 01",
+  "authors": [
+   "Oliver Harries"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/wooden_bowl_01"
+ },
+ {
+  "id": "wooden_display_shelves_01",
+  "name": "Wooden Display Shelves 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "House furniture",
+  "url": "https://polyhaven.com/a/wooden_display_shelves_01"
  },
  {
   "id": "fire_hydrant",
@@ -368,16 +882,6 @@
   "url": "https://polyhaven.com/a/wooden_crate_01"
  },
  {
-  "id": "cardboard_box_01",
-  "name": "Cardboard Box 01",
-  "authors": [
-   "Rahul Chaudhary"
-  ],
-  "license": "CC0",
-  "use": "Prop: Cardboard",
-  "url": "https://polyhaven.com/a/cardboard_box_01"
- },
- {
   "id": "planter_box_01",
   "name": "Planter Box 01",
   "authors": [
@@ -386,16 +890,6 @@
   "license": "CC0",
   "use": "Prop: Planter",
   "url": "https://polyhaven.com/a/planter_box_01"
- },
- {
-  "id": "potted_plant_01",
-  "name": "Potted Plant 01",
-  "authors": [
-   "Rico Cilliers"
-  ],
-  "license": "CC0",
-  "use": "Prop: PottedPlant",
-  "url": "https://polyhaven.com/a/potted_plant_01"
  },
  {
   "id": "wooden_picnic_table",
@@ -408,16 +902,6 @@
   "url": "https://polyhaven.com/a/wooden_picnic_table"
  },
  {
-  "id": "outdoor_table_chair_set_01",
-  "name": "Outdoor Table Chair Set 01",
-  "authors": [
-   "James Ray Cock"
-  ],
-  "license": "CC0",
-  "use": "Prop: CafeSet",
-  "url": "https://polyhaven.com/a/outdoor_table_chair_set_01"
- },
- {
   "id": "WetFloorSign_01",
   "name": "Wet Floor Sign 01",
   "authors": [
@@ -426,17 +910,6 @@
   "license": "CC0",
   "use": "Prop: WetFloorSign",
   "url": "https://polyhaven.com/a/WetFloorSign_01"
- },
- {
-  "id": "laminate_floor_02",
-  "name": "Laminate Floor 02",
-  "authors": [
-   "Dario Barresi",
-   "Charlotte Baglioni"
-  ],
-  "license": "CC0",
-  "use": "Interior: wood",
-  "url": "https://polyhaven.com/a/laminate_floor_02"
  },
  {
   "id": "herringbone_parquet",
@@ -481,17 +954,6 @@
   "url": "https://polyhaven.com/a/floor_tiles_06"
  },
  {
-  "id": "beige_wall_001",
-  "name": "Beige Wall 001",
-  "authors": [
-   "Dimitrios Savva",
-   "Rico Cilliers"
-  ],
-  "license": "CC0",
-  "use": "Interior: plaster",
-  "url": "https://polyhaven.com/a/beige_wall_001"
- },
- {
   "id": "metal_office_desk",
   "name": "Metal Office Desk",
   "authors": [
@@ -502,16 +964,6 @@
   "url": "https://polyhaven.com/a/metal_office_desk"
  },
  {
-  "id": "modern_arm_chair_01",
-  "name": "Modern Arm Chair 01",
-  "authors": [
-   "Vibrant Nordic"
-  ],
-  "license": "CC0",
-  "use": "Interior furniture: Armchair",
-  "url": "https://polyhaven.com/a/modern_arm_chair_01"
- },
- {
   "id": "sofa_02",
   "name": "Sofa 02",
   "authors": [
@@ -520,16 +972,6 @@
   "license": "CC0",
   "use": "Interior furniture: Sofa",
   "url": "https://polyhaven.com/a/sofa_02"
- },
- {
-  "id": "modern_coffee_table_01",
-  "name": "Modern Coffee Table 01",
-  "authors": [
-   "Amin"
-  ],
-  "license": "CC0",
-  "use": "Interior furniture: CoffeeTable",
-  "url": "https://polyhaven.com/a/modern_coffee_table_01"
  },
  {
   "id": "wooden_bookshelf_worn",
@@ -570,16 +1012,6 @@
   "license": "CC0",
   "use": "Interior furniture: Table",
   "url": "https://polyhaven.com/a/dining_table"
- },
- {
-  "id": "dining_chair_02",
-  "name": "Dining Chair 02",
-  "authors": [
-   "James Ray Cock"
-  ],
-  "license": "CC0",
-  "use": "Interior furniture: Chair",
-  "url": "https://polyhaven.com/a/dining_chair_02"
  },
  {
   "id": "tool_cart",

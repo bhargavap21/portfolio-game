@@ -25,7 +25,14 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
 - Only chunks within `viewRadius` render, and only the 3×3 around the player get colliders. This is the
   groundwork for streaming real assets (glTF with LODs) per chunk later.
 - Hand-built sites (`Pois.tsx`) and the house (`Home.tsx`) reserve their chunk; procedural buildings
-  stay out of it.
+  stay out of it. The blocks round the house are a residential street (`Neighborhood.tsx`): three
+  neighbour designs, instanced and tinted per lot, with driveways, hedges and back-yard trees.
+- The house is two storeys you can walk through: living room, kitchen and office downstairs, stairs to
+  two bedrooms, a bath and a walk-in closet, and an attached garage whose door lifts as you (or your car)
+  come up the drive. Floor plan and colliders are in `house.ts`; the roof and the upper floor hide
+  while you are under them, and indoors the camera rises to look down over the walls.
+- The closet (`Wardrobe.tsx`, `outfits.ts`) changes the player's outfit; the choice is kept in
+  `localStorage`.
 - Cars (`Traffic.tsx`) are kinematic bodies on the central 8×8 roads; they push you, they don't run you over.
 
 ## Develop
@@ -49,7 +56,7 @@ every asset is ours and can be rebuilt or changed in code. They run on Blender's
 ```bash
 python -m venv .bpy && .bpy/bin/pip install bpy   # Blender 5.x as a Python module
 .bpy/bin/python -I blender/facades.py   # public/textures/facade/*: 4 facade styles, baked
-.bpy/bin/python -I blender/house.py     # public/models/home.glb: house + furnished room
+.bpy/bin/python -I blender/house.py     # public/models/home.glb: two-storey house, garage, neighbours (fetch its Poly Haven ids with scripts/fetch-polyhaven.py first)
 .bpy/bin/python -I blender/props.py     # public/models/props.glb: lamps, benches, trees, car...
 ```
 
@@ -91,7 +98,7 @@ and these rows from the build scripts.
 
 | Asset | Source | Licence / terms |
 |---|---|---|
-| Facade layout, windows, trims, house, covered car, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/` | Ours |
+| Facade layout, windows, trims, the house and the neighbours' houses, the closet's clothes, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/`; the house's furniture is Poly Haven models placed, decimated and baked by `blender/house.py` | Ours |
 | People and their idle / start-walking / walk / run clips (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42 and clips, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
 | The player (`public/models/people/player.glb`) | Mixamo Ch42, re-skinned by `blender/player.py` with Bhargava's face and colouring from a photo Bhargava supplied (the photo is not in this repo) | Mixamo terms, as above; the likeness is Bhargava's, used at Bhargava's request |
 | Car | [Kiri '86](https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
@@ -100,9 +107,6 @@ and these rows from the build scripts.
 | Car | [Bokaroo '67](https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Doutrive '78](https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Canyon '75 Taxi](https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
-| Sky and light, day | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
-| Sky and light, sunset | [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
-| Sky and light, night | [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
 | Ground: asphalt | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, Poly Haven | CC0 |
 | Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
@@ -114,6 +118,60 @@ and these rows from the build scripts.
 | Facade: darkbrick | [Dark Brick Wall](https://polyhaven.com/a/dark_brick_wall) by Dario Barresi, Dimitrios Savva, Poly Haven | CC0 |
 | Facade: redbrick | [Large Red Bricks](https://polyhaven.com/a/large_red_bricks) by Rob Tuytel, Poly Haven | CC0 |
 | Street trees (baked leaf cards) | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
+| House: brick | [Brick Wall 003](https://polyhaven.com/a/brick_wall_003) by Rob Tuytel, Dimitrios Savva, Poly Haven | CC0 |
+| House: render | [Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04) by Rob Tuytel, Poly Haven | CC0 |
+| House: plaster | [Plaster Grey 04](https://polyhaven.com/a/plaster_grey_04) by Rob Tuytel, Poly Haven | CC0 |
+| House: wood floor | [Laminate Floor 02](https://polyhaven.com/a/laminate_floor_02) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
+| House: tiles | [Long White Tiles](https://polyhaven.com/a/long_white_tiles) by Jenelle van Heerden, Sergej Majboroda, Poly Haven | CC0 |
+| House: garage floor | [Garage Floor](https://polyhaven.com/a/garage_floor) by Jenelle van Heerden, Poly Haven | CC0 |
+| House: roof | [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) by Rob Tuytel, Poly Haven | CC0 |
+| House: shutter | [Painted Metal Shutter](https://polyhaven.com/a/painted_metal_shutter) by Dario Barresi, Rico Cilliers, Charlotte Baglioni, Poly Haven | CC0 |
+| House: cabinet | [Kitchen Wood](https://polyhaven.com/a/kitchen_wood) by Rob Tuytel, Poly Haven | CC0 |
+| House: patio | [Patio Tiles](https://polyhaven.com/a/patio_tiles) by Dario Barresi, Poly Haven | CC0 |
+| House: slate | [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) by Rob Tuytel, Poly Haven | CC0 |
+| House: painted brick | [Painted Brick](https://polyhaven.com/a/painted_brick) by Amal Kumar, Poly Haven | CC0 |
+| House: render2 | [Plastered Wall 05](https://polyhaven.com/a/plastered_wall_05) by Charlotte Baglioni, Poly Haven | CC0 |
+| House: clay roof | [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) by Amal Kumar, Poly Haven | CC0 |
+| House: planks | [Brown Planks 05](https://polyhaven.com/a/brown_planks_05) by Rob Tuytel, Poly Haven | CC0 |
+| House furniture | [Arm Chair 01](https://polyhaven.com/a/ArmChair_01) by Kirill Sannikov, Poly Haven | CC0 |
+| House furniture | [Classic Nightstand 01](https://polyhaven.com/a/ClassicNightstand_01) by Kirill Sannikov, Poly Haven | CC0 |
+| House furniture | [Ottoman 01](https://polyhaven.com/a/Ottoman_01) by Caspian Fortune, Poly Haven | CC0 |
+| House furniture | [Wooden Table 03](https://polyhaven.com/a/WoodenTable_03) by Gabriel Radić, Poly Haven | CC0 |
+| House furniture; Prop: Cardboard | [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) by Rahul Chaudhary, Poly Haven | CC0 |
+| House furniture | [Desk Lamp Arm 01](https://polyhaven.com/a/desk_lamp_arm_01) by Yann Kervran, Kuutti Siitonen, Poly Haven | CC0 |
+| House furniture | [Dining Chair 02](https://polyhaven.com/a/dining_chair_02) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Electric Stove](https://polyhaven.com/a/electric_stove) by Kuutti Siitonen, Poly Haven | CC0 |
+| House furniture | [Garden Gnome](https://polyhaven.com/a/garden_gnome) by Bhargav Kubal, Poly Haven | CC0 |
+| House furniture | [Garden Hose Wall Mounted 01](https://polyhaven.com/a/garden_hose_wall_mounted_01) by Kuutti Siitonen, Poly Haven | CC0 |
+| House furniture | [Hanging Picture Frame 01](https://polyhaven.com/a/hanging_picture_frame_01) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Hanging Picture Frame 02](https://polyhaven.com/a/hanging_picture_frame_02) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Ladder Sectioned 01](https://polyhaven.com/a/ladder_sectioned_01) by MP, Poly Haven | CC0 |
+| House furniture | [Metal Tool Chest](https://polyhaven.com/a/metal_tool_chest) by Yann Kervran, John Hutcheson, Poly Haven | CC0 |
+| House furniture | [Modern Arm Chair 01](https://polyhaven.com/a/modern_arm_chair_01) by Vibrant Nordic, Poly Haven | CC0 |
+| House furniture | [Modern Coffee Table 01](https://polyhaven.com/a/modern_coffee_table_01) by Amin, Poly Haven | CC0 |
+| House furniture | [Modern Wooden Cabinet](https://polyhaven.com/a/modern_wooden_cabinet) by Patrik Pangerl, Poly Haven | CC0 |
+| House furniture | [Ornate Mirror 01](https://polyhaven.com/a/ornate_mirror_01) by James Ray Cock, Poly Haven | CC0 |
+| House furniture; Prop: CafeSet | [Outdoor Table Chair Set 01](https://polyhaven.com/a/outdoor_table_chair_set_01) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Painted Wooden Nightstand](https://polyhaven.com/a/painted_wooden_nightstand) by Kirill Sannikov, Poly Haven | CC0 |
+| House furniture | [Planter Box 02](https://polyhaven.com/a/planter_box_02) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Plastic Crate 01](https://polyhaven.com/a/plastic_crate_01) by PierreB3D, Poly Haven | CC0 |
+| House furniture; Prop: PottedPlant | [Potted Plant 01](https://polyhaven.com/a/potted_plant_01) by Rico Cilliers, Poly Haven | CC0 |
+| House furniture | [Potted Plant 02](https://polyhaven.com/a/potted_plant_02) by Rico Cilliers, Poly Haven | CC0 |
+| House furniture | [Potted Plant 04](https://polyhaven.com/a/potted_plant_04) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Round Wooden Table 01](https://polyhaven.com/a/round_wooden_table_01) by Ulan Cabanilla, Poly Haven | CC0 |
+| House furniture | [Rubber Duck Toy](https://polyhaven.com/a/rubber_duck_toy) by Plat251, Poly Haven | CC0 |
+| House furniture | [Side Table 01](https://polyhaven.com/a/side_table_01) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Sofa 03](https://polyhaven.com/a/sofa_03) by Fran Calvente, Poly Haven | CC0 |
+| House furniture | [Steel Frame Shelves 01](https://polyhaven.com/a/steel_frame_shelves_01) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Stone Fire Pit](https://polyhaven.com/a/stone_fire_pit) by Sebastian Platen, Poly Haven | CC0 |
+| House furniture | [Throw Pillows 01](https://polyhaven.com/a/throw_pillows_01) by Serhii Khromov, Poly Haven | CC0 |
+| House furniture | [Tire Pump](https://polyhaven.com/a/tire_pump) by Garrison Gager, Poly Haven | CC0 |
+| House furniture | [Vintage Electric Kettle](https://polyhaven.com/a/vintage_electric_kettle) by SV Garip, Poly Haven | CC0 |
+| House furniture | [Vintage Microwave](https://polyhaven.com/a/vintage_microwave) by Adam Nekola, Poly Haven | CC0 |
+| House furniture | [Vintage Wooden Drawer 01](https://polyhaven.com/a/vintage_wooden_drawer_01) by James Ray Cock, Poly Haven | CC0 |
+| House furniture | [Wall Clock](https://polyhaven.com/a/wall_clock) by PierreB3D, Poly Haven | CC0 |
+| House furniture | [Wooden Bowl 01](https://polyhaven.com/a/wooden_bowl_01) by Oliver Harries, Poly Haven | CC0 |
+| House furniture | [Wooden Display Shelves 01](https://polyhaven.com/a/wooden_display_shelves_01) by James Ray Cock, Poly Haven | CC0 |
 | Prop: Hydrant | [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) by Gonçalo Felício, Poly Haven | CC0 |
 | Prop: TrashCan, TrashCanRust | [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) by GurJas Studios, Poly Haven | CC0 |
 | Prop: Bench | [Modular Street Seating](https://polyhaven.com/a/modular_street_seating) by Stuart Attenborrow, Poly Haven | CC0 |
@@ -136,11 +194,8 @@ and these rows from the build scripts.
 | Prop: Tyre | [Old Tyre](https://polyhaven.com/a/old_tyre) by MP, Poly Haven | CC0 |
 | Prop: TrashBag | [Trashbag](https://polyhaven.com/a/trashbag) by Benny Weimer, Poly Haven | CC0 |
 | Prop: Crate | [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) by James Ray Cock, Poly Haven | CC0 |
-| Prop: Cardboard | [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) by Rahul Chaudhary, Poly Haven | CC0 |
 | Prop: Planter | [Planter Box 01](https://polyhaven.com/a/planter_box_01) by James Ray Cock, Poly Haven | CC0 |
-| Prop: PottedPlant | [Potted Plant 01](https://polyhaven.com/a/potted_plant_01) by Rico Cilliers, Poly Haven | CC0 |
 | Prop: PicnicTable | [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) by Ulan Cabanilla, Poly Haven | CC0 |
-| Prop: CafeSet | [Outdoor Table Chair Set 01](https://polyhaven.com/a/outdoor_table_chair_set_01) by James Ray Cock, Poly Haven | CC0 |
 | Prop: WetFloorSign | [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) by Fran Calvente, Poly Haven | CC0 |
 | Interior: wood | [Laminate Floor 02](https://polyhaven.com/a/laminate_floor_02) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
 | Interior: parquet | [Herringbone Parquet](https://polyhaven.com/a/herringbone_parquet) by Jenelle van Heerden, Sergej Majboroda, Poly Haven | CC0 |
@@ -166,11 +221,12 @@ and these rows from the build scripts.
 ## Controls and limits
 
 - Desktop: WASD move, Shift run, Space jump, mouse (drag or pointer lock) to look, E read, M map,
-  J journal, T time of day, C camera, R resume, H all keys, I credits, Esc pause.
+  J journal, T fast-forward the clock, Y weather, C camera, R resume, H all keys, I credits, Esc pause.
 - Phones and tablets: left thumb stick walks (push past the rim to run), drag on the right half to look,
-  buttons for Read, Map, Journal and Time. Walking onto a site's marker opens it on every device.
+  buttons for Read, Map, Journal, Time and Weather. Walking onto a site's marker opens it on every device.
 - Phones get a lighter build automatically: lower pixel ratio, 1024 px shadows, one ring less of city,
-  12 people instead of 28, two real street lights instead of six, no post-processing. `?q=low` forces
+  12 people instead of 28, two real street lights instead of six, a third of the raindrops, the sky
+  re-lit less often, no post-processing. `?q=low` forces
   it on a desktop, `?touch` forces the touch controls.
 - `/resume` is the same content as a plain page and works with JavaScript off.
 - Limits: the city is procedural beyond the hand-placed sites, interiors exist only in the house,

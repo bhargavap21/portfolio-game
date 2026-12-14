@@ -4,7 +4,7 @@ import { useProgress } from "@react-three/drei";
 import { useGame } from "@/lib/store";
 
 /**
- * Covers the city, once you enter, while its models, textures and sky download, with a real progress bar
+ * Covers the city, once you enter, while its models and textures download, with a real progress bar
  * (files loaded out of files requested, from three's loading manager).
  */
 export default function Loading() {

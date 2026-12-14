@@ -335,7 +335,7 @@ function Entrance({ poi }: { poi: Poi }) {
 }
 
 /** Street furniture on a site's plaza, in world coordinates, kept clear of the walk to the door. */
-function plazaProps(): Partial<Record<PropName, Placement[]>> {
+export function plazaProps(): Partial<Record<PropName, Placement[]>> {
   const out: Partial<Record<PropName, Placement[]>> = { Planter: [], Bench: [], PostLamp: [], PottedPlant: [] };
   for (const poi of world.pois) {
     const [x, , z] = poi.position;

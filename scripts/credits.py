@@ -7,19 +7,24 @@ import json, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 cache = json.load(open(os.path.join(ROOT, ".cache", "polyhaven", "credits.json")))
-# A fresh checkout's cache holds only what was fetched there; fall back to the credits already recorded.
-for c in json.load(open(os.path.join(ROOT, "components/game/credits.json"))):
-    cache.setdefault(c["id"], {"name": c["name"], "authors": c["authors"], "license": c["license"]})
+# A fresh clone's cache only holds what this machine fetched: fall back on the credits already shipped.
+_shipped = os.path.join(ROOT, "components/game/credits.json")
+if os.path.exists(_shipped):
+    for c in json.load(open(_shipped)):
+        cache.setdefault(c["id"], c)
 read = lambda p: open(os.path.join(ROOT, p)).read()
 
 used = []  # (id, used for)
-for mode, src in re.findall(r'"(day|sunset|night)": \("([a-z0-9_]+)"', read("blender/sky.py")):
-    used.append((src, f"Sky and light, {mode}"))
 for surf, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", \d+\)', read("blender/surfaces.py")):
     used.append((src, f"Ground: {surf}"))
 for style, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+, \(', read("blender/facades.py")):
     used.append((src, f"Facade: {style}"))
 used.append(("jacaranda_tree", "Street trees (baked leaf cards)"))
+# The house, its street and the closet: tiled textures (TEX in house.py) and the furniture it placed.
+for key, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+\),', read("blender/house.py")):
+    used.append((src, f"House: {key.replace('_', ' ')}"))
+for src in read("blender/house-models.txt").split():
+    used.append((src, "House furniture"))
 props = json.load(open(os.path.join(ROOT, "components/game/street-props.json")))
 by_src = {}
 for name, p in props.items():
@@ -31,6 +36,12 @@ for surf, src in re.findall(r'"(\w+)": \("([a-zA-Z0-9_]+)", \d+\)', read("blende
 for name, src in re.findall(r'"(\w+)": \("([a-zA-Z0-9_]+)", r"', read("blender/interior_props.py")):
     used.append((src, f"Interior furniture: {name}"))
 
+seen = {}
+for src, what in used:
+    if src in seen and what not in seen[src]:
+        seen[src] += "; " + what
+    seen.setdefault(src, what)
+used = list(seen.items())
 out = []
 for src, what in used:
     c = cache.get(src)

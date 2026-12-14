@@ -4,9 +4,11 @@ import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { KeyboardControls, type KeyboardControlsEntry } from "@react-three/drei";
 import { Physics } from "@react-three/rapier";
-import { TIMES, useGame, type Overlay, type TimeOfDay } from "@/lib/store";
+import { useGame, type Overlay } from "@/lib/store";
 import City from "./City";
 import Home from "./Home";
+import Neighborhood from "./Neighborhood";
+import Wardrobe from "./Wardrobe";
 import Pois from "./Pois";
 import Player from "./Player";
 import Traffic from "./Traffic";
@@ -14,12 +16,15 @@ import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
 import Effects from "./Effects";
 import Lighting from "./Lighting";
+import Weather from "./Weather";
+import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
 import Loading from "./Loading";
 import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
 import { engineSound } from "./engineSound";
 import { LOW, budget, doors } from "./shared";
 import { talkTo } from "./npcTalk";
+import { requestSit, seatsNear, sitting } from "./seats";
 
 export default function Game() {
   const keyMap = useMemo<KeyboardControlsEntry[]>(
@@ -36,10 +41,19 @@ export default function Game() {
     [],
   );
 
-  // `?tod=day|sunset|night` picks the light, for links and playtests.
+  // Links and playtests: `?tod=dawn|day|sunset|night|local` or an hour (`?tod=14.5`),
+  // `?weather=clear|cloudy|overcast|rain|storm|fog|auto`, `?day=<minutes a whole day takes>`.
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tod");
-    if (t && (TIMES as string[]).includes(t)) useGame.getState().setTod(t as TimeOfDay);
+    const q = new URLSearchParams(window.location.search);
+    const t = q.get("tod");
+    if (t) setTime(t);
+    const w = q.get("weather");
+    if (w && (w === "auto" || (WEATHERS as string[]).includes(w))) {
+      setWeather(w as WeatherKind | "auto");
+      snapWeather();
+    }
+    const day = Number(q.get("day"));
+    if (day > 0) atmosDay(day);
   }, []);
 
   // Shortcuts. Each overlay key toggles its overlay; Esc closes whatever is open, else pauses.
@@ -64,7 +78,12 @@ export default function Game() {
             s.visit(s.nearby.id);
             s.open(s.nearby.ref);
             document.exitPointerLock?.();
-          } else if (s.nearNpc != null && !s.overlay) talkTo(s.nearNpc);
+          } else if (s.seated) sitting.stand = true;
+          else if (s.nearNpc != null && !s.overlay) talkTo(s.nearNpc);
+          else if (s.nearSeat && !s.overlay) {
+            const seat = seatsNear(s.player.x, s.player.z, 3).find((x) => x.id === s.nearSeat);
+            if (seat) requestSit(seat);
+          }
           break;
         case "KeyR":
           if (s.openRef === "resume") s.open(null);
@@ -87,7 +106,10 @@ export default function Game() {
           s.toggleCam();
           break;
         case "KeyT":
-          s.cycleTod();
+          skipTime();
+          break;
+        case "KeyY":
+          cycleWeather();
           break;
         case "KeyI":
           toggle("credits");
@@ -135,13 +157,13 @@ export default function Game() {
 
           }}
         >
-          <Suspense fallback={null}>
-            <Lighting shadowSize={budget.shadowSize} />
-          </Suspense>
+          <Lighting shadowSize={budget.shadowSize} />
+          <Weather drops={budget.rain} />
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
               <City />
               <Home />
+              <Neighborhood />
               <ContactBooth />
               <Cars />
               <Pois />
@@ -154,6 +176,7 @@ export default function Game() {
         </Canvas>
       </KeyboardControls>
       <Hud />
+      <Wardrobe />
       <Loading />
     </div>
   );

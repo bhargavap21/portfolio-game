@@ -9,6 +9,7 @@ import DriveHud from "./DriveHud";
 import credits from "./credits.json";
 import StreetMap, { doorOf, siteNo } from "./StreetMap";
 import { CHUNK } from "./shared";
+import { cycleWeather, skipTime } from "./atmosphere";
 
 /** A key cap: the letter in mono, drawn as an outline. */
 export const Key = ({ k }: { k: string }) => <kbd className="key">{k}</kbd>;
@@ -186,7 +187,8 @@ export const SHORTCUTS: [string, string][] = [
   ["J", "Journal: every site, visited or not"],
   ["R", "Open the full resume"],
   ["C", "Camera: close or wide"],
-  ["T", "Time of day: day, sunset, night"],
+  ["T", "Fast-forward to dawn, midday, sunset or night (a day lasts 24 minutes)"],
+  ["Y", "Weather: clear, cloudy, overcast, rain, storm, fog, or auto"],
   ["F", "Get in or out of a car (driving keys show while you drive)"],
   ["I", "Credits: where every asset comes from"],
   ["H", "This help"],
@@ -258,7 +260,7 @@ function Journal() {
     ["leadership", "Leadership"],
     ["education", "Education"],
   ];
-  const seen = visited.filter((v) => v !== "home" && v !== "contact").length;
+  const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
   return (
     <Overlay title="Journal">
       <p className="meta">
@@ -365,12 +367,14 @@ export default function Hud() {
   const openRef = useGame((s) => s.openRef);
   const visited = useGame((s) => s.visited);
   const overlay = useGame((s) => s.overlay);
-  const tod = useGame((s) => s.tod);
+  const clock = useGame((s) => s.clock);
+  const weather = useGame((s) => s.weather);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
-  const cycleTod = useGame((s) => s.cycleTod);
+  const nearSeat = useGame((s) => s.nearSeat);
+  const seated = useGame((s) => s.seated);
   const total = world.pois.length;
-  const seen = visited.filter((v) => v !== "home" && v !== "contact").length;
+  const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
 
   if (!started) return <Intro />;
   return (
@@ -389,8 +393,11 @@ export default function Hud() {
           </a>
         ))}
         <Link href="/resume">Plain resume</Link>
-        <button className="tod" onClick={cycleTod} title="Time of day (T)">
-          {tod[0].toUpperCase() + tod.slice(1)} <Key k="T" />
+        <button className="tod" onClick={skipTime} title="Fast-forward the clock (T)">
+          {clock} <Key k="T" />
+        </button>
+        <button className="tod" onClick={cycleWeather} title="Weather (Y)">
+          {weather} <Key k="Y" />
         </button>
       </nav>
       {!driving && nearCar && !nearby && !openRef && !overlay && (
@@ -405,6 +412,10 @@ export default function Hud() {
             <>
               Press <Key k="E" /> to open or shut <b>{nearby.title}</b>
             </>
+          ) : nearby.ref === "wardrobe" ? (
+            <>
+              Press <Key k="E" /> to open <b>{nearby.title}</b> and change outfit
+            </>
           ) : (
             <>
               Press <Key k="E" /> to read <b>{nearby.title}</b>
@@ -417,6 +428,16 @@ export default function Hud() {
           Press <Key k="E" /> to talk
         </div>
       )}
+      {!driving && !nearby && nearNpc == null && nearSeat && !seated && !openRef && !overlay && (
+        <div className="hud-prompt" role="status">
+          Press <Key k="E" /> to sit
+        </div>
+      )}
+      {seated && !openRef && !overlay && (
+        <div className="hud-prompt" role="status">
+          Press <Key k="E" /> or move to stand up
+        </div>
+      )}
       <div className="hud-help" hidden={!!driving}>
         <span>
           <Key k="WASD" /> move
@@ -425,7 +446,7 @@ export default function Hud() {
           <Key k="Shift" /> run
         </span>
         <span>
-          <Key k="E" /> read / talk
+          <Key k="E" /> read / talk / sit
         </span>
         <span>
           <Key k="M" /> map

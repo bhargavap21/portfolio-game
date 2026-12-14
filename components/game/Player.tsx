@@ -6,8 +6,11 @@ import { useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { drive } from "./vehicles";
-import { POI_DOOR_OFFSET, crowd, interactables, live, touch } from "./shared";
+import { currentSpec, drive } from "./vehicles";
+import { freeSeatNear, occupied, sitting } from "./seats";
+import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch } from "./shared";
+import { outfitById } from "./outfits";
+import { H, inGarage, inHouse } from "./house";
 import { roomAt } from "./sites";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
@@ -23,6 +26,9 @@ const SELFIE = typeof window !== "undefined" && new URLSearchParams(window.locat
 const CAM_DIST = SELFIE ? 1.5 : 7;
 const INTERACT_RADIUS = 3.2;
 const TALK_RADIUS = 2.4;
+const SIT_RADIUS = 1.6;
+/** Where the driver sits in a car: fractions of its half width and half length, and of its wheel radius up. */
+const DRIVER_SEAT = [0.42, 0.55, -0.08] as const;
 
 /** `/?at=<site id>` drops you at that site's entrance: handy for sharing a link to one project. */
 function spawnPoint(): [number, number, number] {
@@ -50,6 +56,7 @@ function lockPointer(el: HTMLElement) {
 }
 
 export default function Player() {
+  const outfit = outfitById(useGame((s) => s.outfit)).variant;
   const body = useRef<RapierRigidBody>(null);
   const model = useRef<THREE.Group>(null);
   const rig = useRef<CharacterHandle>(null);
@@ -58,14 +65,27 @@ export default function Player() {
   const moveAmt = useRef(0);
   const [, getKeys] = useKeyboardControls();
   const { rapier, world: physics } = useRapier();
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const yaw = useRef(0);
   const wasDriving = useRef(false);
   const pitch = useRef(SELFIE ? -0.1 : 0.35);
+  const indoorBlend = useRef(0);
+  const slopeHold = useRef(false);
   const facing = useRef(Math.PI);
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
+
+  // For playtests: point the camera from a given yaw.
+  useEffect(() => {
+    Object.assign(window, {
+      __camYaw: (y: number, p?: number) => {
+        yaw.current = y;
+        if (p !== undefined) pitch.current = p;
+      },
+      __scene: scene,
+    });
+  }, [scene]);
 
   // Mouse look: pointer lock while playing, drag as a fallback.
   useEffect(() => {
@@ -108,12 +128,19 @@ export default function Player() {
     dt = Math.min(dt, 0.05);
     live.t += dt;
     const keys = getKeys();
-    const { started, openRef, overlay, teleport, camFar } = useGame.getState();
-    const canMove = started && !openRef && !overlay;
+    const { started, openRef, overlay, teleport, camFar, wardrobe } = useGame.getState();
+    const canMove = started && !openRef && !overlay && !wardrobe;
     if (teleport) {
-      b.setTranslation({ x: teleport.x, y: 2, z: teleport.z }, true);
+      if (sitting.seat) {
+        occupied.delete(sitting.seat.id);
+        sitting.seat = null;
+        b.setEnabled(true);
+        human.current?.release(0.1);
+        useGame.getState().setSeated(false);
+      }
+      b.setTranslation({ x: teleport.x, y: teleport.y ?? 2, z: teleport.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      yaw.current = 0;
+      yaw.current = teleport.yaw ?? 0;
       useGame.getState().clearTeleport();
     }
 
@@ -123,8 +150,23 @@ export default function Player() {
       if (!wasDriving.current) {
         wasDriving.current = true;
         b.setEnabled(false);
-        if (model.current) model.current.visible = false;
         if (useGame.getState().nearby) useGame.getState().setNearby(null);
+        // Sat behind the wheel, if this build has the pose; otherwise ride along hidden.
+        if (!human.current?.play("Drive", { loop: true, fade: 0.01 }) && model.current) model.current.visible = false;
+      }
+      // The driver's seat: on the car's left (+x in its frame), a little behind the middle.
+      const m = model.current;
+      if (m?.visible && m.parent) {
+        const spec = currentSpec();
+        const c = Math.cos(drive.yaw);
+        const s = Math.sin(drive.yaw);
+        const lx = spec.half[0] * DRIVER_SEAT[0];
+        const lz = spec.half[2] * DRIVER_SEAT[2];
+        m.parent.updateMatrixWorld();
+        const at = m.parent.worldToLocal(new THREE.Vector3(drive.pos.x + lx * c + lz * s, drive.pos.y + spec.radius * DRIVER_SEAT[1], drive.pos.z - lx * s + lz * c));
+        m.position.copy(at);
+        m.rotation.y = drive.yaw;
+        human.current?.update(dt, 0);
       }
       return;
     }
@@ -137,11 +179,53 @@ export default function Player() {
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
       yaw.current = drive.yaw + Math.PI;
       facing.current = drive.yaw;
-      if (model.current) model.current.visible = true;
+      if (model.current) {
+        model.current.visible = true;
+        model.current.position.set(0, -0.9, 0);
+        model.current.rotation.y = drive.yaw;
+      }
+      human.current?.release(0.2);
       const persp = camera as THREE.PerspectiveCamera;
       persp.fov = 60;
       persp.updateProjectionMatrix();
     }
+
+    // Sitting down on a bench or chair: the capsule steps out of the world, the body sits on the seat.
+    const g0 = useGame.getState();
+    if (sitting.request) {
+      const seat = sitting.request;
+      sitting.request = null;
+      if (!sitting.seat && !occupied.has(seat.id) && human.current?.has("Sit")) {
+        occupied.set(seat.id, "player");
+        sitting.seat = seat;
+        sitting.since = live.t;
+        sitting.stand = false;
+        b.setEnabled(false);
+        b.setTranslation({ x: seat.x, y: seat.y + 0.9, z: seat.z }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        facing.current = seat.yaw;
+        if (model.current) model.current.rotation.y = seat.yaw;
+        human.current.play("Sit", { loop: true, fade: 0.35 });
+        g0.setSeated(true);
+        if (g0.nearSeat) g0.setNearSeat(null);
+      }
+    }
+    const seat = sitting.seat;
+    if (seat) {
+      const wantsUp = sitting.stand || (canMove && live.t - sitting.since > 0.5 && (keys.forward || keys.back || keys.left || keys.right || keys.jump || (touch.active && Math.hypot(touch.mx, touch.my) > 0.3)));
+      if (wantsUp) {
+        // Stand up in front of the seat.
+        sitting.seat = null;
+        sitting.stand = false;
+        occupied.delete(seat.id);
+        b.setEnabled(true);
+        b.setTranslation({ x: seat.x + Math.sin(seat.yaw) * 0.75, y: seat.y + 1.0, z: seat.z + Math.cos(seat.yaw) * 0.75 }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        human.current?.release(0.3);
+        g0.setSeated(false);
+      }
+    } else sitting.stand = false;
+    const seated = !!sitting.seat;
 
     // Arrow keys also turn the camera, for trackpads; a drag on the right of a touch screen too.
     if (canMove) {
@@ -155,7 +239,7 @@ export default function Player() {
     let ix = 0;
     let iz = 0;
     let analog = 1;
-    if (canMove) {
+    if (canMove && !seated) {
       ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       iz = (keys.back ? 1 : 0) - (keys.forward ? 1 : 0);
       if (touch.active && !ix && !iz) {
@@ -183,13 +267,28 @@ export default function Player() {
     // Grounded if a short ray from the capsule centre hits something under the feet.
     const p = b.translation();
     const ray = new rapier.Ray({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 });
-    const hit = physics.castRay(ray, 1.15, true, undefined, undefined, undefined, b);
+    const hit = physics.castRayAndGetNormal(ray, 1.15, true, undefined, undefined, undefined, b);
     const grounded = !!hit;
 
     let vy = v.y;
-    if (canMove && keys.jump && grounded && !jumpHeld.current) vy = JUMP;
+    // On a slope (the stair ramp, the porch ramps) walk along the surface and don't slide: a frictionless
+    // capsule pushed into a 27° ramp stops at its foot, and left standing on it slides back down. The
+    // ground is also sampled a little ahead, so the ramp is found before the capsule reaches it.
+    const slopeOf = (h: typeof hit) => (h && h.normal.y > 0.6 && h.normal.y < 0.995 ? h.normal : null);
+    let n = slopeOf(hit);
+    if (!n && len > 0 && grounded) {
+      const ahead = new rapier.Ray({ x: p.x + (vx / speed) * 0.45, y: p.y, z: p.z + (vz / speed) * 0.45 }, { x: 0, y: -1, z: 0 });
+      n = slopeOf(physics.castRayAndGetNormal(ahead, 1.3, true, undefined, undefined, undefined, b));
+    }
+    const onSlope = !!n && grounded && vy < 1;
+    if (onSlope && n) vy = -(n.x * vx + n.z * vz) / n.y;
+    if (onSlope !== slopeHold.current) {
+      slopeHold.current = onSlope;
+      b.setGravityScale(onSlope ? 0 : 1, true);
+    }
+    if (canMove && keys.jump && grounded && !jumpHeld.current && !seated) vy = JUMP;
     jumpHeld.current = !!keys.jump;
-    b.setLinvel({ x: vx, y: vy, z: vz }, true);
+    if (!seated) b.setLinvel({ x: vx, y: vy, z: vz }, true);
 
     if (p.y < -25) {
       b.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true);
@@ -202,7 +301,7 @@ export default function Player() {
       let d = facing.current - cur;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       model.current.rotation.y = cur + d * Math.min(1, dt * 12);
-      const moving = len > 0 && grounded;
+      const moving = len > 0 && grounded && !seated;
       const target = moving ? (sprint ? 1 : 0.75) : 0;
       moveAmt.current += (target - moveAmt.current) * Math.min(1, dt * 10);
       // One full stride per ~1.6 m walked, so feet don't skate.
@@ -213,21 +312,46 @@ export default function Player() {
 
     live.pos.set(p.x, p.y, p.z);
     live.yaw = yaw.current;
-    live.speed = grounded ? Math.hypot(vx, vz) : 0;
+    live.speed = grounded && !seated ? Math.hypot(vx, vz) : 0;
 
+    // In the closet the camera swings round in front of you, low and close, like a mirror, and you
+    // turn to face it; the picker covers the right of the screen, so you stand left of centre.
+    if (wardrobe) {
+      let d = CLOSET.viewYaw - yaw.current;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      yaw.current += d * Math.min(1, dt * 5);
+      pitch.current += (0.06 - pitch.current) * Math.min(1, dt * 5);
+      facing.current = CLOSET.viewYaw;
+    }
     // Third-person camera, pulled in when a wall is between it and the player.
-    head.set(p.x, p.y + (SELFIE ? 0.72 : 1.1), p.z);
-    dir.set(Math.sin(yaw.current) * Math.cos(pitch.current), Math.sin(pitch.current), Math.cos(yaw.current) * Math.cos(pitch.current));
-    const camWant = camFar ? CAM_DIST * 1.9 : CAM_DIST;
+    head.set(p.x, p.y + (SELFIE ? 0.72 : wardrobe ? 0.55 : 1.1), p.z);
+    if (wardrobe) head.add(new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(0.55));
+    // Indoors (the house or the garage, roof off) the camera rises to look down over the walls, so a
+    // small room never puts a wall between it and you.
+    const indoor = !wardrobe && p.y < H.C2 + 1 && (inHouse(p.x, p.z) || inGarage(p.x, p.z));
+    indoorBlend.current += ((indoor ? 1 : 0) - indoorBlend.current) * Math.min(1, dt * 3);
+    const pt = pitch.current + (Math.max(pitch.current, 0.98) - pitch.current) * indoorBlend.current;
+    dir.set(Math.sin(yaw.current) * Math.cos(pt), Math.sin(pt), Math.cos(yaw.current) * Math.cos(pt));
+    const camWant = (wardrobe ? 2.7 : camFar ? CAM_DIST * 1.9 : CAM_DIST) * (1 - 0.15 * indoorBlend.current);
     let dist = camWant;
     const camRay = new rapier.Ray({ x: head.x, y: head.y, z: head.z }, { x: dir.x, y: dir.y, z: dir.z });
-    const camHit = physics.castRay(camRay, camWant, true, undefined, undefined, undefined, b);
-    if (camHit) {
+    // Bodies in cameraSkip (the hidden upper floor, while you are downstairs) don't stop the camera.
+    const camHit = physics.castRay(camRay, camWant, true, undefined, undefined, undefined, b, cameraSkip.size ? (c) => !cameraSkip.has(c.parent()?.handle ?? -1) : undefined);
+    // Indoors the camera rides above the walls inside the house's outline (below), so walls don't stop it.
+    if (camHit && indoorBlend.current < 0.5) {
       const toi = (camHit as unknown as { timeOfImpact?: number; toi?: number }).timeOfImpact ?? (camHit as unknown as { toi: number }).toi;
       dist = Math.max(1.2, toi - 0.3);
     }
     camDist.current += (dist - camDist.current) * Math.min(1, dt * (dist < camDist.current ? 20 : 4));
     want.copy(head).addScaledVector(dir, camDist.current);
+    if (indoorBlend.current > 0.01) {
+      const g = inGarage(p.x, p.z);
+      const m = 0.35;
+      const [x0, x1, z0, z1] = g ? [H.X1, H.GX1, H.GZ0, H.Z1] : [H.X0, H.X1, H.Z0, H.Z1];
+      const k = indoorBlend.current;
+      want.x += (THREE.MathUtils.clamp(want.x, x0 + m, x1 - m) - want.x) * k;
+      want.z += (THREE.MathUtils.clamp(want.z, z0 + m, z1 - m) - want.z) * k;
+    }
     if (want.y < 0.4) want.y = 0.4;
     // Inside a landmark, the camera stays in the room (the open doorway would otherwise let it out).
     const room = roomAt(p.x, p.z);
@@ -243,6 +367,7 @@ export default function Player() {
     let best = null as (typeof interactables)[number] | null;
     let bestD = INTERACT_RADIUS;
     for (const it of interactables) {
+      if (it.y !== undefined && Math.abs(p.y - 0.9 - it.y) > 1.4) continue; // another floor
       const d = Math.hypot(it.x - p.x, it.z - p.z);
       if (d < bestD) {
         bestD = d;
@@ -263,6 +388,17 @@ export default function Player() {
         }
       });
     }
+    // A free seat in reach, when it's nearer than anyone to talk to.
+    let seatId: string | null = null;
+    if (!best && !seated && human.current?.has("Sit")) {
+      const near = freeSeatNear(p.x, p.z, SIT_RADIUS);
+      const npcD = npc != null ? Math.hypot(crowd[npc].x - p.x, crowd[npc].z - p.z) : Infinity;
+      if (near && Math.hypot(near.x - p.x, near.z - p.z) < npcD) {
+        seatId = near.id;
+        npc = null;
+      }
+    }
+    if (g.nearSeat !== seatId) g.setNearSeat(seatId);
     if (g.nearNpc !== npc) g.setNearNpc(npc);
 
     // HUD position at ~12 Hz.
@@ -286,7 +422,7 @@ export default function Player() {
       <group ref={model} position-y={-0.9} rotation-y={Math.PI}>
         {HUMANS.length ? (
           <Suspense fallback={<Character ref={rig} look={PLAYER_LOOK} />}>
-            <Human ref={human} id={PLAYER} scale={PLAYER_SCALE} />
+            <Human ref={human} id={PLAYER} scale={PLAYER_SCALE} variant={outfit} />
           </Suspense>
         ) : (
           <Character ref={rig} look={PLAYER_LOOK} />
