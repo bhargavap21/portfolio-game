@@ -8,7 +8,9 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { currentSpec, drive } from "./vehicles";
 import { freeSeatNear, occupied, sitting } from "./seats";
-import { POI_DOOR_OFFSET, crowd, interactables, live, touch } from "./shared";
+import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch } from "./shared";
+import { outfitById } from "./outfits";
+import { H, inGarage, inHouse } from "./house";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
 
@@ -53,6 +55,7 @@ function lockPointer(el: HTMLElement) {
 }
 
 export default function Player() {
+  const outfit = outfitById(useGame((s) => s.outfit)).variant;
   const body = useRef<RapierRigidBody>(null);
   const model = useRef<THREE.Group>(null);
   const rig = useRef<CharacterHandle>(null);
@@ -65,6 +68,8 @@ export default function Player() {
   const yaw = useRef(0);
   const wasDriving = useRef(false);
   const pitch = useRef(SELFIE ? -0.1 : 0.35);
+  const indoorBlend = useRef(0);
+  const slopeHold = useRef(false);
   const facing = useRef(Math.PI);
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
@@ -123,8 +128,8 @@ export default function Player() {
     dt = Math.min(dt, 0.05);
     live.t += dt;
     const keys = getKeys();
-    const { started, openRef, overlay, teleport, camFar } = useGame.getState();
-    const canMove = started && !openRef && !overlay;
+    const { started, openRef, overlay, teleport, camFar, wardrobe } = useGame.getState();
+    const canMove = started && !openRef && !overlay && !wardrobe;
     if (teleport) {
       if (sitting.seat) {
         occupied.delete(sitting.seat.id);
@@ -133,9 +138,9 @@ export default function Player() {
         human.current?.release(0.1);
         useGame.getState().setSeated(false);
       }
-      b.setTranslation({ x: teleport.x, y: 2, z: teleport.z }, true);
+      b.setTranslation({ x: teleport.x, y: teleport.y ?? 2, z: teleport.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      yaw.current = 0;
+      yaw.current = teleport.yaw ?? 0;
       useGame.getState().clearTeleport();
     }
 
@@ -262,10 +267,25 @@ export default function Player() {
     // Grounded if a short ray from the capsule centre hits something under the feet.
     const p = b.translation();
     const ray = new rapier.Ray({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 });
-    const hit = physics.castRay(ray, 1.15, true, undefined, undefined, undefined, b);
+    const hit = physics.castRayAndGetNormal(ray, 1.15, true, undefined, undefined, undefined, b);
     const grounded = !!hit;
 
     let vy = v.y;
+    // On a slope (the stair ramp, the porch ramps) walk along the surface and don't slide: a frictionless
+    // capsule pushed into a 27° ramp stops at its foot, and left standing on it slides back down. The
+    // ground is also sampled a little ahead, so the ramp is found before the capsule reaches it.
+    const slopeOf = (h: typeof hit) => (h && h.normal.y > 0.6 && h.normal.y < 0.995 ? h.normal : null);
+    let n = slopeOf(hit);
+    if (!n && len > 0 && grounded) {
+      const ahead = new rapier.Ray({ x: p.x + (vx / speed) * 0.45, y: p.y, z: p.z + (vz / speed) * 0.45 }, { x: 0, y: -1, z: 0 });
+      n = slopeOf(physics.castRayAndGetNormal(ahead, 1.3, true, undefined, undefined, undefined, b));
+    }
+    const onSlope = !!n && grounded && vy < 1;
+    if (onSlope && n) vy = -(n.x * vx + n.z * vz) / n.y;
+    if (onSlope !== slopeHold.current) {
+      slopeHold.current = onSlope;
+      b.setGravityScale(onSlope ? 0 : 1, true);
+    }
     if (canMove && keys.jump && grounded && !jumpHeld.current && !seated) vy = JUMP;
     jumpHeld.current = !!keys.jump;
     if (!seated) b.setLinvel({ x: vx, y: vy, z: vz }, true);
@@ -294,19 +314,44 @@ export default function Player() {
     live.yaw = yaw.current;
     live.speed = grounded && !seated ? Math.hypot(vx, vz) : 0;
 
+    // In the closet the camera swings round in front of you, low and close, like a mirror, and you
+    // turn to face it; the picker covers the right of the screen, so you stand left of centre.
+    if (wardrobe) {
+      let d = CLOSET.viewYaw - yaw.current;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      yaw.current += d * Math.min(1, dt * 5);
+      pitch.current += (0.06 - pitch.current) * Math.min(1, dt * 5);
+      facing.current = CLOSET.viewYaw;
+    }
     // Third-person camera, pulled in when a wall is between it and the player.
-    head.set(p.x, p.y + (SELFIE ? 0.72 : 1.1), p.z);
-    dir.set(Math.sin(yaw.current) * Math.cos(pitch.current), Math.sin(pitch.current), Math.cos(yaw.current) * Math.cos(pitch.current));
-    const camWant = camFar ? CAM_DIST * 1.9 : CAM_DIST;
+    head.set(p.x, p.y + (SELFIE ? 0.72 : wardrobe ? 0.55 : 1.1), p.z);
+    if (wardrobe) head.add(new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(0.55));
+    // Indoors (the house or the garage, roof off) the camera rises to look down over the walls, so a
+    // small room never puts a wall between it and you.
+    const indoor = !wardrobe && p.y < H.C2 + 1 && (inHouse(p.x, p.z) || inGarage(p.x, p.z));
+    indoorBlend.current += ((indoor ? 1 : 0) - indoorBlend.current) * Math.min(1, dt * 3);
+    const pt = pitch.current + (Math.max(pitch.current, 0.98) - pitch.current) * indoorBlend.current;
+    dir.set(Math.sin(yaw.current) * Math.cos(pt), Math.sin(pt), Math.cos(yaw.current) * Math.cos(pt));
+    const camWant = (wardrobe ? 2.7 : camFar ? CAM_DIST * 1.9 : CAM_DIST) * (1 - 0.15 * indoorBlend.current);
     let dist = camWant;
     const camRay = new rapier.Ray({ x: head.x, y: head.y, z: head.z }, { x: dir.x, y: dir.y, z: dir.z });
-    const camHit = physics.castRay(camRay, camWant, true, undefined, undefined, undefined, b);
-    if (camHit) {
+    // Bodies in cameraSkip (the hidden upper floor, while you are downstairs) don't stop the camera.
+    const camHit = physics.castRay(camRay, camWant, true, undefined, undefined, undefined, b, cameraSkip.size ? (c) => !cameraSkip.has(c.parent()?.handle ?? -1) : undefined);
+    // Indoors the camera rides above the walls inside the house's outline (below), so walls don't stop it.
+    if (camHit && indoorBlend.current < 0.5) {
       const toi = (camHit as unknown as { timeOfImpact?: number; toi?: number }).timeOfImpact ?? (camHit as unknown as { toi: number }).toi;
       dist = Math.max(1.2, toi - 0.3);
     }
     camDist.current += (dist - camDist.current) * Math.min(1, dt * (dist < camDist.current ? 20 : 4));
     want.copy(head).addScaledVector(dir, camDist.current);
+    if (indoorBlend.current > 0.01) {
+      const g = inGarage(p.x, p.z);
+      const m = 0.35;
+      const [x0, x1, z0, z1] = g ? [H.X1, H.GX1, H.GZ0, H.Z1] : [H.X0, H.X1, H.Z0, H.Z1];
+      const k = indoorBlend.current;
+      want.x += (THREE.MathUtils.clamp(want.x, x0 + m, x1 - m) - want.x) * k;
+      want.z += (THREE.MathUtils.clamp(want.z, z0 + m, z1 - m) - want.z) * k;
+    }
     if (want.y < 0.4) want.y = 0.4;
     camera.position.lerp(want, Math.min(1, dt * 14));
     camera.lookAt(head);
@@ -315,6 +360,7 @@ export default function Player() {
     let best = null as (typeof interactables)[number] | null;
     let bestD = INTERACT_RADIUS;
     for (const it of interactables) {
+      if (it.y !== undefined && Math.abs(p.y - 0.9 - it.y) > 1.4) continue; // another floor
       const d = Math.hypot(it.x - p.x, it.z - p.z);
       if (d < bestD) {
         bestD = d;
@@ -377,7 +423,7 @@ export default function Player() {
       <group ref={model} position-y={-0.9} rotation-y={Math.PI}>
         {HUMANS.length ? (
           <Suspense fallback={<Character ref={rig} look={PLAYER_LOOK} />}>
-            <Human ref={human} id={PLAYER} scale={PLAYER_SCALE} />
+            <Human ref={human} id={PLAYER} scale={PLAYER_SCALE} variant={outfit} />
           </Suspense>
         ) : (
           <Character ref={rig} look={PLAYER_LOOK} />

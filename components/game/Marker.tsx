@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 
 /** Pulsing ground ring that says "stand here and press E". */
-export default function Marker({ x, z, color, small = false }: { x: number; z: number; color: string; small?: boolean }) {
+export default function Marker({ x, z, y = 0.2, color, small = false }: { x: number; z: number; y?: number; color: string; small?: boolean }) {
   const ring = useRef<THREE.Mesh>(null);
   const r = small ? 0.8 : 1.6;
   useFrame(({ clock }) => {
@@ -13,7 +13,7 @@ export default function Marker({ x, z, color, small = false }: { x: number; z: n
     ring.current.scale.set(s, s, 1);
   });
   return (
-    <group position={[x, 0.2, z]}>
+    <group position={[x, y, z]}>
       <mesh ref={ring} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[r * 0.75, r, 40]} />
         <meshBasicMaterial color={color} transparent opacity={0.85} toneMapped={false} />

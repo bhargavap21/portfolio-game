@@ -7,6 +7,17 @@ export type Interactable = {
   ref: string;
   x: number;
   z: number;
+  /** Floor height, for things upstairs: only reachable from that floor. */
+  y?: number;
+};
+
+const OUTFIT_KEY = "pg-outfit";
+const savedOutfit = () => {
+  try {
+    return (typeof window !== "undefined" && window.localStorage.getItem(OUTFIT_KEY)) || "classic";
+  } catch {
+    return "classic";
+  }
 };
 
 /** A pedestrian you are talking to (or who reacted to you): what they say and until when (game time). */
@@ -20,7 +31,7 @@ type GameState = {
   started: boolean;
   overlay: Overlay;
   /** Fast-travel request, consumed by the player on its next frame. */
-  teleport: { x: number; z: number } | null;
+  teleport: { x: number; z: number; y?: number; yaw?: number } | null;
   camFar: boolean;
   nearby: Interactable | null;
   /** Index of the pedestrian close enough to talk to, when no site is nearer. */
@@ -39,13 +50,19 @@ type GameState = {
   driving: string | null;
   /** The car close enough to get into. */
   nearCar: string | null;
+  /** The outfit the player wears (an id from components/game/outfits.ts), kept in localStorage. */
+  outfit: string;
+  /** The closet's outfit picker is open (the game keeps running, so you see yourself change). */
+  wardrobe: boolean;
+  setOutfit: (id: string) => void;
+  setWardrobe: (open: boolean) => void;
   setDriving: (id: string | null) => void;
   setNearCar: (id: string | null) => void;
   setTod: (t: TimeOfDay) => void;
   cycleTod: () => void;
   start: () => void;
   setOverlay: (o: Overlay) => void;
-  travel: (x: number, z: number) => void;
+  travel: (x: number, z: number, y?: number, yaw?: number) => void;
   clearTeleport: () => void;
   toggleCam: () => void;
   setNearby: (i: Interactable | null) => void;
@@ -76,13 +93,22 @@ export const useGame = create<GameState>((set) => ({
   tod: "sunset",
   driving: null,
   nearCar: null,
+  outfit: savedOutfit(),
+  wardrobe: false,
+  setOutfit: (outfit) => {
+    try {
+      window.localStorage.setItem(OUTFIT_KEY, outfit);
+    } catch {}
+    set({ outfit });
+  },
+  setWardrobe: (wardrobe) => set({ wardrobe }),
   setDriving: (driving) => set({ driving }),
   setNearCar: (nearCar) => set({ nearCar }),
   setTod: (tod) => set({ tod }),
   cycleTod: () => set((s) => ({ tod: TIMES[(TIMES.indexOf(s.tod) + 1) % TIMES.length] })),
   start: () => set({ started: true }),
-  setOverlay: (overlay) => set({ overlay, openRef: null }),
-  travel: (x, z) => set({ teleport: { x, z }, overlay: null, openRef: null }),
+  setOverlay: (overlay) => set({ overlay, openRef: null, wardrobe: false }),
+  travel: (x, z, y, yaw) => set({ teleport: { x, z, y, yaw }, overlay: null, openRef: null }),
   clearTeleport: () => set({ teleport: null }),
   toggleCam: () => set((s) => ({ camFar: !s.camFar })),
   setNearby: (nearby) => set({ nearby }),
@@ -90,7 +116,8 @@ export const useGame = create<GameState>((set) => ({
   setNearSeat: (nearSeat) => set({ nearSeat }),
   setSeated: (seated) => set({ seated }),
   say: (talk) => set({ talk }),
-  open: (openRef) => set({ openRef, overlay: null }),
+  // The closet is not a page to read: it opens the outfit picker instead.
+  open: (openRef) => set(openRef === "wardrobe" ? { wardrobe: true, overlay: null } : { openRef, overlay: null }),
   setPlayer: (player) => set({ player }),
   setChunk: (chunk) => set({ chunk }),
   visit: (id) => set((s) => (s.visited.includes(id) ? s : { visited: [...s.visited, id] })),

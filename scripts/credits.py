@@ -7,6 +7,11 @@ import json, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 cache = json.load(open(os.path.join(ROOT, ".cache", "polyhaven", "credits.json")))
+# A fresh clone's cache only holds what this machine fetched: fall back on the credits already shipped.
+_shipped = os.path.join(ROOT, "components/game/credits.json")
+if os.path.exists(_shipped):
+    for c in json.load(open(_shipped)):
+        cache.setdefault(c["id"], c)
 read = lambda p: open(os.path.join(ROOT, p)).read()
 
 used = []  # (id, used for)
@@ -17,6 +22,11 @@ for surf, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", \d+\)', read("blender/s
 for style, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+, \(', read("blender/facades.py")):
     used.append((src, f"Facade: {style}"))
 used.append(("jacaranda_tree", "Street trees (baked leaf cards)"))
+# The house, its street and the closet: tiled textures (TEX in house.py) and the furniture it placed.
+for key, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+\),', read("blender/house.py")):
+    used.append((src, f"House: {key.replace('_', ' ')}"))
+for src in read("blender/house-models.txt").split():
+    used.append((src, "House furniture"))
 props = json.load(open(os.path.join(ROOT, "components/game/street-props.json")))
 by_src = {}
 for name, p in props.items():
@@ -24,6 +34,12 @@ for name, p in props.items():
 for src, names in by_src.items():
     used.append((src, "Prop: " + ", ".join(names)))
 
+seen = {}
+for src, what in used:
+    if src in seen and what not in seen[src]:
+        seen[src] += "; " + what
+    seen.setdefault(src, what)
+used = list(seen.items())
 out = []
 for src, what in used:
     c = cache.get(src)
