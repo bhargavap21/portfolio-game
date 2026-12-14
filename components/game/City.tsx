@@ -15,17 +15,17 @@ import StreetLights from "./StreetLights";
 
 /* ---------- Deterministic chunk layout ---------- */
 
-type Building = { x: number; z: number; w: number; d: number; h: number; tone: number };
+export type Building = { x: number; z: number; w: number; d: number; h: number; tone: number };
 type Tree = { x: number; z: number; s: number };
 
 /** The street in front of each site and the house stays clear of trees, so the camera can see the way in. */
 const APPROACHES = [{ x: 0, z: 0 }, ...world.pois.map((p) => ({ x: p.position[0], z: p.position[2] }))];
 const onApproach = (x: number, z: number) => APPROACHES.some((a) => Math.abs(x - a.x) < 10 && z > a.z + 15 && z < a.z + 32);
-type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; props: Partial<Record<PropName, Placement[]>> };
+export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
 
-function chunkData(cx: number, cz: number): ChunkData {
+export function chunkData(cx: number, cz: number): ChunkData {
   const key = `${cx},${cz}`;
   const hit = cache.get(key);
   if (hit) return hit;

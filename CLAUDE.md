@@ -42,6 +42,8 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
+| `components/game/StreetMap.tsx` | Minimap and city map, drawn from the same seeded layout as `City.tsx` |
+| `app/globals.css` | The one UI look (rules in its header): no gradients, pills or glass; one amber accent |
 | `blender/*.py` | Every art asset, rebuilt headless; see the blender-asset skill |
 
 ## Things that bit us
