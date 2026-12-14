@@ -1,38 +1,5 @@
 [
  {
-  "id": "kloofendal_48d_partly_cloudy_puresky",
-  "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
-  "authors": [
-   "Greg Zaal",
-   "Jarod Guest"
-  ],
-  "license": "CC0",
-  "use": "Sky and light, day",
-  "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"
- },
- {
-  "id": "qwantani_sunset_puresky",
-  "name": "Qwantani Sunset (Pure Sky)",
-  "authors": [
-   "Greg Zaal",
-   "Jarod Guest"
-  ],
-  "license": "CC0",
-  "use": "Sky and light, sunset",
-  "url": "https://polyhaven.com/a/qwantani_sunset_puresky"
- },
- {
-  "id": "qwantani_night_puresky",
-  "name": "Qwantani Night (Pure Sky)",
-  "authors": [
-   "Greg Zaal",
-   "Jarod Guest"
-  ],
-  "license": "CC0",
-  "use": "Sky and light, night",
-  "url": "https://polyhaven.com/a/qwantani_night_puresky"
- },
- {
   "id": "asphalt_02",
   "name": "Asphalt 02",
   "authors": [

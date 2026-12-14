@@ -91,9 +91,6 @@ and these rows from the build scripts.
 | Car | [Bokaroo '67](https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Doutrive '78](https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Canyon '75 Taxi](https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
-| Sky and light, day | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
-| Sky and light, sunset | [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
-| Sky and light, night | [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
 | Ground: asphalt | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, Poly Haven | CC0 |
 | Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
@@ -188,11 +185,12 @@ and these rows from the build scripts.
 ## Controls and limits
 
 - Desktop: WASD move, Shift run, Space jump, mouse (drag or pointer lock) to look, E read, M map,
-  J journal, T time of day, C camera, R resume, H all keys, I credits, Esc pause.
+  J journal, T fast-forward the clock, Y weather, C camera, R resume, H all keys, I credits, Esc pause.
 - Phones and tablets: left thumb stick walks (push past the rim to run), drag on the right half to look,
-  buttons for Read, Map, Journal and Time. Walking onto a site's marker opens it on every device.
+  buttons for Read, Map, Journal, Time and Weather. Walking onto a site's marker opens it on every device.
 - Phones get a lighter build automatically: lower pixel ratio, 1024 px shadows, one ring less of city,
-  12 people instead of 28, two real street lights instead of six, no post-processing. `?q=low` forces
+  12 people instead of 28, two real street lights instead of six, a third of the raindrops, the sky
+  re-lit less often, no post-processing. `?q=low` forces
   it on a desktop, `?touch` forces the touch controls.
 - `/resume` is the same content as a plain page and works with JavaScript off.
 - Limits: the city is procedural beyond the hand-placed sites, interiors exist only in the house,

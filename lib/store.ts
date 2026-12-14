@@ -25,7 +25,6 @@ export type Talk = { npc: number; text: string; until: number };
 
 export type Overlay = "map" | "journal" | "help" | "credits" | "pause" | null;
 export type TimeOfDay = "day" | "sunset" | "night";
-export const TIMES: TimeOfDay[] = ["day", "sunset", "night"];
 
 type GameState = {
   started: boolean;
@@ -45,7 +44,11 @@ type GameState = {
   player: { x: number; z: number; yaw: number; heading: number };
   chunk: [number, number];
   visited: string[];
+  /** Coarse part of the day, from the sun's height (greetings, headlights). Written by Lighting. */
   tod: TimeOfDay;
+  /** The HUD's clock ("14:30") and weather label, written by Lighting as they change. */
+  clock: string;
+  weather: string;
   /** The car being driven, by id, or null on foot. */
   driving: string | null;
   /** The car close enough to get into. */
@@ -58,8 +61,7 @@ type GameState = {
   setWardrobe: (open: boolean) => void;
   setDriving: (id: string | null) => void;
   setNearCar: (id: string | null) => void;
-  setTod: (t: TimeOfDay) => void;
-  cycleTod: () => void;
+  setSky: (s: { clock: string; weather: string; tod: TimeOfDay }) => void;
   start: () => void;
   setOverlay: (o: Overlay) => void;
   travel: (x: number, z: number, y?: number, yaw?: number) => void;
@@ -90,7 +92,9 @@ export const useGame = create<GameState>((set) => ({
   player: { x: 0, z: 10, yaw: 0, heading: 0 },
   chunk: [0, 0],
   visited: [],
-  tod: "sunset",
+  tod: "day",
+  clock: "10:30",
+  weather: "Clear (auto)",
   driving: null,
   nearCar: null,
   outfit: savedOutfit(),
@@ -104,8 +108,7 @@ export const useGame = create<GameState>((set) => ({
   setWardrobe: (wardrobe) => set({ wardrobe }),
   setDriving: (driving) => set({ driving }),
   setNearCar: (nearCar) => set({ nearCar }),
-  setTod: (tod) => set({ tod }),
-  cycleTod: () => set((s) => ({ tod: TIMES[(TIMES.indexOf(s.tod) + 1) % TIMES.length] })),
+  setSky: (sky) => set(sky),
   start: () => set({ started: true }),
   setOverlay: (overlay) => set({ overlay, openRef: null, wardrobe: false }),
   travel: (x, z, y, yaw) => set({ teleport: { x, z, y, yaw }, overlay: null, openRef: null }),

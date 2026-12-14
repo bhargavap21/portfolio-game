@@ -15,8 +15,6 @@ if os.path.exists(_shipped):
 read = lambda p: open(os.path.join(ROOT, p)).read()
 
 used = []  # (id, used for)
-for mode, src in re.findall(r'"(day|sunset|night)": \("([a-z0-9_]+)"', read("blender/sky.py")):
-    used.append((src, f"Sky and light, {mode}"))
 for surf, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", \d+\)', read("blender/surfaces.py")):
     used.append((src, f"Ground: {surf}"))
 for style, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+, \(', read("blender/facades.py")):
