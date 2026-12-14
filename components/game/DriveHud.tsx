@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useGame } from "@/lib/store";
-import { CAM_NAMES, SPECS, carTouch, drive } from "./vehicles";
+import { CAM_NAMES, carTouch, currentSpec, drive } from "./vehicles";
 import { exitCar } from "./Cars";
 
 /**
@@ -21,7 +21,7 @@ export default function DriveHud() {
   useEffect(() => {
     if (!driving) return;
     let raf = 0;
-    const spec = SPECS.compact;
+    const spec = currentSpec();
     const tick = () => {
       const kmh = Math.abs(drive.speed) * 3.6;
       if (speed.current) speed.current.textContent = String(Math.round(kmh));
@@ -37,7 +37,7 @@ export default function DriveHud() {
         boost.current.classList.toggle("on", drive.boosting);
       }
       if (status.current)
-        status.current.textContent = `${drive.auto ? "Auto" : "Manual"} · ${CAM_NAMES[drive.cam]} · Lights ${drive.lights ? "on" : "off"}${drive.handbrake ? " · Handbrake" : ""}`;
+        status.current.textContent = `${spec.name} · ${drive.auto ? "Auto" : "Manual"} · ${CAM_NAMES[drive.cam]} · Lights ${drive.lights ? "on" : "off"}${drive.handbrake ? " · Handbrake" : ""}`;
       if (drift.current) drift.current.style.opacity = drive.drifting ? "1" : "0";
       raf = requestAnimationFrame(tick);
     };

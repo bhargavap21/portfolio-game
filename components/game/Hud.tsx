@@ -211,7 +211,9 @@ function Credits() {
     <Overlay title="Credits" wide>
       <p className="credits-note">
         Scanned skies, surfaces, facades, trees and props from <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>{" "}
-        (CC0), rebuilt and baked in Blender for the browser. People and their clips from Adobe Mixamo. Everything else is
+        (CC0), rebuilt and baked in Blender for the browser. The cars are by Daniel Zhabotinsky on{" "}
+        <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noreferrer">Sketchfab</a> (CC BY 4.0), adapted
+        for the game. People and their clips from Adobe Mixamo. Everything else is
         modelled by the scripts in the repo.
       </p>
       <ul className="credits">

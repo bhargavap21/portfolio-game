@@ -65,16 +65,25 @@ python -m venv .bpy && .bpy/bin/pip install bpy   # Blender 5.x as a Python modu
 ## Assets and licences
 
 Every scanned asset comes from [Poly Haven](https://polyhaven.com) and is **CC0** (public domain, no
-attribution required; we credit the authors anyway). Sketchfab was considered but needs a signed-in API
-token to download, so nothing from it is used. The same list is in the game: press **I** or open
+attribution required; we credit the authors anyway). The six cars are fictional, unbranded models by
+Daniel Zhabotinsky on [Sketchfab](https://sketchfab.com/DanielZhabotinsky), under **CC BY 4.0**
+(attribution required, given here and in the game). `blender/cars.py` changed them: turned to the game's
+axes, the badge sheet removed, parts joined, wheels split out, paint and lamp materials renamed, textures
+recompressed to WebP. The downloads themselves are not in this repo. The same list is in the game: press **I** or open
 *Credits* from the help screen. `python3 scripts/credits.py` regenerates `components/game/credits.json`
 and these rows from the build scripts.
 
 | Asset | Source | Licence / terms |
 |---|---|---|
-| Facade layout, windows, trims, house, car, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/` | Ours |
+| Facade layout, windows, trims, house, covered car, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/` | Ours |
 | People and their idle / start-walking / walk / run clips (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42 and clips, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
 | The player (`public/models/people/player.glb`) | Mixamo Ch42, re-skinned by `blender/player.py` with Bhargava's face and colouring from a photo Bhargava supplied (the photo is not in this repo) | Mixamo terms, as above; the likeness is Bhargava's, used at Bhargava's request |
+| Car | [Kiri '86](https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Phoenix 455 '71](https://sketchfab.com/3d-models/955edc733c6d44fabc0ad7c246a15896) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Lasley '67](https://sketchfab.com/3d-models/1269720ec7b84c899eac77c1d325141e) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Bokaroo '67](https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Doutrive '78](https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Canyon '75 Taxi](https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Sky and light, day | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
 | Sky and light, sunset | [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
 | Sky and light, night | [Qwantani Night (Pure Sky)](https://polyhaven.com/a/qwantani_night_puresky) by Greg Zaal, Jarod Guest, Poly Haven | CC0 |
