@@ -72,7 +72,7 @@ export function freeSeatNear(x: number, z: number, r: number): Seat | null {
 }
 
 /** The player's sitting state; Player.tsx acts on a request at its next frame. */
-export const sitting = { seat: null as Seat | null, request: null as Seat | null, stand: false, since: 0 };
+export const sitting = { seat: null as Seat | null, request: null as Seat | null, stand: false, since: 0, rising: 0 };
 export function requestSit(seat: Seat) {
   if (occupied.has(seat.id)) return;
   sitting.request = seat;

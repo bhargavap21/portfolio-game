@@ -43,10 +43,19 @@ export type HumanHandle = {
    * frame (lying on the ground). Returns its length in seconds, or 0 if this build has no such clip,
    * so callers can fall back gracefully.
    */
-  play: (name: string, opts?: { loop?: boolean; hold?: boolean; speed?: number; fade?: number }) => number;
+  play: (name: string, opts?: PlayOpts) => number;
   /** Fade an override clip out, back to walking. */
   release: (fade?: number) => void;
   has: (name: string) => boolean;
+};
+
+type PlayOpts = {
+  loop?: boolean;
+  hold?: boolean;
+  speed?: number;
+  fade?: number;
+  /** A clip to cut to when this one ends (sit down, then sit). */
+  then?: { name: string; loop?: boolean; hold?: boolean };
 };
 
 /**
@@ -166,9 +175,49 @@ function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.
 const steadied = new WeakSet<THREE.AnimationClip>();
 /** How fast each clip travelled before it was steadied, in m/s (Mixamo hips are in cm): the speed to play it at. */
 const clipSpeed = new Map<string, number>();
+/**
+ * Clips that keep their travel: sitting down backs 0.5 m onto the seat and standing up steps
+ * 0.5 m off it. The caller places the body (see seatStep) instead of the capsule carrying it.
+ */
+const KEEP_TRAVEL = new Set(["SitDown", "StandUp"]);
+const travel = new Map<string, number>();
+/**
+ * How far in front of a seat the hips are where sitting down starts and standing up ends, in
+ * metres: where a person stands before they sit, and where the capsule goes when they get up.
+ */
+export const seatStep = (name: "SitDown" | "StandUp") => travel.get(name) ?? 0;
+function hipsGround(clip: THREE.AnimationClip, frame: "first" | "last") {
+  const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
+  if (!track) return null;
+  const i = frame === "first" ? 0 : track.times.length - 1;
+  return { track, v: [track.values[i * 3], track.values[i * 3 + 1], track.values[i * 3 + 2]] };
+}
+/** Line the seated clips up on Sit: sitting down ends where Sit sits, standing up starts there. */
+function alignSeated(animations: THREE.AnimationClip[]) {
+  const sit = animations.find((a) => a.name === "Sit");
+  const ref = sit && hipsGround(sit, "first");
+  if (!ref) return;
+  const up = ref.v.map(Math.abs).indexOf(Math.max(...ref.v.map(Math.abs)));
+  for (const [name, frame] of [["SitDown", "last"], ["StandUp", "first"]] as const) {
+    const clip = animations.find((a) => a.name === name);
+    const at = clip && !travel.has(name) && hipsGround(clip, frame);
+    if (!at) continue;
+    const { values } = at.track;
+    for (let a = 0; a < 3; a++) {
+      if (a === up) continue;
+      const shift = ref.v[a] - at.v[a];
+      for (let i = a; i < values.length; i += 3) values[i] += shift;
+    }
+    const other = hipsGround(clip, frame === "last" ? "first" : "last")!;
+    const ground = [0, 1, 2].filter((a) => a !== up);
+    travel.set(name, Math.hypot(...ground.map((a) => other.v[a] - ref.v[a])) / 100);
+  }
+}
+
 function inPlace(clip: THREE.AnimationClip) {
   if (steadied.has(clip)) return;
   steadied.add(clip);
+  if (KEEP_TRAVEL.has(clip.name)) return;
   const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
   if (!track) return;
   const v = track.values;
@@ -195,7 +244,8 @@ function inPlace(clip: THREE.AnimationClip) {
 }
 
 /**
- * Poses with no Mixamo clip yet (sitting, driving), built at load on each body's own skeleton.
+ * Fallback poses for sitting and driving, used only when anims.glb lacks the Mixamo clip (it has
+ * both since the clips were downloaded), built at load on each body's own skeleton.
  * Start from the idle clip's first frame (relaxed arms, natural hands), then aim chosen bones:
  * each entry turns a bone so the segment to its child points along a direction in the body's
  * frame (+y up, +z the way they face, +x their left). The body is then lowered so the feet stay
@@ -364,6 +414,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
 
   const rig = useMemo(() => {
     animations.forEach(inPlace);
+    alignSeated(animations);
     const mixer = new THREE.AnimationMixer(body);
     const clip = (name: string) => {
       const c = animations.find((a) => a.name === name) ?? animations.find((a) => a.name.toLowerCase().includes(name.toLowerCase()));
@@ -401,7 +452,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
       const c = buildPose(body, idleSrc, name);
       if (c) byName.set(name, c);
     }
-    const over = { action: null as THREE.AnimationAction | null, w: 0, target: 0, fade: 0.25, hold: false, loop: false };
+    const over = { action: null as THREE.AnimationAction | null, w: 0, target: 0, fade: 0.25, hold: false, loop: false, then: undefined as PlayOpts["then"] };
     return { mixer, idle, walk, run, sprint, start, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
   }, [body, animations]);
 
@@ -410,6 +461,24 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   useEffect(() => {
     if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body, __playerRig: rig });
   }, [id, body, rig]);
+
+  function play(name: string, opts: PlayOpts = {}) {
+    const src = rig.byName.get(name);
+    if (!src) return 0;
+    const o = rig.over;
+    const a = rig.mixer.clipAction(src);
+    if (o.action && o.action !== a) o.action.stop();
+    a.reset();
+    a.setLoop(opts.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+    a.clampWhenFinished = !opts.loop;
+    a.timeScale = opts.speed ?? 1;
+    a.play();
+    // Coming from another override (down -> get up) cuts straight across; from walking it fades.
+    const fromOver = o.action != null && o.w > 0.5;
+    Object.assign(o, { action: a, target: 1, fade: opts.fade ?? 0.25, hold: !!opts.hold || !!opts.then, loop: !!opts.loop, then: opts.then });
+    if (fromOver) o.w = 1;
+    return src.duration / (opts.speed ?? 1);
+  }
 
   useImperativeHandle(
     ref,
@@ -441,6 +510,11 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         }
         // An override clip (wave, talk, fall, get up, get in a car) fades in over the locomotion.
         const o = rig.over;
+        if (o.action && !o.loop && o.then && !o.action.isRunning()) {
+          const next = o.then;
+          o.then = undefined;
+          play(next.name, { loop: next.loop, hold: next.hold, fade: 0.01 });
+        }
         if (o.action && !o.loop && !o.hold && !o.action.isRunning()) o.target = 0;
         o.w += Math.sign(o.target - o.w) * Math.min(Math.abs(o.target - o.w), dt / Math.max(0.01, o.fade));
         if (o.action) {
@@ -467,26 +541,11 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           head.head?.rotateY(head.cur * 0.6);
         }
       },
-      play(name, opts = {}) {
-        const src = rig.byName.get(name);
-        if (!src) return 0;
-        const o = rig.over;
-        const a = rig.mixer.clipAction(src);
-        if (o.action && o.action !== a) o.action.stop();
-        a.reset();
-        a.setLoop(opts.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
-        a.clampWhenFinished = !opts.loop;
-        a.timeScale = opts.speed ?? 1;
-        a.play();
-        // Coming from another override (down -> get up) cuts straight across; from walking it fades.
-        const fromOver = o.action != null && o.w > 0.5;
-        Object.assign(o, { action: a, target: 1, fade: opts.fade ?? 0.25, hold: !!opts.hold, loop: !!opts.loop });
-        if (fromOver) o.w = 1;
-        return src.duration / (opts.speed ?? 1);
-      },
+      play,
       release(fade = 0.3) {
         rig.over.target = 0;
         rig.over.fade = fade;
+        rig.over.then = undefined;
       },
       has: (name) => rig.byName.has(name),
     }),

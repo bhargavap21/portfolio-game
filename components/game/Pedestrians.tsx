@@ -6,7 +6,7 @@ import { Html } from "@react-three/drei";
 import { mulberry32 } from "@/lib/rng";
 import { useGame } from "@/lib/store";
 import Character, { lookFor, type CharacterHandle, type Look } from "./Character";
-import Human, { HUMANS, type HumanHandle, type Variant } from "./Human";
+import Human, { HUMANS, seatStep, type HumanHandle, type Variant } from "./Human";
 import { bumpLine } from "./npcTalk";
 import { BLOCK, CHUNK, crowd, live, threats } from "./shared";
 import { occupied, seatsNear, type Seat } from "./seats";
@@ -51,7 +51,7 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-type Mode = "walk" | "flee" | "down" | "getup" | "back" | "tosit" | "sit";
+type Mode = "walk" | "flee" | "down" | "getup" | "back" | "tosit" | "sit" | "standup";
 
 /** How often someone passing a free bench takes a seat, and how long before they consider another. */
 const SIT_CHANCE = 0.4;
@@ -95,6 +95,8 @@ function Person({ w, i }: { w: Walker; i: number }) {
     talking: false,
     seat: null as Seat | null,
     nextSeat: 0,
+    // At the spot in front of the seat, turning round to sit.
+    turning: false,
   });
   const said = useGame((s) => (s.talk?.npc === i ? s.talk.text : null));
   const pathYaw = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -110,6 +112,7 @@ function Person({ w, i }: { w: Walker; i: number }) {
     const leaveSeat = () => {
       if (s.seat && occupied.get(s.seat.id) === `npc:${i}`) occupied.delete(s.seat.id);
       s.seat = null;
+      s.turning = false;
     };
 
     if (LINEUP && i < 12) {
@@ -133,7 +136,7 @@ function Person({ w, i }: { w: Walker; i: number }) {
 
     // Cars: hit means knocked down; one bearing down means jump out of the way.
     const th = threatNear(g.position.x, g.position.z);
-    if (th && (s.mode === "walk" || s.mode === "back" || s.mode === "flee" || s.mode === "tosit" || s.mode === "sit")) {
+    if (th && (s.mode === "walk" || s.mode === "back" || s.mode === "flee" || s.mode === "tosit" || s.mode === "sit" || s.mode === "standup")) {
       const sp = Math.hypot(th.vx, th.vz);
       if ((th.d < th.r + 0.45 && sp > 2.5) || (th.d < 10 && th.closing > 3 && s.mode !== "flee")) leaveSeat();
       if (th.d < th.r + 0.45 && sp > 2.5) {
@@ -223,20 +226,39 @@ function Person({ w, i }: { w: Walker; i: number }) {
         say(pick(["Ow... seriously?", "Learn to drive!", "My back...", "I'm calling my lawyer.", "Unbelievable."]), 2.5);
       }
     } else if (s.mode === "tosit" && s.seat) {
-      // Step over to the seat (an offset from the point on their path where they turned off).
-      const tx = s.seat.x - g.position.x;
-      const tz = s.seat.z - g.position.z;
-      const d = Math.hypot(tx, tz);
-      if (d < 0.05) {
-        s.mode = "sit";
+      // Step over to the spot in front of the seat where sitting down starts, turn round, sit.
+      const step = seatStep("SitDown");
+      const fx = Math.sin(s.seat.yaw);
+      const fz = Math.cos(s.seat.yaw);
+      // Coming from behind the bench: round its end first, never through it.
+      const rx = g.position.x - s.seat.x;
+      const rz = g.position.z - s.seat.z;
+      const behind = rx * fx + rz * fz < 0.15 && !s.turning;
+      const sideways = rx * fz - rz * fx >= 0 ? 1 : -1;
+      const wx = behind ? s.seat.x + fx * 0.5 + fz * sideways * 1.9 : s.seat.x + fx * step;
+      const wz = behind ? s.seat.z + fz * 0.5 - fx * sideways * 1.9 : s.seat.z + fz * step;
+      const tx = wx - g.position.x;
+      const tz = wz - g.position.z;
+      const d = behind ? Infinity : Math.hypot(tx, tz);
+      const dw = Math.hypot(tx, tz);
+      if (d < 0.05 || s.turning) {
+        s.turning = true;
         s.speed = 0;
         s.vx = s.vz = 0;
-        s.until = live.t + 8 + Math.random() * 16;
-        h?.play("Sit", { loop: true, fade: 0.45 });
+        if (Math.abs(angleTo(s.yaw, s.seat.yaw)) < 0.25) {
+          s.turning = false;
+          s.mode = "sit";
+          s.until = live.t + 8 + Math.random() * 16;
+          // The clip backs onto the seat, so the person now stands at the seat itself.
+          s.ox -= fx * step;
+          s.oz -= fz * step;
+          s.yaw = s.seat.yaw;
+          if (!h?.play("SitDown", { fade: 0.15, then: { name: "Sit", loop: true } })) h?.play("Sit", { loop: true, fade: 0.45 });
+        }
       } else {
-        const v = Math.min(1.1, d * 3);
-        s.vx = (tx / d) * v;
-        s.vz = (tz / d) * v;
+        const v = behind ? 1.1 : Math.min(1.1, dw * 3);
+        s.vx = (tx / Math.max(dw, 0.01)) * v;
+        s.vz = (tz / Math.max(dw, 0.01)) * v;
         s.ox += s.vx * dt;
         s.oz += s.vz * dt;
         s.speed = v;
@@ -244,9 +266,22 @@ function Person({ w, i }: { w: Walker; i: number }) {
     } else if (s.mode === "sit") {
       s.speed = 0;
       if (live.t > s.until && !talking) {
+        const len = h?.play("StandUp", { fade: 0.01, hold: true }) || 0;
+        s.mode = "standup";
+        s.until = live.t + Math.max(0.01, len - 0.05);
+      }
+    } else if (s.mode === "standup") {
+      s.speed = 0;
+      if (live.t >= s.until) {
+        // The clip ends a step in front of the seat: carry on from there.
+        if (s.seat) {
+          const step = seatStep("StandUp");
+          s.ox += Math.sin(s.seat.yaw) * step;
+          s.oz += Math.cos(s.seat.yaw) * step;
+        }
         leaveSeat();
         s.mode = "back";
-        h?.release(0.45);
+        h?.release(0.01);
       }
     } else if (s.mode === "back") {
       // Walk back onto the pavement, then carry on.
@@ -270,8 +305,8 @@ function Person({ w, i }: { w: Walker; i: number }) {
 
     // Face you while talking, travel while fleeing or walking back, otherwise the path.
     const toPlayer = Math.atan2(dx, dz);
-    const moving = s.mode === "flee" || s.mode === "back" || s.mode === "tosit";
-    const target = s.mode === "sit" && s.seat ? s.seat.yaw : talking ? toPlayer : moving && s.speed > 0.1 ? Math.atan2(s.vx, s.vz) : s.mode === "walk" ? pathYaw : s.yaw;
+    const moving = s.mode === "flee" || s.mode === "back" || (s.mode === "tosit" && !s.turning);
+    const target = (s.mode === "sit" || s.mode === "standup" || s.turning) && s.seat ? s.seat.yaw : talking ? toPlayer : moving && s.speed > 0.1 ? Math.atan2(s.vx, s.vz) : s.mode === "walk" ? pathYaw : s.yaw;
     s.yaw += angleTo(s.yaw, target) * Math.min(1, dt * (talking ? 6 : moving ? 10 : 3));
     g.rotation.y = s.yaw;
 

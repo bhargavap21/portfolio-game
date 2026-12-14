@@ -34,9 +34,13 @@ new photo are `--eyes-mouth`. Height (5'9") and build are `PLAYER_SCALE`, at run
 Adding a new clip (jump, sit, wave): extend `CLIPS` in `people.py`, add an action in `Human.tsx` beside
 idle / walk / run with its own weight, and drive it from the handle. Keep the blend by ground speed.
 
-**Poses made in code.** `Sit` and `Drive` have no Mixamo clip yet: `POSES` in `Human.tsx` builds them at
-load on each body's own skeleton (idle's first frame, then chosen bones aimed along directions in the
-body's frame, the body lowered in the hips track). A downloaded clip of the same name replaces one. Who
+**Sitting and driving.** `anims.glb` has Mixamo `SitDown` ("Stand To Sit"), `Sit` ("Sitting Idle"),
+`StandUp` ("Sit To Stand") and `Drive`. `SitDown` and `StandUp` keep their travel (`KEEP_TRAVEL`) and
+are lined up on `Sit` at load: sitting down starts `seatStep("SitDown")` in front of the seat, standing
+up ends `seatStep("StandUp")` in front, so callers place the body there. `play(name, { then })` chains
+one clip into the next. If a build lacks `Sit` or `Drive`, `POSES` in `Human.tsx` builds a stand-in
+pose on each skeleton. `CarEnter` / `CarExit` are in the file but not wired: they need a door and a
+car whose seat matches the clip. Who
 sits where is `components/game/seats.ts`: street and plaza benches come from the city layout; anything
 else (an interior's chairs) calls `registerSeats`, and the player (E) and the crowd use it. Playtest
 hooks: `__seats`, `__sitNpc(i, seat)`, `__traffic`, `__camYaw(yaw, pitch)`, `__scene`.
