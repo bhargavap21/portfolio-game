@@ -1,4 +1,5 @@
 "use client";
+import { cycleWeather, skipTime } from "./atmosphere";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store";
 import { touch } from "./shared";
@@ -114,8 +115,11 @@ export default function TouchControls() {
         <button className="touch-btn" onClick={() => s().setOverlay("journal")}>
           Journal
         </button>
-        <button className="touch-btn" onClick={() => s().cycleTod()}>
+        <button className="touch-btn" onClick={skipTime}>
           Time
+        </button>
+        <button className="touch-btn" onClick={cycleWeather}>
+          Weather
         </button>
       </div>
       )}

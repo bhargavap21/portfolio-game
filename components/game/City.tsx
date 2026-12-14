@@ -11,6 +11,7 @@ import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks } from "./sha
 import Props, { STREET, type Placement, type PropName } from "./Props";
 import { dashTexture, windowGlowTexture, windowTexture } from "./textures";
 import { registerGlow } from "./Lighting";
+import { wetten } from "./Weather";
 import StreetLights from "./StreetLights";
 
 /* ---------- Deterministic chunk layout ---------- */
@@ -209,6 +210,9 @@ export function useGroundTextures() {
   }, [tex]);
 }
 
+/** How much standing water each surface collects in the rain (Weather.tsx). */
+const PUDDLES: Record<(typeof SURFACES)[number], number> = { asphalt: 1, plaza: 0.6, sidewalk: 0.35, grass: 0 };
+
 /** A scanned-surface material for a w x d metre patch, one texture tile per `metres`. */
 export function useSurface(kind: (typeof SURFACES)[number], w: number, d: number, metres: number) {
   const ground = useGroundTextures();
@@ -220,7 +224,8 @@ export function useSurface(kind: (typeof SURFACES)[number], w: number, d: number
       c.needsUpdate = true;
       return c;
     });
-    return new THREE.MeshStandardMaterial({ map: maps[0], normalMap: maps[1], aoMap: maps[2], roughnessMap: maps[2], metalnessMap: maps[2], metalness: 1, roughness: 1 });
+    const m = new THREE.MeshStandardMaterial({ map: maps[0], normalMap: maps[1], aoMap: maps[2], roughnessMap: maps[2], metalnessMap: maps[2], metalness: 1, roughness: 1 });
+    return wetten(m, PUDDLES[kind]);
   }, [ground, kind, w, d, metres]);
 }
 
@@ -269,9 +274,9 @@ function useMaterials() {
         ...extra,
       });
     };
-    const asphalt = surface("asphalt", CHUNK, 5);
-    const sidewalk = surface("sidewalk", BLOCK + 3, 3.2);
-    const grass = surface("grass", BLOCK, 3);
+    const asphalt = wetten(surface("asphalt", CHUNK, 5), PUDDLES.asphalt);
+    const sidewalk = wetten(surface("sidewalk", BLOCK + 3, 3.2), PUDDLES.sidewalk);
+    const grass = wetten(surface("grass", BLOCK, 3), PUDDLES.grass);
     const dash = new THREE.MeshStandardMaterial({ map: dashTexture(), color: "#b8ab86", opacity: 0.7, transparent: true, roughness: 0.9, depthWrite: false });
     const trunk = new THREE.MeshStandardMaterial({ color: "#5a3d2b" });
     const leaves = new THREE.MeshStandardMaterial({ color: "#3e6b35", flatShading: true });

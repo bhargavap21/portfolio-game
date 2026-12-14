@@ -86,4 +86,6 @@ export const budget = {
   viewRadiusCut: MOBILE ? 1 : 0,
   crowd: MOBILE ? 12 : 28,
   realLights: MOBILE ? 2 : 6,
+  /** Raindrops drawn around the camera in a downpour. */
+  rain: MOBILE ? 2500 : 8000,
 };

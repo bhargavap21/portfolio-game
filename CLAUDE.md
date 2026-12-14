@@ -42,6 +42,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
+| `components/game/atmosphere.ts`, `Lighting.tsx`, `Weather.tsx` | Clock and weather state; shader sky, sun/moon light and env map; rain, wet ground, thunder. `?tod=14.5&weather=rain`, `scripts/sky-shots.cjs` |
 | `components/game/StreetMap.tsx` | Minimap and city map, drawn from the same seeded layout as `City.tsx` |
 | `app/globals.css` | The one UI look (rules in its header): no gradients, pills or glass; one amber accent |
 | `blender/*.py` | Every art asset, rebuilt headless; see the blender-asset skill |

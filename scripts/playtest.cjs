@@ -9,7 +9,7 @@
  *
  * --keys is a comma list of steps. "w:1500" holds W for 1.5 s; "Shift+w:1500" sprints;
  * a step without a time ("m", "Escape") is a single press. Exits 1 on any page error.
- * --tod day|sunset|night sets the light; --size 1280x720 the viewport; --quality high turns post on.
+ * --tod dawn|day|sunset|night or an hour (14.5) sets the clock; --weather clear|rain|storm|fog|... the weather; --size 1280x720 the viewport; --quality high turns post on.
  */
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -66,6 +66,7 @@ async function waitFor(url, tries = 60) {
     const q = new URLSearchParams({ q: arg("quality", "low") });
     if (AT) q.set("at", AT);
     if (arg("tod", "")) q.set("tod", arg("tod", ""));
+    if (arg("weather", "")) q.set("weather", arg("weather", ""));
     await page.goto(`${base}/?${q}`);
     await page.getByText("ENTER THE CITY").click({ timeout: 30000 });
     // Wait for the loading screen (models, textures, sky) to clear before the first step.
