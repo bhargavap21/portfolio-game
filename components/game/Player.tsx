@@ -6,7 +6,8 @@ import { useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { drive } from "./vehicles";
+import { currentSpec, drive } from "./vehicles";
+import { freeSeatNear, occupied, sitting } from "./seats";
 import { POI_DOOR_OFFSET, crowd, interactables, live, touch } from "./shared";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
@@ -22,6 +23,9 @@ const SELFIE = typeof window !== "undefined" && new URLSearchParams(window.locat
 const CAM_DIST = SELFIE ? 1.5 : 7;
 const INTERACT_RADIUS = 3.2;
 const TALK_RADIUS = 2.4;
+const SIT_RADIUS = 1.6;
+/** Where the driver sits in a car: fractions of its half width and half length, and of its wheel radius up. */
+const DRIVER_SEAT = [0.42, 0.55, -0.08] as const;
 
 /** `/?at=<site id>` drops you at that site's entrance: handy for sharing a link to one project. */
 function spawnPoint(): [number, number, number] {
@@ -57,7 +61,7 @@ export default function Player() {
   const moveAmt = useRef(0);
   const [, getKeys] = useKeyboardControls();
   const { rapier, world: physics } = useRapier();
-  const { camera, gl } = useThree();
+  const { camera, gl, scene } = useThree();
   const yaw = useRef(0);
   const wasDriving = useRef(false);
   const pitch = useRef(SELFIE ? -0.1 : 0.35);
@@ -66,6 +70,17 @@ export default function Player() {
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
   const autoOpened = useRef<string | null>(null);
+
+  // For playtests: point the camera from a given yaw.
+  useEffect(() => {
+    Object.assign(window, {
+      __camYaw: (y: number, p?: number) => {
+        yaw.current = y;
+        if (p !== undefined) pitch.current = p;
+      },
+      __scene: scene,
+    });
+  }, [scene]);
 
   // Mouse look: pointer lock while playing, drag as a fallback.
   useEffect(() => {
@@ -111,6 +126,13 @@ export default function Player() {
     const { started, openRef, overlay, teleport, camFar } = useGame.getState();
     const canMove = started && !openRef && !overlay;
     if (teleport) {
+      if (sitting.seat) {
+        occupied.delete(sitting.seat.id);
+        sitting.seat = null;
+        b.setEnabled(true);
+        human.current?.release(0.1);
+        useGame.getState().setSeated(false);
+      }
       b.setTranslation({ x: teleport.x, y: 2, z: teleport.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
       yaw.current = 0;
@@ -123,8 +145,23 @@ export default function Player() {
       if (!wasDriving.current) {
         wasDriving.current = true;
         b.setEnabled(false);
-        if (model.current) model.current.visible = false;
         if (useGame.getState().nearby) useGame.getState().setNearby(null);
+        // Sat behind the wheel, if this build has the pose; otherwise ride along hidden.
+        if (!human.current?.play("Drive", { loop: true, fade: 0.01 }) && model.current) model.current.visible = false;
+      }
+      // The driver's seat: on the car's left (+x in its frame), a little behind the middle.
+      const m = model.current;
+      if (m?.visible && m.parent) {
+        const spec = currentSpec();
+        const c = Math.cos(drive.yaw);
+        const s = Math.sin(drive.yaw);
+        const lx = spec.half[0] * DRIVER_SEAT[0];
+        const lz = spec.half[2] * DRIVER_SEAT[2];
+        m.parent.updateMatrixWorld();
+        const at = m.parent.worldToLocal(new THREE.Vector3(drive.pos.x + lx * c + lz * s, drive.pos.y + spec.radius * DRIVER_SEAT[1], drive.pos.z - lx * s + lz * c));
+        m.position.copy(at);
+        m.rotation.y = drive.yaw;
+        human.current?.update(dt, 0);
       }
       return;
     }
@@ -137,11 +174,53 @@ export default function Player() {
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
       yaw.current = drive.yaw + Math.PI;
       facing.current = drive.yaw;
-      if (model.current) model.current.visible = true;
+      if (model.current) {
+        model.current.visible = true;
+        model.current.position.set(0, -0.9, 0);
+        model.current.rotation.y = drive.yaw;
+      }
+      human.current?.release(0.2);
       const persp = camera as THREE.PerspectiveCamera;
       persp.fov = 60;
       persp.updateProjectionMatrix();
     }
+
+    // Sitting down on a bench or chair: the capsule steps out of the world, the body sits on the seat.
+    const g0 = useGame.getState();
+    if (sitting.request) {
+      const seat = sitting.request;
+      sitting.request = null;
+      if (!sitting.seat && !occupied.has(seat.id) && human.current?.has("Sit")) {
+        occupied.set(seat.id, "player");
+        sitting.seat = seat;
+        sitting.since = live.t;
+        sitting.stand = false;
+        b.setEnabled(false);
+        b.setTranslation({ x: seat.x, y: seat.y + 0.9, z: seat.z }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        facing.current = seat.yaw;
+        if (model.current) model.current.rotation.y = seat.yaw;
+        human.current.play("Sit", { loop: true, fade: 0.35 });
+        g0.setSeated(true);
+        if (g0.nearSeat) g0.setNearSeat(null);
+      }
+    }
+    const seat = sitting.seat;
+    if (seat) {
+      const wantsUp = sitting.stand || (canMove && live.t - sitting.since > 0.5 && (keys.forward || keys.back || keys.left || keys.right || keys.jump || (touch.active && Math.hypot(touch.mx, touch.my) > 0.3)));
+      if (wantsUp) {
+        // Stand up in front of the seat.
+        sitting.seat = null;
+        sitting.stand = false;
+        occupied.delete(seat.id);
+        b.setEnabled(true);
+        b.setTranslation({ x: seat.x + Math.sin(seat.yaw) * 0.75, y: seat.y + 1.0, z: seat.z + Math.cos(seat.yaw) * 0.75 }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        human.current?.release(0.3);
+        g0.setSeated(false);
+      }
+    } else sitting.stand = false;
+    const seated = !!sitting.seat;
 
     // Arrow keys also turn the camera, for trackpads; a drag on the right of a touch screen too.
     if (canMove) {
@@ -155,7 +234,7 @@ export default function Player() {
     let ix = 0;
     let iz = 0;
     let analog = 1;
-    if (canMove) {
+    if (canMove && !seated) {
       ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       iz = (keys.back ? 1 : 0) - (keys.forward ? 1 : 0);
       if (touch.active && !ix && !iz) {
@@ -187,9 +266,9 @@ export default function Player() {
     const grounded = !!hit;
 
     let vy = v.y;
-    if (canMove && keys.jump && grounded && !jumpHeld.current) vy = JUMP;
+    if (canMove && keys.jump && grounded && !jumpHeld.current && !seated) vy = JUMP;
     jumpHeld.current = !!keys.jump;
-    b.setLinvel({ x: vx, y: vy, z: vz }, true);
+    if (!seated) b.setLinvel({ x: vx, y: vy, z: vz }, true);
 
     if (p.y < -25) {
       b.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true);
@@ -202,7 +281,7 @@ export default function Player() {
       let d = facing.current - cur;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       model.current.rotation.y = cur + d * Math.min(1, dt * 12);
-      const moving = len > 0 && grounded;
+      const moving = len > 0 && grounded && !seated;
       const target = moving ? (sprint ? 1 : 0.75) : 0;
       moveAmt.current += (target - moveAmt.current) * Math.min(1, dt * 10);
       // One full stride per ~1.6 m walked, so feet don't skate.
@@ -213,7 +292,7 @@ export default function Player() {
 
     live.pos.set(p.x, p.y, p.z);
     live.yaw = yaw.current;
-    live.speed = grounded ? Math.hypot(vx, vz) : 0;
+    live.speed = grounded && !seated ? Math.hypot(vx, vz) : 0;
 
     // Third-person camera, pulled in when a wall is between it and the player.
     head.set(p.x, p.y + (SELFIE ? 0.72 : 1.1), p.z);
@@ -256,6 +335,17 @@ export default function Player() {
         }
       });
     }
+    // A free seat in reach, when it's nearer than anyone to talk to.
+    let seatId: string | null = null;
+    if (!best && !seated && human.current?.has("Sit")) {
+      const near = freeSeatNear(p.x, p.z, SIT_RADIUS);
+      const npcD = npc != null ? Math.hypot(crowd[npc].x - p.x, crowd[npc].z - p.z) : Infinity;
+      if (near && Math.hypot(near.x - p.x, near.z - p.z) < npcD) {
+        seatId = near.id;
+        npc = null;
+      }
+    }
+    if (g.nearSeat !== seatId) g.setNearSeat(seatId);
     if (g.nearNpc !== npc) g.setNearNpc(npc);
     // Walking onto a site's marker opens it, once per visit; step away to re-arm.
     if (best && bestD < 1.5 && canMove && autoOpened.current !== best.id) {

@@ -25,6 +25,9 @@ type GameState = {
   nearby: Interactable | null;
   /** Index of the pedestrian close enough to talk to, when no site is nearer. */
   nearNpc: number | null;
+  /** A free seat in reach (bench, chair), when nothing nearer; and whether the player is sitting. */
+  nearSeat: string | null;
+  seated: boolean;
   talk: Talk | null;
   openRef: string | null;
   /** Throttled copy of the player's position, for HUD and streaming. */
@@ -47,6 +50,8 @@ type GameState = {
   toggleCam: () => void;
   setNearby: (i: Interactable | null) => void;
   setNearNpc: (i: number | null) => void;
+  setNearSeat: (id: string | null) => void;
+  setSeated: (seated: boolean) => void;
   say: (t: Talk | null) => void;
   open: (ref: string | null) => void;
   setPlayer: (p: GameState["player"]) => void;
@@ -61,6 +66,8 @@ export const useGame = create<GameState>((set) => ({
   camFar: false,
   nearby: null,
   nearNpc: null,
+  nearSeat: null,
+  seated: false,
   talk: null,
   openRef: null,
   player: { x: 0, z: 10, yaw: 0, heading: 0 },
@@ -80,6 +87,8 @@ export const useGame = create<GameState>((set) => ({
   toggleCam: () => set((s) => ({ camFar: !s.camFar })),
   setNearby: (nearby) => set({ nearby }),
   setNearNpc: (nearNpc) => set({ nearNpc }),
+  setNearSeat: (nearSeat) => set({ nearSeat }),
+  setSeated: (seated) => set({ seated }),
   say: (talk) => set({ talk }),
   open: (openRef) => set({ openRef, overlay: null }),
   setPlayer: (player) => set({ player }),
