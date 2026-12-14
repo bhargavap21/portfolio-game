@@ -7,6 +7,7 @@ import { carTouch } from "./vehicles";
 import { TouchDrive } from "./DriveHud";
 import { enterCar } from "./Cars";
 import { talkTo } from "./npcTalk";
+import { requestSit, seatsNear, sitting } from "./seats";
 
 const R = 56; // stick travel in px
 
@@ -24,6 +25,8 @@ export default function TouchControls() {
   const started = useGame((s) => s.started);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
+  const nearSeat = useGame((s) => s.nearSeat);
+  const seated = useGame((s) => s.seated);
 
   useEffect(() => {
     const coarse = window.matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
@@ -107,6 +110,21 @@ export default function TouchControls() {
         {!nearby && nearNpc != null && (
           <button className="touch-btn primary" onClick={() => talkTo(nearNpc)}>
             Talk
+          </button>
+        )}
+        {!nearby && nearNpc == null && (nearSeat || seated) && (
+          <button
+            className="touch-btn primary"
+            onClick={() => {
+              if (seated) sitting.stand = true;
+              else {
+                const g = s();
+                const seat = seatsNear(g.player.x, g.player.z, 3).find((x) => x.id === nearSeat);
+                if (seat) requestSit(seat);
+              }
+            }}
+          >
+            {seated ? "Stand" : "Sit"}
           </button>
         )}
         <button className="touch-btn" onClick={() => s().setOverlay("map")}>

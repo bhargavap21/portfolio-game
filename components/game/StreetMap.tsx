@@ -4,6 +4,7 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { chunkData } from "./City";
 import { BLOCK, CHUNK, interactables } from "./shared";
+import { H } from "./house";
 
 /**
  * The city drawn as a street atlas, from the same seeded layout City.tsx builds: asphalt, kerbed blocks,
@@ -47,6 +48,13 @@ const Chunk = memo(function Chunk({ cx, cz }: { cx: number; cz: number }) {
       {d.buildings.map((b, i) => (
         <rect key={i} x={b.x - b.w / 2} y={b.z - b.d / 2} width={b.w} height={b.d} fill={C.building} stroke={C.edge} strokeWidth={0.6} />
       ))}
+      {d.homes.map((h, i) => {
+        const cx = h.x + (h.kind === "C" ? (h.yaw === 0 ? 2.1 : -2.1) : 0);
+        return <rect key={`h${i}`} x={cx - h.w / 2} y={h.z - h.d / 2} width={h.w} height={h.d} fill={C.building} stroke={C.edge} strokeWidth={0.6} />;
+      })}
+      {cx === 0 && cz === 0 && (
+        <path d={`M${H.X0} ${H.Z0} H${H.X1} V${H.GZ0} H${H.GX1} V${H.Z1} H${H.X0} Z`} fill={C.building} stroke={C.edge} strokeWidth={0.6} />
+      )}
     </g>
   );
 });

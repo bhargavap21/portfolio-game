@@ -38,6 +38,9 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/shared.ts` | `live` (player pos, yaw, game clock), chunk constants, interactables |
 | `components/game/City.tsx` | Seeded 48 m chunks; all within `viewRadius` render, only the 3×3 near the player get colliders |
 | `components/game/Pois.tsx`, `Home.tsx` | Hand-built sites and the house; they reserve their chunk |
+| `components/game/house.ts` | The house's floor plan and colliders (both floors, stairs, garage); must match `blender/house.py` |
+| `components/game/Neighborhood.tsx` | Neighbour houses, driveways and hedges on the residential blocks round the house |
+| `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
@@ -58,7 +61,11 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 - **Skinned meshes** need `SkeletonUtils.clone` (a plain clone shares the skeleton) and
   `frustumCulled = false`. Bone names are prefix-stripped by `blender/people.py` so any clip fits any body.
 - **Don't recolour or re-key shared materials per instance**: props and facades share them city-wide.
-- **Doorstep hitch** at the house is known and unfixed; the ramp collider in `Home.tsx` is the place.
+- **The house plan lives twice**: `blender/house.py` (what you see) and `components/game/house.ts`
+  (what you collide with). Move a wall in one, move it in the other.
+- **`common.box` under the bpy wheel bakes its location into the vertices**, so a `rotation_euler` set
+  afterwards turns it about the world origin. `house.py` wraps it to keep the origin; other scripts that
+  rotate boxes need the same.
 - A stale `next start` keeps serving the old build. `scripts/playtest.cjs` starts and stops its own; if you
   start one by hand, kill it before the next build.
 - TypeScript is pinned to 5.x on purpose.

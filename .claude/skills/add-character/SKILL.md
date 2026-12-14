@@ -34,6 +34,13 @@ new photo are `--eyes-mouth`. Height (5'9") and build are `PLAYER_SCALE`, at run
 Adding a new clip (jump, sit, wave): extend `CLIPS` in `people.py`, add an action in `Human.tsx` beside
 idle / walk / run with its own weight, and drive it from the handle. Keep the blend by ground speed.
 
+**Poses made in code.** `Sit` and `Drive` have no Mixamo clip yet: `POSES` in `Human.tsx` builds them at
+load on each body's own skeleton (idle's first frame, then chosen bones aimed along directions in the
+body's frame, the body lowered in the hips track). A downloaded clip of the same name replaces one. Who
+sits where is `components/game/seats.ts`: street and plaza benches come from the city layout; anything
+else (an interior's chairs) calls `registerSeats`, and the player (E) and the crowd use it. Playtest
+hooks: `__seats`, `__sitNpc(i, seat)`, `__traffic`, `__camYaw(yaw, pitch)`, `__scene`.
+
 Check with a playtest: standing, walking and sprinting screenshots, feet on the ground, hair not
 see-through (alpha-blended hair is switched to alpha-test in `Human.tsx`), about 1.75 m beside a door.
 
