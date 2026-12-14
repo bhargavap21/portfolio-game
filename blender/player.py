@@ -190,7 +190,7 @@ def hair_material(name, rough):
     return mat
 
 
-def curls(body, arm, count=760, fringe=220, seed=7):
+def curls(body, arm, count=900, fringe=220, seed=7):
     """A head of tight dark curls: a short dark cap over the scalp (the faded sides), and curls on
     top, at the back and falling over the forehead, as in Bhargava's photos."""
     rng = np.random.default_rng(seed)
@@ -242,15 +242,15 @@ def curls(body, arm, count=760, fringe=220, seed=7):
     for j in picks:
         n = rn[j]
         front = j >= n_top or (n[1] < -0.4 and n[2] > 0.15)
-        lift = rng.uniform(0.002, 0.016)  # curls stack: some sit on the cap, some on other curls
+        lift = rng.uniform(0.001, 0.009)  # curls stack: some sit on the cap, some on other curls
         root = roots[j] + n * lift
-        length = rng.uniform(0.04, 0.07) * (0.85 if front else 1)
-        turns = rng.uniform(1.3, 2.3)
-        radius = rng.uniform(0.009, 0.015)
+        length = rng.uniform(0.035, 0.06) * (0.85 if front else 1)
+        turns = rng.uniform(1.2, 1.9)
+        radius = rng.uniform(0.007, 0.011)
         thick = rng.uniform(0.0022, 0.0032)
         # Mostly along the head (curls pile up rather than stick out), falling forward at the fringe.
         down = np.array([0.0, -0.8, -0.55]) if front else np.array([0.0, 0.35, -0.6])
-        d = n * rng.uniform(0.15, 0.45) + down * rng.uniform(0.5, 1.0) + rng.normal(0, 0.3, 3)
+        d = n * rng.uniform(0.05, 0.25) + down * rng.uniform(0.6, 1.0) + rng.normal(0, 0.15, 3)
         d /= np.linalg.norm(d)
         u = np.cross(d, n)
         if np.linalg.norm(u) < 1e-3:
