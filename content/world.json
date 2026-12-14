@@ -2,12 +2,12 @@
   "seed": 1337,
   "chunkSize": 48,
   "viewRadius": 3,
-  "spawn": [0, 2, 10],
+  "spawn": [-1, 2, 13],
   "home": {
     "id": "home",
     "title": "Home",
     "position": [0, 0, 0],
-    "blurb": "The desk inside has the full resume."
+    "blurb": "The desk in the office has the full resume; the closet upstairs has a change of clothes."
   },
   "pois": [
     { "id": "uw", "ref": "education:uw", "title": "Campus", "kind": "campus", "position": [-96, 0, -96], "color": "#6b4fbb" },

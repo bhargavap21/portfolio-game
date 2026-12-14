@@ -7,6 +7,8 @@ import { Physics } from "@react-three/rapier";
 import { TIMES, useGame, type Overlay, type TimeOfDay } from "@/lib/store";
 import City from "./City";
 import Home from "./Home";
+import Neighborhood from "./Neighborhood";
+import Wardrobe from "./Wardrobe";
 import Pois from "./Pois";
 import Player from "./Player";
 import Traffic from "./Traffic";
@@ -139,6 +141,7 @@ export default function Game() {
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
               <City />
               <Home />
+              <Neighborhood />
               <ContactBooth />
               <Cars />
               <Pois />
@@ -151,6 +154,7 @@ export default function Game() {
         </Canvas>
       </KeyboardControls>
       <Hud />
+      <Wardrobe />
       <Loading />
     </div>
   );

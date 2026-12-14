@@ -44,14 +44,32 @@ export const chunkOf = (x: number, z: number): [number, number] => [Math.round(x
 /** The entrance marker sits in front of each POI building, on its +z side. */
 export const POI_DOOR_OFFSET = 14;
 
-export const DESK: Interactable = { id: "home", title: "the resume on your desk", ref: "resume", x: -3, z: -1.6 };
+/** The desk in the office on the ground floor (see house.ts for the plan). */
+export const DESK: Interactable = { id: "home", title: "the resume on your desk", ref: "resume", x: 1, z: -0.55, y: 0.15 };
+/** The walk-in closet upstairs: change outfit. The camera looks at you from VIEW_YAW while it is open. */
+export const CLOSET: Interactable & { viewYaw: number } = {
+  id: "closet",
+  title: "your closet",
+  ref: "wardrobe",
+  x: -7.1,
+  z: -5.7,
+  y: 3.4,
+  viewYaw: -Math.PI / 2,
+};
 
-/** The phone booth by the house: GitHub and LinkedIn. */
-export const CONTACT_BOOTH: [number, number, number] = [4.6, 0, 10];
-export const CONTACT: Interactable = { id: "contact", title: "the phone booth: GitHub and LinkedIn", ref: "contact", x: 4.6, z: 11.5 };
+/** The phone booth on the corner of the lot: GitHub and LinkedIn. */
+export const CONTACT_BOOTH: [number, number, number] = [14.2, 0, 15.2];
+export const CONTACT: Interactable = { id: "contact", title: "the phone booth: GitHub and LinkedIn", ref: "contact", x: 14.2, z: 16.7 };
+
+/**
+ * Rigid bodies the camera ray passes through, by handle: the upper floor while it is hidden (you are
+ * downstairs inside the house and the camera looks down into the rooms).
+ */
+export const cameraSkip = new Set<number>();
 
 export const interactables: Interactable[] = [
   DESK,
+  CLOSET,
   CONTACT,
   ...world.pois.map((p) => ({
     id: p.id,
@@ -61,6 +79,11 @@ export const interactables: Interactable[] = [
     z: p.position[2] + POI_DOOR_OFFSET,
   })),
 ];
+
+/** The blocks round the house are a residential street: houses and yards, no towers. */
+export const residentialChunks = new Set<string>(
+  [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${i},${j}`)).filter((k) => k !== "0,0" && !world.pois.some((p) => chunkOf(p.position[0], p.position[2]).join(",") === k)),
+);
 
 /** Chunks that hold a hand-placed site keep a park instead of procedural buildings. */
 export const reservedChunks = new Set<string>([

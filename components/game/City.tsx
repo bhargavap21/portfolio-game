@@ -7,7 +7,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks } from "./shared";
+import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks, residentialChunks } from "./shared";
 import Props, { STREET, type Placement, type PropName } from "./Props";
 import { dashTexture, windowGlowTexture, windowTexture } from "./textures";
 import { registerGlow } from "./Lighting";
@@ -21,7 +21,22 @@ type Tree = { x: number; z: number; s: number };
 /** The street in front of each site and the house stays clear of trees, so the camera can see the way in. */
 const APPROACHES = [{ x: 0, z: 0 }, ...world.pois.map((p) => ({ x: p.position[0], z: p.position[2] }))];
 const onApproach = (x: number, z: number) => APPROACHES.some((a) => Math.abs(x - a.x) < 10 && z > a.z + 15 && z < a.z + 32);
-export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; props: Partial<Record<PropName, Placement[]>> };
+/**
+ * A neighbour's house on a residential street (Neighborhood.tsx draws them): where it stands, which of
+ * the three designs, which way its front door faces (0: +z), and a wall tint. `w`, `d` are its footprint.
+ */
+export type NeighbourKind = "A" | "B" | "C";
+export type Neighbour = { x: number; z: number; yaw: number; kind: NeighbourKind; tint: number; w: number; d: number };
+/** Each design's footprint (x across the front, z deep, garage wing included), and where its centre sits from the lot's. */
+export const NEIGHBOUR_SIZE: Record<NeighbourKind, { w: number; d: number; shift: number }> = {
+  A: { w: 13, d: 8, shift: 0 },
+  B: { w: 9, d: 8, shift: -1.5 },
+  C: { w: 13.2, d: 8.5, shift: -2.1 },
+};
+/** Front yard depth, from the house front to the edge of the pavement. */
+export const FRONT_YARD = 6;
+
+export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; homes: Neighbour[]; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
 
@@ -31,7 +46,9 @@ export function chunkData(cx: number, cz: number): ChunkData {
   if (hit) return hit;
   const r = mulberry32(hash2(cx, cz, world.seed));
   const reserved = reservedChunks.has(key);
-  const park = reserved || r() < 0.12;
+  const residential = residentialChunks.has(key);
+  const park = reserved || residential || r() < 0.12;
+  const homes: Neighbour[] = [];
   const buildings: Building[] = [];
   const trees: Tree[] = [];
   const ox = cx * CHUNK;
@@ -52,6 +69,20 @@ export function chunkData(cx: number, cz: number): ChunkData {
         const d = 9 + r() * (lot - 12);
         const h = (6 + r() * r() * 60) * heightScale + 4;
         buildings.push({ x: ox + (i - 0.5) * lot, z: oz + (j - 0.5) * lot, w, d, h, tone: Math.floor(r() * TONES.length) });
+      }
+    }
+  } else if (residential) {
+    // Four lots, two facing each street: a house set back behind a front lawn, a tree or two out back.
+    const lot = BLOCK / 2;
+    for (const i of [0, 1]) {
+      for (const j of [0, 1]) {
+        const s = j ? 1 : -1;
+        const kind = (["A", "B", "C"] as const)[Math.floor(r() * 3)];
+        const { d, shift } = NEIGHBOUR_SIZE[kind];
+        const yaw = s > 0 ? 0 : Math.PI;
+        const lx = ox + (i - 0.5) * lot;
+        homes.push({ x: lx + shift * s, z: oz + s * (BLOCK / 2 - FRONT_YARD - d / 2), yaw, kind, tint: Math.floor(r() * 5), w: NEIGHBOUR_SIZE[kind].w, d });
+        trees.push({ x: lx + (r() - 0.5) * 10, z: oz + s * (1.6 + r() * 1.2), s: 0.8 + r() * 0.5 });
       }
     }
   } else if (!reserved) {
@@ -77,26 +108,27 @@ export function chunkData(cx: number, cz: number): ChunkData {
     const along = (t: number) => (sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 });
     const at = (out: number, t: number) => ({ x: ox + sd.nx * out + along(t).x, z: oz + sd.nz * out + along(t).z });
     for (const t of [-BLOCK / 4, BLOCK / 4]) put("StreetLamp", { ...at(edge, t), rot: sd.rot });
-    if (!reserved && r() < 0.5) {
+    if (!reserved && !residential && r() < 0.5) {
       const t = (r() - 0.5) * BLOCK * 0.3;
       put("Bench", { ...at(edge - 0.7, t), rot: face });
       put(r() < 0.5 ? "TrashCan" : "TrashCanRust", { ...at(edge - 0.4, t + 1.8), rot: r() * 6.28 });
     }
-    if (!park) {
+    if (!park || residential) {
       for (const t of [-BLOCK / 8 * 3, 0, BLOCK / 8 * 3]) {
-        if (r() < 0.55) {
+        if (residential && sd.nz !== 0 && t !== 0) continue; // the neighbours' driveways
+        if (r() < (residential ? 0.8 : 0.55)) {
           const p = at(edge - 0.2, t);
           if (!onApproach(p.x, p.z)) trees.push({ x: p.x, z: p.z, s: 0.65 + r() * 0.25 });
         }
       }
     }
     // Utility cabinets near the corners, sometimes a pair.
-    if (r() < 0.45) {
+    if (!residential && r() < 0.45) {
       const t = (r() < 0.5 ? -1 : 1) * (BLOCK / 2 - 2.5);
       put(r() < 0.6 ? "UtilityBox" : "UtilityBoxSmall", { ...at(edge - 0.5, t), rot: face });
     }
     // Concrete barriers where the city is "under works".
-    if (r() < 0.07) {
+    if (!residential && r() < 0.07) {
       const t = (r() - 0.5) * (BLOCK - 10);
       for (let k = 0; k < 3; k++) put(k === 1 ? "BarrierLow" : "Barrier", { ...at(BLOCK / 2 + 1.0, t + (k - 1) * 1.7), rot: face + Math.PI / 2 });
     }
@@ -146,11 +178,11 @@ export function chunkData(cx: number, cz: number): ChunkData {
     put("Crate", { x: ox - 0.9, z: oz - 0.7, rot: r() * 6.28 });
   }
   // Parks get picnic tables and planters instead.
-  if (park && !reserved) {
+  if (park && !reserved && !residential) {
     for (let k = 0; k < 2; k++) put("PicnicTable", { x: ox + (r() - 0.5) * 20, z: oz + (r() - 0.5) * 20, rot: r() * 6.28 });
     for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put("Planter", { x: ox + px * (BLOCK / 2 - 2), z: oz + pz * (BLOCK / 2 - 2), rot: Math.atan2(px, pz) });
   }
-  const data = { buildings, trees, park, props };
+  const data = { buildings, trees, park, homes, props };
   cache.set(key, data);
   return data;
 }

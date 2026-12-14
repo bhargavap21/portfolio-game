@@ -258,7 +258,7 @@ function Journal() {
     ["leadership", "Leadership"],
     ["education", "Education"],
   ];
-  const seen = visited.filter((v) => v !== "home" && v !== "contact").length;
+  const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
   return (
     <Overlay title="Journal">
       <p className="meta">
@@ -370,7 +370,7 @@ export default function Hud() {
   const nearCar = useGame((s) => s.nearCar);
   const cycleTod = useGame((s) => s.cycleTod);
   const total = world.pois.length;
-  const seen = visited.filter((v) => v !== "home" && v !== "contact").length;
+  const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
 
   if (!started) return <Intro />;
   return (
@@ -401,7 +401,15 @@ export default function Hud() {
       <DriveHud />
       {!driving && nearby && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="E" /> or step onto the marker to read <b>{nearby.title}</b>
+          {nearby.ref === "wardrobe" ? (
+            <>
+              Press <Key k="E" /> or step onto the marker to open <b>{nearby.title}</b> and change outfit
+            </>
+          ) : (
+            <>
+              Press <Key k="E" /> or step onto the marker to read <b>{nearby.title}</b>
+            </>
+          )}
         </div>
       )}
       {!driving && !nearby && nearNpc != null && !talking && !openRef && !overlay && (

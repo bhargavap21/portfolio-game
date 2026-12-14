@@ -61,6 +61,8 @@ export type Variant = {
   shoes: string | null;
   height: number;
   width: number;
+  /** A pattern on the top, in a second colour; `scale` is repeats per metre of body. */
+  pattern?: { kind: "stripes" | "plaid"; color: string; scale: number };
 };
 
 type Part = "skin" | "hair" | "top" | "bottom" | "shoes" | null;
@@ -120,21 +122,36 @@ function meanLum(key: string, mesh: THREE.SkinnedMesh, map: THREE.Texture | null
  * A per-person copy of a shared material (the shared one is never touched). "recolor" swaps the
  * texture's colour for `tint` at the texture's own light and shade; "multiply" scales it (skin).
  */
-function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.Color, mean: number) {
+function tinted(base: THREE.Material, mode: "recolor" | "multiply", tint: THREE.Color, mean: number, pattern?: Variant["pattern"]) {
   const m = base.clone();
-  const uniforms = { uTint: { value: tint }, uMean: { value: mean } };
+  const uniforms = {
+    uTint: { value: tint },
+    uMean: { value: mean },
+    uTint2: { value: new THREE.Color(pattern?.color ?? "#000") },
+    uScale: { value: pattern?.scale ?? 1 },
+  };
+  // The pattern is laid out on the body's rest pose (metres, y up), so it follows the cloth as it moves.
+  const colour =
+    pattern?.kind === "stripes"
+      ? "mix(uTint, uTint2, smoothstep(0.42, 0.5, abs(fract(vBind.y * uScale) - 0.5) * 2.0))"
+      : pattern?.kind === "plaid"
+        ? "mix(uTint, uTint2, clamp(0.55 * step(0.6, fract(vBind.y * uScale)) + 0.55 * step(0.6, fract((vBind.x + vBind.z) * uScale)) + 0.3 * step(0.92, fract(vBind.y * uScale * 3.0)), 0.0, 0.9))"
+        : "uTint";
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vBind;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBind = position;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uTint;\nuniform float uMean;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uTint;\nuniform vec3 uTint2;\nuniform float uScale;\nuniform float uMean;\nvarying vec3 vBind;")
       .replace(
         "#include <map_fragment>",
         mode === "recolor"
-          ? "#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = uTint * clamp(l / uMean, 0.4, 1.7); }"
+          ? `#include <map_fragment>\n{ float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)); diffuseColor.rgb = ${colour} * clamp(l / uMean, 0.4, 1.7); }`
           : "#include <map_fragment>\ndiffuseColor.rgb *= uTint;",
       );
   };
-  m.customProgramCacheKey = () => `human-${mode}`;
+  m.customProgramCacheKey = () => `human-${mode}-${mode === "recolor" ? (pattern?.kind ?? "plain") : ""}`;
   m.userData.perPerson = true;
   return m;
 }
@@ -215,7 +232,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         }
         const hex = variant[part];
         if (!hex) return;
-        m.material = tinted(base, "recolor", new THREE.Color(hex), meanLum(`${id}/${m.name}`, m, base.map));
+        m.material = tinted(base, "recolor", new THREE.Color(hex), meanLum(`${id}/${m.name}`, m, base.map), part === "top" ? variant.pattern : undefined);
       }
     });
     return c;
