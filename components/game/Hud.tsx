@@ -368,6 +368,8 @@ export default function Hud() {
   const tod = useGame((s) => s.tod);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
+  const nearSeat = useGame((s) => s.nearSeat);
+  const seated = useGame((s) => s.seated);
   const cycleTod = useGame((s) => s.cycleTod);
   const total = world.pois.length;
   const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
@@ -417,6 +419,16 @@ export default function Hud() {
           Press <Key k="E" /> to talk
         </div>
       )}
+      {!driving && !nearby && nearNpc == null && nearSeat && !seated && !openRef && !overlay && (
+        <div className="hud-prompt" role="status">
+          Press <Key k="E" /> to sit
+        </div>
+      )}
+      {seated && !openRef && !overlay && (
+        <div className="hud-prompt" role="status">
+          Press <Key k="E" /> or move to stand up
+        </div>
+      )}
       <div className="hud-help" hidden={!!driving}>
         <span>
           <Key k="WASD" /> move
@@ -425,7 +437,7 @@ export default function Hud() {
           <Key k="Shift" /> run
         </span>
         <span>
-          <Key k="E" /> read / talk
+          <Key k="E" /> read / talk / sit
         </span>
         <span>
           <Key k="M" /> map

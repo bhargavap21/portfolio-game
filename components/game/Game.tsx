@@ -22,6 +22,7 @@ import Cars from "./Cars";
 import { engineSound } from "./engineSound";
 import { LOW, budget } from "./shared";
 import { talkTo } from "./npcTalk";
+import { requestSit, seatsNear, sitting } from "./seats";
 
 export default function Game() {
   const keyMap = useMemo<KeyboardControlsEntry[]>(
@@ -63,7 +64,12 @@ export default function Game() {
             s.visit(s.nearby.id);
             s.open(s.nearby.ref);
             document.exitPointerLock?.();
-          } else if (s.nearNpc != null && !s.overlay) talkTo(s.nearNpc);
+          } else if (s.seated) sitting.stand = true;
+          else if (s.nearNpc != null && !s.overlay) talkTo(s.nearNpc);
+          else if (s.nearSeat && !s.overlay) {
+            const seat = seatsNear(s.player.x, s.player.z, 3).find((x) => x.id === s.nearSeat);
+            if (seat) requestSit(seat);
+          }
           break;
         case "KeyR":
           if (s.openRef === "resume") s.open(null);

@@ -194,6 +194,108 @@ function inPlace(clip: THREE.AnimationClip) {
   }
 }
 
+/**
+ * Poses with no Mixamo clip yet (sitting, driving), built at load on each body's own skeleton.
+ * Start from the idle clip's first frame (relaxed arms, natural hands), then aim chosen bones:
+ * each entry turns a bone so the segment to its child points along a direction in the body's
+ * frame (+y up, +z the way they face, +x their left). The body is then lowered so the feet stay
+ * on the ground, written into the hips track, so the pose carries its own height and fades in
+ * and out like any clip. Replace with real clips (blender/people.py names them Sit / Drive) when
+ * they're downloaded: a real clip of the same name wins.
+ */
+type Aim = [bone: string, child: string, dir: [number, number, number]];
+const LEGS_SEATED = (thigh: [number, number, number], shin: [number, number, number], foot: [number, number, number]): Aim[] => [
+  ["LeftUpLeg", "LeftLeg", [thigh[0], thigh[1], thigh[2]]],
+  ["RightUpLeg", "RightLeg", [-thigh[0], thigh[1], thigh[2]]],
+  ["LeftLeg", "LeftFoot", [shin[0], shin[1], shin[2]]],
+  ["RightLeg", "RightFoot", [-shin[0], shin[1], shin[2]]],
+  ["LeftFoot", "LeftToeBase", foot],
+  ["RightFoot", "RightToeBase", foot],
+];
+const POSES: Record<string, { aims: Aim[]; feet: "ground" | number }> = {
+  // On a bench: thighs level, shins down, hands resting on the thighs, leaning back a touch.
+  Sit: {
+    aims: [
+      ["Spine", "Spine1", [0, 1, -0.1]],
+      ...LEGS_SEATED([0.13, -0.06, 1], [0.04, -1, 0.1], [0, -0.3, 1]),
+      ["LeftArm", "LeftForeArm", [0.3, -1, 0.35]],
+      ["RightArm", "RightForeArm", [-0.3, -1, 0.35]],
+      ["LeftForeArm", "LeftHand", [0.02, -0.35, 1]],
+      ["RightForeArm", "RightHand", [-0.02, -0.35, 1]],
+    ],
+    feet: "ground",
+  },
+  // Behind a wheel: reclined, legs out to the pedals, both hands up on the rim in front.
+  Drive: {
+    aims: [
+      ["Spine", "Spine1", [0, 1, -0.28]],
+      ["Spine1", "Spine2", [0, 1, -0.1]],
+      ...LEGS_SEATED([0.12, 0.08, 1], [0.03, -0.7, 0.72], [0, 0.15, 1]),
+      ["LeftArm", "LeftForeArm", [0.22, -0.75, 0.6]],
+      ["RightArm", "RightForeArm", [-0.22, -0.75, 0.6]],
+      ["LeftForeArm", "LeftHand", [-0.3, 0.12, 1]],
+      ["RightForeArm", "RightHand", [0.3, 0.12, 1]],
+    ],
+    // Sat in a car seat: the hips go down this far below where they stand (metres).
+    feet: 0.5,
+  },
+};
+
+function buildPose(body: THREE.Object3D, idle: THREE.AnimationClip | undefined, name: string): THREE.AnimationClip | null {
+  const spec = POSES[name];
+  const bones: THREE.Bone[] = [];
+  body.traverse((o) => void ((o as THREE.Bone).isBone && bones.push(o as THREE.Bone)));
+  const by = new Map(bones.map((b) => [b.name, b]));
+  const hips = by.get("Hips");
+  if (!spec || !hips?.parent) return null;
+  const saved = bones.map((b) => b.quaternion.clone());
+  const savedHips = hips.position.clone();
+  const tmp = new THREE.AnimationMixer(body);
+  if (idle) {
+    tmp.clipAction(idle).play();
+    tmp.update(0);
+  }
+  body.updateMatrixWorld(true);
+  const toBody = body.matrixWorld.clone().invert();
+  const posOf = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyMatrix4(toBody);
+  const lowest = () => Math.min(...["LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot"].map((n) => (by.get(n) ? posOf(by.get(n)!).y : Infinity)));
+  const footBefore = lowest();
+  const hipsBefore = posOf(hips);
+  const bodyQ = new THREE.Quaternion().setFromRotationMatrix(body.matrixWorld);
+  for (const [bn, cn, d] of spec.aims) {
+    const b = by.get(bn);
+    const c = by.get(cn);
+    if (!b || !c || !b.parent) continue;
+    const cur = posOf(c).sub(posOf(b)).normalize();
+    const want = new THREE.Vector3(...d).normalize();
+    // The turn, in the body's frame, then in world, applied on top of the bone's world rotation.
+    const turn = new THREE.Quaternion().setFromUnitVectors(cur, want);
+    const turnW = bodyQ.clone().multiply(turn).multiply(bodyQ.clone().invert());
+    const boneW = b.getWorldQuaternion(new THREE.Quaternion());
+    const parentW = b.parent.getWorldQuaternion(new THREE.Quaternion());
+    b.quaternion.copy(parentW.invert().multiply(turnW).multiply(boneW));
+    b.updateMatrixWorld(true);
+  }
+  // Lower the body: feet back on the ground, or the hips a set distance down.
+  const drop = spec.feet === "ground" ? lowest() - footBefore : spec.feet;
+  const hipsWant = hipsBefore.clone();
+  hipsWant.y -= drop;
+  const hipsLocal = hips.parent.worldToLocal(hipsWant.applyMatrix4(body.matrixWorld));
+  const tracks: THREE.KeyframeTrack[] = [
+    new THREE.VectorKeyframeTrack("Hips.position", [0, 1], [...hipsLocal.toArray(), ...hipsLocal.toArray()]),
+  ];
+  for (const b of bones) {
+    const q = b.quaternion.toArray();
+    tracks.push(new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, [0, 1], [...q, ...q]));
+  }
+  tmp.stopAllAction();
+  tmp.uncacheRoot(body);
+  bones.forEach((b, i) => b.quaternion.copy(saved[i]));
+  hips.position.copy(savedHips);
+  body.updateMatrixWorld(true);
+  return new THREE.AnimationClip(name, 1, tracks);
+}
+
 const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [number, number, number] }>(function Human(
   { id, variant, scale },
   ref,
@@ -293,6 +395,12 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
       sprint.setEffectiveWeight(0);
     }
     const byName = new Map(animations.map((a) => [a.name, a]));
+    const idleSrc = animations.find((a) => a.name === "Idle");
+    for (const name of Object.keys(POSES)) {
+      if (byName.has(name)) continue;
+      const c = buildPose(body, idleSrc, name);
+      if (c) byName.set(name, c);
+    }
     const over = { action: null as THREE.AnimationAction | null, w: 0, target: 0, fade: 0.25, hold: false, loop: false };
     return { mixer, idle, walk, run, sprint, start, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
   }, [body, animations]);
@@ -300,8 +408,8 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   useEffect(() => () => void rig.mixer.stopAllAction(), [rig]);
   // The player's body, for playtests that check it stays on its capsule.
   useEffect(() => {
-    if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body });
-  }, [id, body]);
+    if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body, __playerRig: rig });
+  }, [id, body, rig]);
 
   useImperativeHandle(
     ref,

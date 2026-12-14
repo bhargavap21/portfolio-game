@@ -9,6 +9,7 @@ import Character, { lookFor, type CharacterHandle, type Look } from "./Character
 import Human, { HUMANS, type HumanHandle, type Variant } from "./Human";
 import { bumpLine } from "./npcTalk";
 import { BLOCK, CHUNK, crowd, live, threats } from "./shared";
+import { occupied, seatsNear, type Seat } from "./seats";
 
 const SPAN = 8 * CHUNK; // they walk the same central 8 x 8 blocks as the traffic
 const INSET = BLOCK / 2 - 0.8; // on the paving, inside the lamps and street trees
@@ -29,7 +30,7 @@ const SKIN: [number, number, number][] = [
   [0.3, 0.2, 0.15], [0.98, 0.94, 0.86],
 ];
 
-function variantFor(r: () => number): Variant {
+export function variantFor(r: () => number): Variant {
   const p = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
   const own = r() < 0.15; // some keep the outfit their body came with
   return {
@@ -50,7 +51,14 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-type Mode = "walk" | "flee" | "down" | "getup" | "back";
+type Mode = "walk" | "flee" | "down" | "getup" | "back" | "tosit" | "sit";
+
+/** How often someone passing a free bench takes a seat, and how long before they consider another. */
+const SIT_CHANCE = 0.4;
+const SIT_COOLDOWN = 25;
+/** Playtests can send person i to a seat: `__sitNpc(i, seat)`. */
+const sendTo = new Map<number, Seat>();
+if (typeof window !== "undefined") Object.assign(window, { __sitNpc: (i: number, seat: Seat) => sendTo.set(i, seat) });
 
 /** The nearest live threat to (x, z): distance, closing speed and its velocity. */
 function threatNear(x: number, z: number) {
@@ -85,6 +93,8 @@ function Person({ w, i }: { w: Walker; i: number }) {
     vx: 0,
     vz: 0,
     talking: false,
+    seat: null as Seat | null,
+    nextSeat: 0,
   });
   const said = useGame((s) => (s.talk?.npc === i ? s.talk.text : null));
   const pathYaw = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -96,7 +106,11 @@ function Person({ w, i }: { w: Walker; i: number }) {
     const s = st.current;
     const h = human.current;
     const game = useGame.getState();
-    const talking = game.talk?.npc === i && live.t < game.talk.until && s.mode === "walk";
+    const talking = game.talk?.npc === i && live.t < game.talk.until && (s.mode === "walk" || s.mode === "sit");
+    const leaveSeat = () => {
+      if (s.seat && occupied.get(s.seat.id) === `npc:${i}`) occupied.delete(s.seat.id);
+      s.seat = null;
+    };
 
     if (LINEUP && i < 12) {
       g.position.set((i - 5.5) * 1.5, 0.11, 5.2);
@@ -119,8 +133,9 @@ function Person({ w, i }: { w: Walker; i: number }) {
 
     // Cars: hit means knocked down; one bearing down means jump out of the way.
     const th = threatNear(g.position.x, g.position.z);
-    if (th && (s.mode === "walk" || s.mode === "back" || s.mode === "flee")) {
+    if (th && (s.mode === "walk" || s.mode === "back" || s.mode === "flee" || s.mode === "tosit" || s.mode === "sit")) {
       const sp = Math.hypot(th.vx, th.vz);
+      if ((th.d < th.r + 0.45 && sp > 2.5) || (th.d < 10 && th.closing > 3 && s.mode !== "flee")) leaveSeat();
       if (th.d < th.r + 0.45 && sp > 2.5) {
         s.mode = "down";
         s.vx = th.vx * 0.7 + (th.dx / Math.max(th.d, 0.1)) * 2;
@@ -158,6 +173,26 @@ function Person({ w, i }: { w: Walker; i: number }) {
       const want = talking || blocked ? 0 : w.speed;
       s.speed += (want - s.speed) * Math.min(1, dt * 4);
       s.dist += s.speed * dt;
+      const sent = sendTo.get(i);
+      if (sent && !occupied.has(sent.id)) {
+        sendTo.delete(i);
+        occupied.set(sent.id, `npc:${i}`);
+        s.seat = sent;
+        s.mode = "tosit";
+      }
+      // Passing a free bench: sometimes take a seat for a while.
+      if (!talking && dp < 60 && live.t > s.nextSeat && h?.has("Sit")) {
+        s.nextSeat = live.t + 0.4;
+        const seat = seatsNear(g.position.x, g.position.z, 1.7).find((x) => !occupied.has(x.id));
+        if (seat) {
+          s.nextSeat = live.t + SIT_COOLDOWN;
+          if (Math.random() < SIT_CHANCE) {
+            occupied.set(seat.id, `npc:${i}`);
+            s.seat = seat;
+            s.mode = "tosit";
+          }
+        }
+      }
     } else if (s.mode === "flee") {
       s.speed = Math.hypot(s.vx, s.vz);
       s.ox += s.vx * dt;
@@ -187,6 +222,32 @@ function Person({ w, i }: { w: Walker; i: number }) {
         h?.release(0.3);
         say(pick(["Ow... seriously?", "Learn to drive!", "My back...", "I'm calling my lawyer.", "Unbelievable."]), 2.5);
       }
+    } else if (s.mode === "tosit" && s.seat) {
+      // Step over to the seat (an offset from the point on their path where they turned off).
+      const tx = s.seat.x - g.position.x;
+      const tz = s.seat.z - g.position.z;
+      const d = Math.hypot(tx, tz);
+      if (d < 0.05) {
+        s.mode = "sit";
+        s.speed = 0;
+        s.vx = s.vz = 0;
+        s.until = live.t + 8 + Math.random() * 16;
+        h?.play("Sit", { loop: true, fade: 0.45 });
+      } else {
+        const v = Math.min(1.1, d * 3);
+        s.vx = (tx / d) * v;
+        s.vz = (tz / d) * v;
+        s.ox += s.vx * dt;
+        s.oz += s.vz * dt;
+        s.speed = v;
+      }
+    } else if (s.mode === "sit") {
+      s.speed = 0;
+      if (live.t > s.until && !talking) {
+        leaveSeat();
+        s.mode = "back";
+        h?.release(0.45);
+      }
     } else if (s.mode === "back") {
       // Walk back onto the pavement, then carry on.
       const d = Math.hypot(s.ox, s.oz);
@@ -209,19 +270,19 @@ function Person({ w, i }: { w: Walker; i: number }) {
 
     // Face you while talking, travel while fleeing or walking back, otherwise the path.
     const toPlayer = Math.atan2(dx, dz);
-    const moving = s.mode === "flee" || s.mode === "back";
-    const target = talking ? toPlayer : moving && s.speed > 0.1 ? Math.atan2(s.vx, s.vz) : s.mode === "walk" ? pathYaw : s.yaw;
+    const moving = s.mode === "flee" || s.mode === "back" || s.mode === "tosit";
+    const target = s.mode === "sit" && s.seat ? s.seat.yaw : talking ? toPlayer : moving && s.speed > 0.1 ? Math.atan2(s.vx, s.vz) : s.mode === "walk" ? pathYaw : s.yaw;
     s.yaw += angleTo(s.yaw, target) * Math.min(1, dt * (talking ? 6 : moving ? 10 : 3));
     g.rotation.y = s.yaw;
 
     // Skip animating people far from the player; they are specks there anyway.
     const near = Math.abs(dx) + Math.abs(dz) < 90;
     g.visible = near;
-    crowd[i] = { x: g.position.x, z: g.position.z, on: near && s.mode === "walk" };
+    crowd[i] = { x: g.position.x, z: g.position.z, on: near && (s.mode === "walk" || s.mode === "sit") };
     if (near) {
       // Glance at the player when they're close and in front of them.
       const rel = angleTo(s.yaw, toPlayer);
-      const look = s.mode === "walk" && dp < 6 && Math.abs(rel) < 1.9 ? rel : 0;
+      const look = (s.mode === "walk" || s.mode === "sit") && dp < 6 && Math.abs(rel) < 1.9 ? rel : 0;
       s.stride += s.speed * dt * 1.9;
       rig.current?.pose(s.stride, Math.min(0.7, s.speed), live.t);
       h?.update(dt, s.speed, look);
