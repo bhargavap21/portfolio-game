@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF, useTexture } from "@react-three/drei";
@@ -9,6 +9,7 @@ import { PartInstances, partsOf, type Part, type Placement } from "./Props";
 import { DOOR_H, DOOR_W, FLOOR_Y, WALL, frontOf, shellOf, type Floor, type Shell } from "./sites";
 import { boardTexture, chipsTexture, heroTexture, screenTexture, tickerTexture, whiteboardTexture } from "./signage";
 import { budget, live } from "./shared";
+import { registerSeats, unregisterSeats, type Seat } from "./seats";
 import furniture from "./interior-props.json";
 import street from "./street-props.json";
 
@@ -676,6 +677,25 @@ function layoutFor(poi: Poi): Layout {
   return L;
 }
 
+/** Chairs, armchairs, stools and sofas you (and passers-by) can sit on, in world coordinates. */
+const SEATS: Partial<Record<Name, number[]>> = { Chair: [0], Armchair: [0], SchoolChair: [0], Stool: [0], Sofa: [-0.45, 0.45] };
+function useSeats(poi: Poi, layout: Layout) {
+  useEffect(() => {
+    const [px, , pz] = poi.position;
+    const out: Seat[] = [];
+    for (const [name, spots] of Object.entries(SEATS) as [Name, number[]][]) {
+      (layout.props[name] ?? []).forEach((pl, i) => {
+        const c = Math.cos(pl.rot);
+        const s = Math.sin(pl.rot);
+        spots.forEach((lx, k) => out.push({ id: `room:${poi.id}:${name}:${i}:${k}`, x: px + pl.x + lx * c, y: FLOOR_Y, z: pz + pl.z - lx * s, yaw: pl.rot }));
+      });
+    }
+    const owner = `room:${poi.id}`;
+    registerSeats(owner, out);
+    return () => unregisterSeats(owner);
+  }, [poi, layout]);
+}
+
 // ---------- the room, assembled ----------
 
 /** Everything inside a landmark. Mounted only while the player is near, so one room is in memory at a time. */
@@ -683,6 +703,7 @@ export function Interior({ poi }: { poi: Poi }) {
   const s = shellOf(poi);
   const entry = useMemo(() => resolveRef(poi.ref)!, [poi.ref]);
   const layout = useMemo(() => layoutFor(poi), [poi]);
+  useSeats(poi, layout);
   const walls = useWalls(poi, entry, s);
   const screen = useMemo(() => screenTexture(entry.heading, entry.subheading, poi.color), [entry, poi.color]);
   const { X, zb } = roomOf(s);
