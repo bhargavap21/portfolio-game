@@ -13,7 +13,7 @@ import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
 import { roomAt } from "./sites";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
-import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
+import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, seatStep, type HumanHandle } from "./Human";
 
 preloadHumans();
 
@@ -68,6 +68,9 @@ export default function Player() {
   const { camera, gl, scene } = useThree();
   const yaw = useRef(0);
   const wasDriving = useRef(false);
+  // After standing up, the capsule is set down clear of the seat a little ahead of where the clip
+  // left the body; the body slides the difference over a few tenths of a second.
+  const slide = useRef({ x: 0, z: 0 });
   const pitch = useRef(SELFIE ? -0.1 : 0.35);
   const indoorBlend = useRef(0);
   const slopeHold = useRef(false);
@@ -134,6 +137,9 @@ export default function Player() {
       if (sitting.seat) {
         occupied.delete(sitting.seat.id);
         sitting.seat = null;
+        sitting.rising = 0;
+        slide.current = { x: 0, z: 0 };
+        model.current?.position.set(0, -0.9, 0);
         b.setEnabled(true);
         human.current?.release(0.1);
         useGame.getState().setSeated(false);
@@ -205,7 +211,8 @@ export default function Player() {
         b.setLinvel({ x: 0, y: 0, z: 0 }, true);
         facing.current = seat.yaw;
         if (model.current) model.current.rotation.y = seat.yaw;
-        human.current.play("Sit", { loop: true, fade: 0.35 });
+        // Back down onto the seat (when this build has the clip), then sit.
+        if (!human.current.play("SitDown", { speed: 1.25, fade: 0.15, then: { name: "Sit", loop: true } })) human.current.play("Sit", { loop: true, fade: 0.35 });
         g0.setSeated(true);
         if (g0.nearSeat) g0.setNearSeat(null);
       }
@@ -213,19 +220,35 @@ export default function Player() {
     const seat = sitting.seat;
     if (seat) {
       const wantsUp = sitting.stand || (canMove && live.t - sitting.since > 0.5 && (keys.forward || keys.back || keys.left || keys.right || keys.jump || (touch.active && Math.hypot(touch.mx, touch.my) > 0.3)));
-      if (wantsUp) {
-        // Stand up in front of the seat.
-        sitting.seat = null;
+      if (wantsUp && !sitting.rising) {
+        // Stand up: the clip steps off the seat, then the capsule takes over where it ends.
         sitting.stand = false;
+        const len = human.current?.play("StandUp", { speed: 1.4, fade: 0.01, hold: true }) ?? 0;
+        sitting.rising = live.t + Math.max(0.01, len - 0.05);
+      }
+      if (sitting.rising && live.t >= sitting.rising) {
+        sitting.seat = null;
+        sitting.rising = 0;
         occupied.delete(seat.id);
+        const step = seatStep("StandUp");
+        const clear = Math.max(step, 0.8);
         b.setEnabled(true);
-        b.setTranslation({ x: seat.x + Math.sin(seat.yaw) * 0.75, y: seat.y + 1.0, z: seat.z + Math.cos(seat.yaw) * 0.75 }, true);
+        b.setTranslation({ x: seat.x + Math.sin(seat.yaw) * clear, y: seat.y + 1.0, z: seat.z + Math.cos(seat.yaw) * clear }, true);
+        if (step) slide.current = { x: -Math.sin(seat.yaw) * (clear - step), z: -Math.cos(seat.yaw) * (clear - step) };
         b.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        human.current?.release(0.3);
+        human.current?.release(0.01);
         g0.setSeated(false);
       }
     } else sitting.stand = false;
     const seated = !!sitting.seat;
+    const sl = slide.current;
+    if (model.current && (sl.x || sl.z)) {
+      const k = Math.max(0, 1 - dt * 7);
+      sl.x = Math.abs(sl.x * k) < 0.005 ? 0 : sl.x * k;
+      sl.z = Math.abs(sl.z * k) < 0.005 ? 0 : sl.z * k;
+      model.current.position.x = sl.x;
+      model.current.position.z = sl.z;
+    }
 
     // Arrow keys also turn the camera, for trackpads; a drag on the right of a touch screen too.
     if (canMove) {

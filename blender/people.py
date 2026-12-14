@@ -24,6 +24,9 @@ PREFIX = re.compile(r"^mixamorig\d*:")
 # File name pattern -> clip name, first match wins (so "Start Walking" is StartWalk, not Walk, and
 # "Running Jump" is Jump, not Run). Clips Human.tsx doesn't know are kept and ignored.
 CLIPS = [
+    (r"stand to sit|sit down", "SitDown"),
+    (r"sit to stand", "StandUp"),
+    (r"sitting|seated", "Sit"),
     (r"start", "StartWalk"),
     (r"jump", "Jump"),
     (r"sprint|fast run", "Sprint"),
