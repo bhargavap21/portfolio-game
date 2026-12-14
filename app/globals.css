@@ -42,7 +42,7 @@ a:hover { text-decoration-color: var(--amber); }
 }
 
 /* Signage: condensed, heavy, uppercase. Used for names and titles, never for body text. */
-.sign, .hud-brand strong, .intro h1, .panel h2, .pause h2, .poi-label, .drift-tag, .rs-top h1 {
+.sign, .hud-brand strong, .intro h1, .panel > h2, .pause h2, .poi-label, .drift-tag, .rs-top h1 {
   font-family: var(--sans); font-stretch: 68%; font-weight: 800; text-transform: uppercase; letter-spacing: 0;
 }
 /* Labels: small mono, the voice of the map key and the dashboard. */
@@ -81,7 +81,7 @@ a:hover { text-decoration-color: var(--amber); }
 .resume-page .resume { padding-bottom: 80px; }
 
 /* Shared resume layout; colours come from the context (paper on /resume, ink in the game). */
-.resume { --r-ink: var(--bone); --r-dim: var(--dust); --r-rule: var(--rule); line-height: 1.5; }
+.resume { container-type: inline-size; --r-ink: var(--bone); --r-dim: var(--dust); --r-rule: var(--rule); line-height: 1.5; }
 .resume-page .resume { --r-ink: #1a1915; --r-dim: #5c584f; --r-rule: #cfc8b8; }
 .resume { color: var(--r-ink); }
 .rs-top { padding: 40px 0 18px; border-bottom: 2px solid var(--r-ink); }
@@ -89,8 +89,10 @@ a:hover { text-decoration-color: var(--amber); }
 .rs-tag { font-size: 1.12rem; margin: 0 0 6px; max-width: 46ch; }
 .rs-links { color: var(--r-dim); margin: 0; font: .85rem/1.6 var(--mono); }
 .rs-links a { color: var(--r-ink); }
-.rs-section { display: grid; grid-template-columns: 150px 1fr; gap: 0 28px; border-bottom: 1px solid var(--r-rule); padding: 22px 0 10px; }
-.rs-section h2 { margin: 4px 0 0; color: var(--r-dim); }
+.rs-section { display: grid; grid-template-columns: 130px 1fr; gap: 0 28px; border-bottom: 1px solid var(--r-rule); padding: 22px 0 10px; }
+.rs-section h2 { margin: 4px 0 0; color: var(--r-dim); min-width: 0; overflow-wrap: anywhere; }
+.rs-section > * { min-width: 0; }
+.rs-item h3, .rs-sub, .rs-item li { overflow-wrap: break-word; }
 .rs-section > :not(h2) { grid-column: 2; }
 .rs-item { padding: 0 0 18px; }
 .rs-item + .rs-item { border-top: 1px solid var(--r-rule); padding-top: 16px; }
@@ -107,7 +109,7 @@ a:hover { text-decoration-color: var(--amber); }
 .rs-skills div + div { border-top: 1px solid var(--r-rule); padding-top: 9px; }
 .rs-skills dt { color: var(--r-dim); font-weight: 600; }
 .rs-skills dd { margin: 0; }
-@media (max-width: 680px) {
+@container (max-width: 600px) {
   .rs-section { grid-template-columns: 1fr; }
   .rs-section > :not(h2) { grid-column: 1; }
   .rs-section h2 { margin-bottom: 12px; }
@@ -152,8 +154,9 @@ a:hover { text-decoration-color: var(--amber); }
 .hud-prompt {
   position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); white-space: nowrap;
   background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--amber);
-  padding: 10px 16px; font-size: .92rem;
+  padding: 10px 16px; font-size: .92rem; max-width: calc(100vw - 32px);
 }
+@media (max-width: 760px) { .hud-prompt { white-space: normal; text-align: center; } }
 .hud-prompt b { font-weight: 700; }
 .hud-help {
   position: absolute; left: 22px; bottom: 22px; display: flex; flex-wrap: wrap; gap: 4px 14px; max-width: 58vw;
@@ -197,13 +200,12 @@ a:hover { text-decoration-color: var(--amber); }
 }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule); padding-bottom: 10px; margin-bottom: 18px; }
 .panel-kicker { color: var(--dust); }
-.panel h2 { margin: 0 0 6px; font-size: 2.3rem; line-height: .95; }
-.panel .meta { color: var(--dust); margin: 0; font-size: .92rem; }
+.panel > h2 { margin: 0 0 6px; font-size: 2.3rem; line-height: .95; }
+.panel > .meta { color: var(--dust); margin: 0; font-size: .92rem; }
 .panel .bullets { list-style: none; padding: 0; margin: 18px 0 0; line-height: 1.55; }
 .panel .bullets li { padding: 10px 0 10px 22px; border-top: 1px solid var(--rule); position: relative; }
 .panel .bullets li::before { content: ""; position: absolute; left: 2px; top: 1.3em; width: 10px; height: 1px; background: var(--amber); }
 .panel .resume .rs-top { padding-top: 0; }
-.panel .resume .rs-section { grid-template-columns: 110px 1fr; }
 .panel-wide { width: min(860px, 94vw); }
 
 /* Intro: left-aligned title card over a flat scrim. */
@@ -332,8 +334,11 @@ a:hover { text-decoration-color: var(--amber); }
   position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-size: 2rem; color: var(--ink);
   background: var(--amber); padding: 2px 14px 0; transition: opacity .25s; opacity: 0; pointer-events: none;
 }
-.drive-help { position: absolute; left: 22px; bottom: 18px; max-width: 34vw; font-size: .74rem; line-height: 2.1; color: var(--bone); text-shadow: 0 1px 0 rgba(0,0,0,.9); }
+.drive-help { position: absolute; left: 22px; bottom: 18px; max-width: 30vw; font-size: .74rem; line-height: 2.1; color: var(--bone); text-shadow: 0 1px 0 rgba(0,0,0,.9); }
 .is-touch .drive-help { display: none; }
+@media (max-width: 1100px) { .drive-help { bottom: 150px; max-width: 60vw; } }
+@media (max-width: 760px) { .hud-links { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 250px); } }
+@media (max-width: 900px) { .hud-help { max-width: calc(100vw - 270px); } .hud-brand strong { font-size: 1.25rem; } }
 .is-touch .dash { bottom: auto; top: 58px; transform: translateX(-50%) scale(.8); }
 .touch-drive { position: absolute; inset: 0; pointer-events: none; }
 .touch-pedals { position: absolute; right: 16px; bottom: 24px; display: grid; grid-template-columns: auto auto; gap: 8px; pointer-events: auto; }
