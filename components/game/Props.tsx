@@ -13,10 +13,10 @@ export type PropName = "StreetLamp" | "Tree" | "TrafficLight" | keyof typeof str
 export const STREET = street as Record<string, { w: number; h: number; d: number; wall: boolean }>;
 const fileOf = (name: string) => (name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
-type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
+export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
 
 /** Flatten a prop's node into its meshes, each with its transform relative to the prop's root. */
-function partsOf(root: THREE.Object3D): Part[] {
+export function partsOf(root: THREE.Object3D): Part[] {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert();
   const out: Part[] = [];
@@ -69,7 +69,7 @@ function partsOf(root: THREE.Object3D): Part[] {
   return out;
 }
 
-function PartInstances({ part, placements }: { part: Part; placements: Placement[] }) {
+export function PartInstances({ part, placements }: { part: Part; placements: Placement[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;

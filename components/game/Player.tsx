@@ -11,6 +11,7 @@ import { freeSeatNear, occupied, sitting } from "./seats";
 import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch } from "./shared";
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
+import { roomAt } from "./sites";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
 
@@ -74,7 +75,6 @@ export default function Player() {
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
-  const autoOpened = useRef<string | null>(null);
 
   // For playtests: point the camera from a given yaw.
   useEffect(() => {
@@ -353,6 +353,13 @@ export default function Player() {
       want.z += (THREE.MathUtils.clamp(want.z, z0 + m, z1 - m) - want.z) * k;
     }
     if (want.y < 0.4) want.y = 0.4;
+    // Inside a landmark, the camera stays in the room (the open doorway would otherwise let it out).
+    const room = roomAt(p.x, p.z);
+    if (room) {
+      want.x = THREE.MathUtils.clamp(want.x, room.x0 + 0.35, room.x1 - 0.35);
+      want.z = THREE.MathUtils.clamp(want.z, room.z0 + 0.35, room.z1 - 0.35);
+      want.y = Math.min(want.y, room.y1 - 0.3);
+    }
     camera.position.lerp(want, Math.min(1, dt * 14));
     camera.lookAt(head);
 
@@ -393,14 +400,6 @@ export default function Player() {
     }
     if (g.nearSeat !== seatId) g.setNearSeat(seatId);
     if (g.nearNpc !== npc) g.setNearNpc(npc);
-    // Walking onto a site's marker opens it, once per visit; step away to re-arm.
-    if (best && bestD < 1.5 && canMove && autoOpened.current !== best.id) {
-      autoOpened.current = best.id;
-      g.visit(best.id);
-      g.open(best.ref);
-      document.exitPointerLock?.();
-    }
-    if (autoOpened.current && best?.id !== autoOpened.current) autoOpened.current = null;
 
     // HUD position at ~12 Hz.
     if (state.clock.elapsedTime - lastHud.current > 0.08) {

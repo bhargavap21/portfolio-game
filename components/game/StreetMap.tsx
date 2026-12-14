@@ -4,6 +4,7 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { chunkData } from "./City";
 import { BLOCK, CHUNK, interactables } from "./shared";
+import { entranceOf, poiById } from "./sites";
 import { H } from "./house";
 
 /**
@@ -15,8 +16,12 @@ import { H } from "./house";
 /** Site numbers, in the order world.json lists them: the same number on the map, the journal and a panel. */
 export const siteNo = (id: string) => String(world.pois.findIndex((p) => p.id === id) + 1).padStart(2, "0");
 
-/** Where to stand to read a site: its marker. */
-export const doorOf = (poiId: string) => interactables.find((i) => i.id === poiId)!;
+
+/** Just outside a site's front door: where the map and the journal send you. */
+export const doorOf = (poiId: string) => {
+  const poi = poiById(poiId);
+  return poi ? entranceOf(poi) : interactables.find((i) => i.id === poiId)!;
+};
 
 const C = {
   asphalt: "#4b4840",

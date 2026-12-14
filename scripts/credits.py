@@ -31,6 +31,10 @@ for name, p in props.items():
     by_src.setdefault(p["source"], []).append(name)
 for src, names in by_src.items():
     used.append((src, "Prop: " + ", ".join(names)))
+for surf, src in re.findall(r'"(\w+)": \("([a-zA-Z0-9_]+)", \d+\)', read("blender/interior_surfaces.py")):
+    used.append((src, f"Interior: {surf}"))
+for name, src in re.findall(r'"(\w+)": \("([a-zA-Z0-9_]+)", r"', read("blender/interior_props.py")):
+    used.append((src, f"Interior furniture: {name}"))
 
 seen = {}
 for src, what in used:

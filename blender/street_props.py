@@ -182,4 +182,5 @@ def main():
     print("street.glb", os.path.getsize(OUT) // 1024, "KB,", sum(v["tris"] for v in info.values()), "tris")
 
 
-main()
+if __name__ == "__main__":
+    main()

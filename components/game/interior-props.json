@@ -1,0 +1,114 @@
+{
+ "Desk": {
+  "w": 2.0,
+  "h": 0.788,
+  "d": 0.947,
+  "tris": 3000,
+  "source": "metal_office_desk",
+  "wall": false
+ },
+ "Armchair": {
+  "w": 0.82,
+  "h": 1.023,
+  "d": 0.987,
+  "tris": 3000,
+  "source": "modern_arm_chair_01",
+  "wall": false
+ },
+ "Sofa": {
+  "w": 1.807,
+  "h": 0.709,
+  "d": 0.818,
+  "tris": 2700,
+  "source": "sofa_02",
+  "wall": false
+ },
+ "CoffeeTable": {
+  "w": 0.6,
+  "h": 0.39,
+  "d": 1.202,
+  "tris": 1999,
+  "source": "modern_coffee_table_01",
+  "wall": false
+ },
+ "Bookshelf": {
+  "w": 1.374,
+  "h": 2.063,
+  "d": 0.581,
+  "tris": 3000,
+  "source": "wooden_bookshelf_worn",
+  "wall": false
+ },
+ "SchoolDesk": {
+  "w": 0.711,
+  "h": 0.882,
+  "d": 0.546,
+  "tris": 1499,
+  "source": "SchoolDesk_01",
+  "wall": false
+ },
+ "SchoolChair": {
+  "w": 0.567,
+  "h": 1.007,
+  "d": 0.678,
+  "tris": 1500,
+  "source": "SchoolChair_01",
+  "wall": false
+ },
+ "Table": {
+  "w": 2.047,
+  "h": 0.791,
+  "d": 1.152,
+  "tris": 160,
+  "source": "dining_table",
+  "wall": false
+ },
+ "Chair": {
+  "w": 0.433,
+  "h": 0.974,
+  "d": 0.577,
+  "tris": 2500,
+  "source": "dining_chair_02",
+  "wall": false
+ },
+ "ToolCart": {
+  "w": 1.278,
+  "h": 0.969,
+  "d": 0.755,
+  "tris": 3500,
+  "source": "tool_cart",
+  "wall": false
+ },
+ "Microscope": {
+  "w": 0.215,
+  "h": 0.464,
+  "d": 0.494,
+  "tris": 2500,
+  "source": "industrial_microscope",
+  "wall": false
+ },
+ "Shelves": {
+  "w": 2.351,
+  "h": 2.312,
+  "d": 0.721,
+  "tris": 2500,
+  "source": "steel_frame_shelves_03",
+  "wall": false
+ },
+ "Cabinet": {
+  "w": 1.129,
+  "h": 1.879,
+  "d": 0.49,
+  "tris": 2499,
+  "source": "drawer_cabinet",
+  "wall": false
+ },
+ "Stool": {
+  "w": 0.352,
+  "h": 0.882,
+  "d": 0.355,
+  "tris": 1500,
+  "source": "metal_stool_01",
+  "wall": false
+ }
+}

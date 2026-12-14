@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { world, resolveRef } from "@/lib/content";
 import type { Interactable } from "@/lib/store";
+import { deskPoint } from "./sites";
 
 /** Live player state, written every frame by Player and read by anything that streams or reacts. */
 export const live = {
@@ -41,7 +42,7 @@ export const BLOCK = CHUNK - ROAD; // buildable block inside a chunk
 
 export const chunkOf = (x: number, z: number): [number, number] => [Math.round(x / CHUNK), Math.round(z / CHUNK)];
 
-/** The entrance marker sits in front of each POI building, on its +z side. */
+/** Arrival point in front of each POI building, on its +z side (spawn links and NPC directions). */
 export const POI_DOOR_OFFSET = 14;
 
 /** The desk in the office on the ground floor (see house.ts for the plan). */
@@ -71,14 +72,23 @@ export const interactables: Interactable[] = [
   DESK,
   CLOSET,
   CONTACT,
+  // Each landmark is read at its reception desk, inside.
   ...world.pois.map((p) => ({
     id: p.id,
     title: resolveRef(p.ref)?.heading ?? p.title,
     ref: p.ref,
-    x: p.position[0],
-    z: p.position[2] + POI_DOOR_OFFSET,
+    action: "read" as const,
+    ...deskPoint(p),
   })),
 ];
+
+/**
+ * Every door in the city, by id. `want` is where it is going (open or shut), `open` how far it has
+ * got (0..1). Automatic doors set `want` themselves; a manual one adds an interactable with
+ * action "door" and the E key flips `want`. Door.tsx animates and owns the collider.
+ */
+export type DoorState = { want: boolean; open: number; auto: boolean };
+export const doors = new Map<string, DoorState>();
 
 /** The blocks round the house are a residential street: houses and yards, no towers. */
 export const residentialChunks = new Set<string>(
@@ -92,7 +102,7 @@ export const reservedChunks = new Set<string>([
 ]);
 
 // Handy in the browser console, and for automated playtests.
-if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd, __threats: threats });
+if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd, __threats: threats, __doors: doors });
 
 /**
  * Device budget, read once. Phones and tablets (a coarse pointer, or `?touch`) and `?q=low` get the

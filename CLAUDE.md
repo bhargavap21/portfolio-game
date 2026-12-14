@@ -38,6 +38,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/shared.ts` | `live` (player pos, yaw, game clock), chunk constants, interactables |
 | `components/game/City.tsx` | Seeded 48 m chunks; all within `viewRadius` render, only the 3×3 near the player get colliders |
 | `components/game/Pois.tsx`, `Home.tsx` | Hand-built sites and the house; they reserve their chunk |
+| `components/game/sites.ts`, `Interior.tsx`, `Door.tsx`, `signage.ts` | Each landmark's room: shell, doorway, colliders, furniture, walls drawn from the profile; doors (`doors` map in `shared.ts`) |
 | `components/game/house.ts` | The house's floor plan and colliders (both floors, stairs, garage); must match `blender/house.py` |
 | `components/game/Neighborhood.tsx` | Neighbour houses, driveways and hedges on the residential blocks round the house |
 | `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |

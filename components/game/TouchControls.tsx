@@ -2,7 +2,7 @@
 import { cycleWeather, skipTime } from "./atmosphere";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store";
-import { touch } from "./shared";
+import { doors, touch } from "./shared";
 import { carTouch } from "./vehicles";
 import { TouchDrive } from "./DriveHud";
 import { enterCar } from "./Cars";
@@ -100,11 +100,16 @@ export default function TouchControls() {
           <button
             className="touch-btn primary"
             onClick={() => {
+              if (nearby.action === "door") {
+                const d = doors.get(nearby.id);
+                if (d) d.want = !d.want;
+                return;
+              }
               s().visit(nearby.id);
               s().open(nearby.ref);
             }}
           >
-            Read
+            {nearby.action === "door" ? "Door" : "Read"}
           </button>
         )}
         {!nearby && nearNpc != null && (
