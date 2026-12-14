@@ -366,6 +366,10 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
       {/* Only chunks around the player carry physics: the rest of the city is scenery until you get close. */}
       {near && (
         <RigidBody type="fixed" colliders={false}>
+          {/* The kerb and the block are raised (paving top 0.08 m, block top 0.11 m): without these the body
+              stood on the road plane under them and feet sank into the pavement and grass. */}
+          <CuboidCollider args={[(BLOCK + 3) / 2, 0.04, (BLOCK + 3) / 2]} position={[ox, 0.04, oz]} />
+          <CuboidCollider args={[BLOCK / 2, 0.055, BLOCK / 2]} position={[ox, 0.055, oz]} />
           {data.buildings.map((b, i) => (
             <CuboidCollider key={i} args={[b.w / 2, b.h / 2, b.d / 2]} position={[b.x, b.h / 2, b.z]} />
           ))}
