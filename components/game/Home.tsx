@@ -1,113 +1,175 @@
 "use client";
-import { useEffect, useRef } from "react";
-import { useGLTF } from "@react-three/drei";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { CuboidCollider, RigidBody } from "@react-three/rapier";
-import { DESK, live } from "./shared";
+import { CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import { useGame } from "@/lib/store";
+import { CLOSET, DESK, cameraSkip, live } from "./shared";
+import { drive } from "./vehicles";
 import Marker from "./Marker";
 import { useSurface } from "./City";
+import { registerLamp } from "./Lighting";
+import { GARAGE_DOOR, GROUND, H, STAIR_ANGLE, STAIR_BLOCKS, STAIR_RUN, UPPER, UPSTAIRS_Y, inGarage, inHouse, type Box } from "./house";
 
-const W = 12; // x
-const D = 10; // z
-const H = 3.6;
-const T = 0.3;
-const DOOR = 2.2;
+export const HOME_GLB = "/models/home.glb";
 
-function Wall({ pos, size }: { pos: [number, number, number]; size: [number, number, number] }) {
-  return <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} position={pos} />;
-}
+/** Interior surfaces: the shared plaster texture, warmed a little per use. */
+const TINTS: Record<string, string> = {
+  plaster: "#f4efe6",
+  render: "#f2eee6",
+  ceiling: "#f6f4ef",
+};
 
-/** Modelled and baked in Blender by blender/house.py. */
-function HouseModel({ roofRef }: { roofRef: React.MutableRefObject<THREE.Object3D | null> }) {
-  const { scene } = useGLTF("/models/home.glb");
-  useEffect(() => {
-    scene.traverse((o) => {
+/** The house's own nodes from home.glb (everything but the neighbours, which Neighborhood draws). */
+function useHouse() {
+  const { scene } = useGLTF(HOME_GLB);
+  return useMemo(() => {
+    const root = new THREE.Group();
+    const upper: THREE.Object3D[] = [];
+    let roof: THREE.Object3D | null = null;
+    let garageRoof: THREE.Object3D | null = null;
+    let door: THREE.Object3D | null = null;
+    for (const child of [...scene.children]) {
+      if (child.name.startsWith("Nbr_")) continue;
+      const c = child.clone(true);
+      root.add(c);
+      if (c.name.startsWith("U_")) upper.push(c);
+      if (c.name === "Roof") roof = c;
+      if (c.name === "GarageRoof") garageRoof = c;
+      if (c.name === "GarageDoor") door = c;
+    }
+    root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (o.name.startsWith("glass")) {
+      const name = (m.parent?.name ?? "") + " " + m.name;
+      if (TINTS[mat.name]) mat.color.set(TINTS[mat.name]);
+      if (/glass/.test(name)) {
         mat.color.set("#2b3d4c");
         mat.metalness = 0.6;
         mat.roughness = 0.05;
         mat.transparent = true;
-        mat.opacity = 0.5;
+        mat.opacity = 0.35;
         mat.depthWrite = false;
         m.castShadow = false;
       }
-      if (o.name === "Screen" || o.name === "LampShade") {
-        mat.emissiveIntensity = 2.5;
+      if (/Screen|LampShade/.test(name)) {
         mat.toneMapped = false;
         m.castShadow = false;
+        if (/LampShade/.test(name)) registerLamp(mat, 2.5);
+        else mat.emissiveIntensity = 2.2;
       }
     });
-    roofRef.current = scene.getObjectByName("Roof") ?? null;
-    // The baked tiles came out a candy red; weather them toward a dusty terracotta.
-    roofRef.current?.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      const mat = m.material as THREE.MeshStandardMaterial;
-      mat.color.setRGB(0.85, 0.78, 0.74);
-      mat.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          "#include <map_fragment>",
-          "#include <map_fragment>\n diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.5);",
-        );
-      };
-    });
-  }, [scene, roofRef]);
-  return <primitive object={scene} />;
+    return { root, upper, roof: roof as THREE.Object3D | null, garageRoof: garageRoof as THREE.Object3D | null, door: door as THREE.Object3D | null };
+  }, [scene]);
 }
-useGLTF.preload("/models/home.glb");
+useGLTF.preload(HOME_GLB);
 
-/** The player's house: walk in, sit at the desk, read the resume. */
+const Boxes = ({ list }: { list: Box[] }) => (
+  <>
+    {list.map(([x, y, z, hx, hy, hz], i) => (
+      <CuboidCollider key={i} args={[hx, hy, hz]} position={[x, y, z]} />
+    ))}
+  </>
+);
+
+/**
+ * Bhargava's house, the "about me" site: two floors, a garage with a door that lifts as you come up the
+ * drive, and a closet upstairs where you change clothes. While you are inside, the roof (and, on the
+ * ground floor, the whole upper floor) is hidden so the camera can look down into the rooms.
+ */
 export default function Home() {
-  const roof = useRef<THREE.Object3D | null>(null);
+  const house = useHouse();
+  const upperBody = useRef<RapierRigidBody>(null);
+  const [doorShut, setDoorShut] = useState(true);
+  const doorT = useRef(0);
+  const lastT = useRef(0);
 
-  // Cut the roof away while the player is inside, so the camera can see in.
-  useFrame(() => {
-    if (!roof.current) return;
-    const inside = Math.abs(live.pos.x) < W / 2 + 0.5 && Math.abs(live.pos.z) < D / 2 + 0.5;
-    roof.current.visible = !inside;
+  useEffect(() => () => void cameraSkip.clear(), []);
+
+  useFrame(({ camera }) => {
+    const dt = Math.min(0.1, Math.max(0, live.t - lastT.current));
+    lastT.current = live.t;
+    const car = useGame.getState().driving;
+    const p = car ? drive.pos : live.pos;
+    const inside = !car && inHouse(p.x, p.z) && p.y < H.C2 + 1;
+    const downstairs = inside && p.y < UPSTAIRS_Y;
+    if (house.roof) house.roof.visible = !inside;
+    for (const u of house.upper) u.visible = !downstairs;
+    const ub = upperBody.current;
+    if (ub) {
+      if (downstairs) cameraSkip.add(ub.handle);
+      else cameraSkip.delete(ub.handle);
+    }
+    const garage = inGarage(p.x, p.z, 0.3);
+    if (house.garageRoof) house.garageRoof.visible = !garage;
+
+    // The garage door lifts for anyone coming up the drive, on foot or in a car, and closes behind them.
+    const near = garage || (Math.abs(p.x - (H.GDOOR[0] + H.GDOOR[1]) / 2) < 6 && p.z > H.Z1 - 1 && p.z < H.Z1 + (car ? 14 : 7));
+    // A car moves fast from rest: lift quicker for it, and drop the door's collider as soon as it starts.
+    const k = (near ? 1 : -1) * dt * (car ? 2 : 0.9);
+    doorT.current = THREE.MathUtils.clamp(doorT.current + k, 0, 1);
+    const e = doorT.current * doorT.current * (3 - 2 * doorT.current);
+    if (house.door) {
+      house.door.rotation.x = e * Math.PI * 0.5;
+      // Lifted, it lies flat under the missing roof: from inside it would fill the view.
+      house.door.visible = !(e > 0.9 && (garage || inGarage(camera.position.x, camera.position.z, 0.5)));
+    }
+    const shut = doorT.current < (car && near ? 0.05 : 0.6);
+    if (shut !== doorShut) setDoorShut(shut);
   });
 
-  const side = (W - DOOR) / 2;
-  const lawn = useSurface("grass", 30, 26, 3);
-  const path = useSurface("plaza", DOOR, 14, 2.2);
+  const drive_ = useSurface("sidewalk", 4.6, 16.4, 3.2);
+  const path = useSurface("plaza", 1.6, 14.4, 2.2);
+  const [sx0, sx1] = H.STAIR_X;
+  // The ramp's top surface runs through every step's nosing, starting half a metre under the floor.
+  const slope = (H.F2 - H.F1) / STAIR_RUN;
+  const zLo = H.STAIR_Z[0] + 0.5;
+  const rampLen = Math.hypot(zLo - H.STAIR_Z[1], (zLo - H.STAIR_Z[1]) * slope);
+  const zMid = (zLo + H.STAIR_Z[1]) / 2;
+  const yMid = H.F1 + (H.STAIR_Z[0] - zMid) * slope;
   return (
     <group>
-      {/* Lawn and path */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.115, 2]} receiveShadow material={lawn}>
-        <planeGeometry args={[30, 26]} />
+      {/* Driveway to the garage and the path to the porch. */}
+      <mesh rotation-x={-Math.PI / 2} position={[(H.GDOOR[0] + H.GDOOR[1]) / 2, 0.118, H.Z1 + 8.2]} receiveShadow material={drive_}>
+        <planeGeometry args={[4.6, 16.4]} />
       </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.12, 12]} receiveShadow material={path}>
-        <planeGeometry args={[DOOR, 14]} />
+      <mesh rotation-x={-Math.PI / 2} position={[(H.DOOR_FRONT[0] + H.DOOR_FRONT[1]) / 2, 0.118, H.Z1 + 1.8 + 7.2]} receiveShadow material={path}>
+        <planeGeometry args={[1.6, 14.4]} />
       </mesh>
 
       <RigidBody type="fixed" colliders={false}>
-        <Wall pos={[0, H / 2, -D / 2]} size={[W, H, T]} />
-        <Wall pos={[-W / 2, H / 2, 0]} size={[T, H, D]} />
-        <Wall pos={[W / 2, H / 2, 0]} size={[T, H, D]} />
-        <Wall pos={[-(DOOR / 2 + side / 2), H / 2, D / 2]} size={[side, H, T]} />
-        <Wall pos={[DOOR / 2 + side / 2, H / 2, D / 2]} size={[side, H, T]} />
-        <Wall pos={[0, H - 0.4, D / 2]} size={[DOOR, 0.8, T]} />
-
-        {/* Furniture colliders; the furniture itself is in the model. */}
-        <CuboidCollider args={[1.1, 0.45, 0.5]} position={[DESK.x, 0.45, DESK.z - 1.4]} />
-        <CuboidCollider args={[1.5, 0.4, 0.5]} position={[3, 0.45, -3.6]} />
-        <CuboidCollider args={[0.8, 1, 0.18]} position={[0.6, 1.2, -4.65]} />
-        <CuboidCollider args={[W / 2, 0.1, D / 2]} position={[0, 0.1, 0]} />
-        {/* A gentle ramp over the doorstep, so the capsule walks in instead of catching on the ledge. */}
-        <CuboidCollider args={[1.1, 0.05, 1.0]} position={[0, 0.09, D / 2 + 0.7]} rotation={[0.11, 0, 0]} />
+        <Boxes list={GROUND} />
+        <Boxes list={STAIR_BLOCKS} />
+        {/* One ramp over the steps, rising toward the back of the house. */}
+        <CuboidCollider
+          args={[(sx1 - sx0) / 2, 0.05, rampLen / 2]}
+          position={[(sx0 + sx1) / 2, yMid - 0.05 * Math.cos(STAIR_ANGLE), zMid - 0.05 * Math.sin(STAIR_ANGLE)]}
+          rotation={[STAIR_ANGLE, 0, 0]}
+        />
+        {/* Shallow ramps over the porch edge and the back step, so you walk up instead of catching. */}
+        <CuboidCollider args={[1.6, 0.03, 0.5]} position={[-4, 0.1, H.Z1 + 2.15]} rotation={[0.08, 0, 0]} />
+        <CuboidCollider args={[0.9, 0.03, 0.5]} position={[-4, 0.1, H.Z0 - 1.3]} rotation={[-0.08, 0, 0]} />
       </RigidBody>
+      <RigidBody ref={upperBody} type="fixed" colliders={false}>
+        <Boxes list={UPPER} />
+      </RigidBody>
+      {doorShut && (
+        <RigidBody type="fixed" colliders={false}>
+          <Boxes list={[GARAGE_DOOR]} />
+        </RigidBody>
+      )}
 
-      <HouseModel roofRef={roof} />
-      <pointLight position={[DESK.x, 2.4, DESK.z - 1]} intensity={5} distance={7} color="#ffd9a0" />
-      <pointLight position={[5.2, 2.2, -4.3]} intensity={3} distance={6} color="#ffcf90" />
+      <primitive object={house.root} />
+      <pointLight position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
+      <pointLight position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
+      <pointLight position={[7.7, 2.7, -2]} intensity={4} distance={9} decay={1.6} color="#e8eeff" />
 
-      <Marker x={DESK.x} z={DESK.z} color="#ffb347" small />
+      <Marker x={DESK.x} z={DESK.z} y={H.F1 + 0.05} color="#ffb347" small />
+      <Marker x={CLOSET.x} z={CLOSET.z} y={H.F2 + 0.05} color="#ffb347" small />
     </group>
   );
 }

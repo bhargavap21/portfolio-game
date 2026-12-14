@@ -208,6 +208,25 @@ a:hover { text-decoration-color: var(--amber); }
 .panel .resume .rs-top { padding-top: 0; }
 .panel-wide { width: min(860px, 94vw); }
 
+/* Closet: a sheet down the right side; the game stays visible (and running) on the left. */
+.wardrobe {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(380px, 92vw); overflow: auto;
+  background: var(--panel); border-left: 1px solid var(--rule); border-top: 3px solid var(--amber); padding: 16px 22px 22px;
+}
+.wardrobe h2 { margin: 0 0 14px; font-size: 2rem; line-height: .95; }
+.wardrobe-list { list-style: none; margin: 0; padding: 0; }
+.wardrobe-item {
+  width: 100%; display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; text-align: left;
+  padding: 10px 8px; background: transparent; color: var(--bone); border: 0; border-top: 1px solid var(--rule); cursor: pointer; font: inherit;
+}
+.wardrobe-item:hover { background: var(--ink-2); }
+.wardrobe-item.on { background: var(--ink-3); box-shadow: inset 3px 0 0 var(--amber); }
+.wardrobe-swatch { display: grid; grid-template-rows: 2fr 1fr; grid-template-columns: 1fr 1fr; width: 44px; height: 44px; border: 1px solid var(--rule-strong); }
+.wardrobe-swatch i:first-child { grid-column: 1 / 3; }
+.wardrobe-name b { display: block; font-weight: 700; }
+.wardrobe-name small { color: var(--dust); font-size: .82rem; }
+.wardrobe-foot { color: var(--dust); margin: 14px 0 0; }
+
 /* Intro: left-aligned title card over a flat scrim. */
 .intro { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; background: rgba(12,12,11,.84); overflow: auto; }
 .intro-card { width: min(640px, 90vw); margin: 0 0 0 clamp(20px, 9vw, 140px); padding: 32px 0; }

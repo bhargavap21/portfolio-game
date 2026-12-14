@@ -112,12 +112,13 @@ const SITE_CARS = ["doutrive", "lasley", "canyon", "bokaroo", "kiri", "phoenix"]
 export const PAINTS = ["#b01e23", "#1d4f91", "#e8e4dc", "#16181c", "#2f6b3a", "#d98e1c", "#5b6670", "#6a2c70", "#c9b28a", "#0f7c8c"];
 
 /**
- * Cars wait in the house's front yard and on the forecourt of every site, nose toward the street,
+ * Cars wait in the house's garage and drive and on the forecourt of every site, nose toward the street,
  * clear of the lamp posts and of the traffic lanes.
  */
 export const PARKED: ParkedCar[] = [
-  { id: "home-1", spec: "phoenix", color: PAINTS[0], x: -11.9, z: 12.5, heading: 0 },
-  { id: "home-2", spec: "kiri", color: PAINTS[2], x: 11.9, z: 13, heading: 0 },
+  // One in the garage, nose to the door; one on the drive.
+  { id: "home-1", spec: "phoenix", color: PAINTS[0], x: 7.7, z: -1.7, heading: 0 },
+  { id: "home-2", spec: "kiri", color: PAINTS[2], x: 7.7, z: 15, heading: 0 },
   ...world.pois.map((p, i) => {
     const spec = SITE_CARS[i % SITE_CARS.length];
     return {
