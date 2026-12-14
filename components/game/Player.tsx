@@ -6,6 +6,7 @@ import { useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
+import { drive } from "./vehicles";
 import { POI_DOOR_OFFSET, crowd, interactables, live, touch } from "./shared";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, type HumanHandle } from "./Human";
@@ -58,6 +59,7 @@ export default function Player() {
   const { rapier, world: physics } = useRapier();
   const { camera, gl } = useThree();
   const yaw = useRef(0);
+  const wasDriving = useRef(false);
   const pitch = useRef(SELFIE ? -0.1 : 0.35);
   const facing = useRef(Math.PI);
   const camDist = useRef(CAM_DIST);
@@ -113,6 +115,32 @@ export default function Player() {
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
       yaw.current = 0;
       useGame.getState().clearTeleport();
+    }
+
+    // In a car, the car drives the camera and the streaming position; the player rides along hidden.
+    const inCar = useGame.getState().driving;
+    if (inCar) {
+      if (!wasDriving.current) {
+        wasDriving.current = true;
+        b.setEnabled(false);
+        if (model.current) model.current.visible = false;
+        if (useGame.getState().nearby) useGame.getState().setNearby(null);
+      }
+      return;
+    }
+    if (wasDriving.current) {
+      // Step out on the driver's (left) side, facing the way the car faces.
+      wasDriving.current = false;
+      const left = new THREE.Vector3(Math.cos(drive.yaw), 0, -Math.sin(drive.yaw));
+      b.setEnabled(true);
+      b.setTranslation({ x: drive.pos.x + left.x * 2, y: drive.pos.y + 1.2, z: drive.pos.z + left.z * 2 }, true);
+      b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      yaw.current = drive.yaw + Math.PI;
+      facing.current = drive.yaw;
+      if (model.current) model.current.visible = true;
+      const persp = camera as THREE.PerspectiveCamera;
+      persp.fov = 60;
+      persp.updateProjectionMatrix();
     }
 
     // Arrow keys also turn the camera, for trackpads; a drag on the right of a touch screen too.

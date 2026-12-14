@@ -32,6 +32,12 @@ type GameState = {
   chunk: [number, number];
   visited: string[];
   tod: TimeOfDay;
+  /** The car being driven, by id, or null on foot. */
+  driving: string | null;
+  /** The car close enough to get into. */
+  nearCar: string | null;
+  setDriving: (id: string | null) => void;
+  setNearCar: (id: string | null) => void;
   setTod: (t: TimeOfDay) => void;
   cycleTod: () => void;
   start: () => void;
@@ -61,6 +67,10 @@ export const useGame = create<GameState>((set) => ({
   chunk: [0, 0],
   visited: [],
   tod: "sunset",
+  driving: null,
+  nearCar: null,
+  setDriving: (driving) => set({ driving }),
+  setNearCar: (nearCar) => set({ nearCar }),
   setTod: (tod) => set({ tod }),
   cycleTod: () => set((s) => ({ tod: TIMES[(TIMES.indexOf(s.tod) + 1) % TIMES.length] })),
   start: () => set({ started: true }),

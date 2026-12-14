@@ -14,3 +14,4 @@ __pycache__
 
 # Poly Haven downloads (raw, fetched by scripts/fetch-polyhaven.py)
 .cache
+public/models/*.raw.glb

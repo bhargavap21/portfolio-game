@@ -6,6 +6,7 @@ import { useGame } from "@/lib/store";
 import Resume from "@/components/Resume";
 import { CHUNK, interactables } from "./shared";
 import TouchControls from "./TouchControls";
+import DriveHud from "./DriveHud";
 import credits from "./credits.json";
 
 function Intro() {
@@ -157,6 +158,7 @@ export const SHORTCUTS: [string, string][] = [
   ["R", "Open the full resume"],
   ["C", "Camera: close or wide"],
   ["T", "Time of day: day, sunset, night"],
+  ["F", "Get in or out of a car (driving keys show while you drive)"],
   ["I", "Credits: where every asset comes from"],
   ["H", "This help"],
   ["Esc", "Close, or pause"],
@@ -209,7 +211,9 @@ function Credits() {
     <Overlay title="Credits" wide>
       <p className="credits-note">
         Scanned skies, surfaces, facades, trees and props from <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>{" "}
-        (CC0), rebuilt and baked in Blender for the browser. People and their clips from Adobe Mixamo. Everything else is
+        (CC0), rebuilt and baked in Blender for the browser. The cars are by Daniel Zhabotinsky on{" "}
+        <a href="https://sketchfab.com/DanielZhabotinsky" target="_blank" rel="noreferrer">Sketchfab</a> (CC BY 4.0), adapted
+        for the game. People and their clips from Adobe Mixamo. Everything else is
         modelled by the scripts in the repo.
       </p>
       <ul className="credits">
@@ -364,6 +368,8 @@ export default function Hud() {
   const visited = useGame((s) => s.visited);
   const overlay = useGame((s) => s.overlay);
   const tod = useGame((s) => s.tod);
+  const driving = useGame((s) => s.driving);
+  const nearCar = useGame((s) => s.nearCar);
   const cycleTod = useGame((s) => s.cycleTod);
   const total = world.pois.length;
 
@@ -390,17 +396,23 @@ export default function Hud() {
           {tod[0].toUpperCase() + tod.slice(1)}
         </button>
       </div>
-      {nearby && !openRef && !overlay && (
+      {!driving && nearCar && !nearby && !openRef && !overlay && (
+        <div className="hud-prompt">
+          Press <span className="key">F</span> to drive
+        </div>
+      )}
+      <DriveHud />
+      {!driving && nearby && !openRef && !overlay && (
         <div className="hud-prompt">
           Press <span className="key">E</span> or step onto the marker to read {nearby.title}
         </div>
       )}
-      {!nearby && nearNpc != null && !talking && !openRef && !overlay && (
+      {!driving && !nearby && nearNpc != null && !talking && !openRef && !overlay && (
         <div className="hud-prompt">
           Press <span className="key">E</span> to talk
         </div>
       )}
-      <div className="hud-help">
+      <div className="hud-help" hidden={!!driving}>
         WASD move · Shift run · E read / talk · <span className="key">M</span> map · <span className="key">J</span> journal ·{" "}
         <span className="key">T</span> time · <span className="key">H</span> all keys
       </div>
