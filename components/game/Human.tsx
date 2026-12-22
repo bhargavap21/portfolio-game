@@ -456,7 +456,12 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     return { mixer, idle, walk, run, sprint, start, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
   }, [body, animations]);
 
-  useEffect(() => () => void rig.mixer.stopAllAction(), [rig]);
+  // Strict mode (`npm run dev`) runs this cleanup once right after mount and keeps the memoised rig, so
+  // the locomotion clips have to start here too, or everyone stands in a T-pose.
+  useEffect(() => {
+    for (const a of [rig.idle, rig.walk, rig.run, rig.sprint]) a?.play();
+    return () => void rig.mixer.stopAllAction();
+  }, [rig]);
   // The player's body, for playtests that check it stays on its capsule.
   useEffect(() => {
     if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body, __playerRig: rig });
