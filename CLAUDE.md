@@ -43,6 +43,8 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Neighborhood.tsx` | Neighbour houses, driveways and hedges on the residential blocks round the house |
 | `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
+| `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
+| `components/game/Shopfronts.tsx`, `RoadMarkings.tsx` | Ground-floor shops on street walls (generic trades only), road paint and crossings |
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
@@ -61,6 +63,11 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
   that guard when touching mouse look, or the camera flips and WASD "teleports" the player.
 - **Skinned meshes** need `SkeletonUtils.clone` (a plain clone shares the skeleton) and
   `frustumCulled = false`. Bone names are prefix-stripped by `blender/people.py` so any clip fits any body.
+- **Mesh compression moves a prop's size and height into its node transform** (positions are stored in -1..1).
+  Anything that takes geometry out of a GLB must keep that transform; `partsOf` in `Props.tsx` does. Losing it
+  draws the prop at the wrong scale and half underground, which is easy to miss.
+- **glTF blended materials load with `depthWrite` off.** Turning one into a cut-out (leaves) needs it back on.
+- **Shader edits that redefine `texture2D`** must wrap single chunks: three reads its own lookup tables with it.
 - **Don't recolour or re-key shared materials per instance**: props and facades share them city-wide.
 - **The house plan lives twice**: `blender/house.py` (what you see) and `components/game/house.ts`
   (what you collide with). Move a wall in one, move it in the other.

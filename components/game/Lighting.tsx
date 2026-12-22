@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGame, type TimeOfDay } from "@/lib/store";
 import { live, MOBILE } from "./shared";
+import { inHouse } from "./house";
+import { roomAt } from "./sites";
 import { RAMPS, atmos, clockLabel, moonDirection, ramp, stepAtmosphere, sunDirection, weatherLabel } from "./atmosphere";
 
 /**
@@ -22,6 +24,12 @@ const glowing = new Map<THREE.MeshStandardMaterial, number>();
 export function registerGlow(m: THREE.MeshStandardMaterial, base = m.emissiveIntensity) {
   glowing.set(m, base);
   m.emissiveIntensity = base * mood.current.windows;
+}
+
+/** Light through leaves: follows the daylight, so crowns don't glow at night. */
+const foliage = new Map<THREE.MeshStandardMaterial, number>();
+export function registerFoliage(m: THREE.MeshStandardMaterial) {
+  foliage.set(m, m.emissiveIntensity);
 }
 
 /** Lamp bulbs: dim by day, bright after dark. */
@@ -239,7 +247,7 @@ function compute() {
 
   // Key light: the sun, or the moon once the sun is down. Both are near zero where they hand over.
   const sunK = sunI * (1 - 0.9 * w.gloom) * (1 - 0.25 * w.cover);
-  const moonK = 0.5 * night * (1 - 0.85 * w.cover);
+  const moonK = 0.9 * night * (1 - 0.85 * w.cover);
   if (sunK >= moonK) {
     L.key.copy(L.sun);
     L.keyColor.copy(uniforms.uSunColor.value).lerp(GREY, w.gloom * 0.5);
@@ -323,6 +331,7 @@ export default function Lighting({ shadowSize = 2048 }: { shadowSize?: number })
     };
   }, [scene, env]);
 
+  const indoors = useRef(0);
   const last = useRef({ sun: new THREE.Vector3(0, -2, 0), cover: -1, gloom: -1, mist: -1, t: -99, windows: -1, lamps: -1, clock: "", weather: "", phase: "" });
 
   useFrame((_, delta) => {
@@ -337,12 +346,16 @@ export default function Lighting({ shadowSize = 2048 }: { shadowSize?: number })
       fog.near = L.fogNear;
       fog.far = L.fogFar;
     }
+    // Rooms have their own lamps, and sky light ignores roofs: turn it down while you are in one.
+    const inside = roomAt(live.pos.x, live.pos.z) || inHouse(live.pos.x, live.pos.z) ? 1 : 0;
+    indoors.current += (inside - indoors.current) * Math.min(1, dt * 2.5);
+    const open = 1 - 0.6 * indoors.current;
     if (hemi.current) {
       hemi.current.color.copy(L.hemiSky);
       hemi.current.groundColor.copy(L.hemiGround);
-      hemi.current.intensity = L.hemiI;
+      hemi.current.intensity = L.hemiI * open;
     }
-    scene.environmentIntensity = L.env;
+    scene.environmentIntensity = L.env * (1 - 0.3 * indoors.current);
     gl.toneMappingExposure = L.exposure;
 
     const p = last.current;
@@ -367,6 +380,9 @@ export default function Lighting({ shadowSize = 2048 }: { shadowSize?: number })
       p.mist = w.mist;
       p.t = live.t;
     }
+
+    const through = THREE.MathUtils.clamp(L.e * 3 + 0.15, 0, 1) * (1 - 0.6 * w.gloom);
+    foliage.forEach((base, mt) => (mt.emissiveIntensity = base * through));
 
     // Lamps and windows, only when they change enough to see.
     const m = mood.current;

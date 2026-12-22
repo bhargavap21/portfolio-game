@@ -87,7 +87,7 @@ def build(style, rng):
     sill = flat("sill", (0.62, 0.6, 0.56), rough=0.75)
     dark = flat("glass_dark", (0.04, 0.05, 0.07), rough=0.05, metal=0.3)
     blind = flat("glass_blind", (0.55, 0.52, 0.45), rough=0.6)
-    curtain = flat("glass_curtain", (0.45, 0.18, 0.15), rough=0.8)
+    curtain = flat("glass_curtain", (0.36, 0.33, 0.29), rough=0.8)
     # Lit rooms differ: warm lamps, cool screens, a TV's blue.
     lit_warm = flat("glass_lit", (1.0, 0.8, 0.5), rough=0.3, emit=(1.0, 0.72, 0.42), emit_strength=3.0)
     lit_cool = flat("glass_lit2", (0.9, 0.92, 1.0), rough=0.3, emit=(0.85, 0.9, 1.0), emit_strength=2.4)

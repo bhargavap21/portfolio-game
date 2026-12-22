@@ -183,16 +183,20 @@ def wall(group, axis, fixed, a0, a1, y0, y1, openings, layers):
     for off, th, mat, ext in layers:
         c = fixed + off
         lo, hi = a0 - ext, a1 + ext
-        cuts = sorted(o for o in openings if o[1] > lo and o[0] < hi)
-        edges = [lo] + [v for o in cuts for v in (o[0], o[1])] + [hi]
-        for i in range(0, len(edges), 2):
-            if edges[i + 1] - edges[i] > 1e-3:
-                _piece(group, axis, c, th, edges[i], edges[i + 1], y0, y1, mat)
-        for (o0, o1, ob, ot) in cuts:
-            if ob - y0 > 1e-3:
-                _piece(group, axis, c, th, o0, o1, y0, ob, mat)
-            if y1 - ot > 1e-3:
-                _piece(group, axis, c, th, o0, o1, ot, y1, mat)
+        cuts = [o for o in openings if o[1] > lo and o[0] < hi]
+        # Column by column between every opening's edges, so windows stacked over each other (one per
+        # floor, same span) each get their own hole instead of being filled in by the other's wall.
+        edges = sorted({lo, hi, *(min(max(v, lo), hi) for o in cuts for v in o[:2])})
+        for e0, e1 in zip(edges, edges[1:]):
+            if e1 - e0 <= 1e-3:
+                continue
+            mid, y = (e0 + e1) / 2, y0
+            for ob, ot in sorted((o[2], o[3]) for o in cuts if o[0] < mid < o[1]):
+                if ob - y > 1e-3:
+                    _piece(group, axis, c, th, e0, e1, y, ob, mat)
+                y = max(y, ot)
+            if y1 - y > 1e-3:
+                _piece(group, axis, c, th, e0, e1, y, y1, mat)
 
 
 def _piece(group, axis, c, th, a0, a1, y0, y1, mat):
@@ -422,7 +426,7 @@ def _gable_roof(group, cx, cz, half, length, eave, rise, ridge_axis, mats, mat_k
             o.rotation_euler = (side * ang, 0, 0)
         else:
             o = box("roof", (slope, 2 * length, 0.12), B(cx + side * half / 2, eave + rise / 2 + 0.06, cz), mats[mat_key])
-            o.rotation_euler = (0, -side * ang, 0)
+            o.rotation_euler = (0, side * ang, 0)
         put(group, o)
     if ridge_axis == "x":
         gbox(group, "ridge", cx - length, cx + length, eave + rise + 0.02, eave + rise + 0.2, cz - 0.15, cz + 0.15, mats["trim_dark"])

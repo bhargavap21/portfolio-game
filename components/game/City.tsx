@@ -9,10 +9,11 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks, residentialChunks } from "./shared";
 import Props, { STREET, type Placement, type PropName } from "./Props";
-import { dashTexture, windowGlowTexture, windowTexture } from "./textures";
 import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
 import StreetLights from "./StreetLights";
+import Shopfronts, { SHOP_DEPTH, SHOP_H, SHOP_KINDS, type Shop } from "./Shopfronts";
+import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
 /* ---------- Deterministic chunk layout ---------- */
 
@@ -37,7 +38,7 @@ export const NEIGHBOUR_SIZE: Record<NeighbourKind, { w: number; d: number; shift
 /** Front yard depth, from the house front to the edge of the pavement. */
 export const FRONT_YARD = 6;
 
-export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; homes: Neighbour[]; props: Partial<Record<PropName, Placement[]>> };
+export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; homes: Neighbour[]; shops: Shop[]; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
 
@@ -140,6 +141,10 @@ export function chunkData(cx: number, cz: number): ChunkData {
   put("TrafficLight", { x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
 
   // Facades: air conditioners, fire escapes, shutters, lamps, and rubbish at the foot of the wall.
+  // The two walls that face the street get shops on most buildings, from their own random stream so the
+  // rest of the layout doesn't shift.
+  const shops: Shop[] = [];
+  const sr = mulberry32(hash2(cx, cz, world.seed + 101));
   for (const b of buildings) {
     const faces = [
       { nx: 1, nz: 0, len: b.d, cx: b.x + b.w / 2, cz: b.z },
@@ -150,15 +155,27 @@ export function chunkData(cx: number, cz: number): ChunkData {
     let escape = b.h > 15 && r() < 0.45;
     for (const f of faces) {
       const rot = Math.atan2(f.nx, f.nz);
+      const onStreet = f.nx * (b.x - ox) + f.nz * (b.z - oz) > 0;
+      const shopping = onStreet && sr() < 0.7;
+      if (shopping) {
+        const n = Math.max(1, Math.round((f.len - 0.6) / 4.2));
+        const w = (f.len - 0.6) / n;
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) * w - (f.len - 0.6) / 2;
+          shops.push({ x: f.cx - f.nz * t, z: f.cz + f.nx * t, rot, w, kind: Math.floor(sr() * SHOP_KINDS) });
+        }
+      }
       const wall = (t: number, y: number, out = 0.01) => ({ x: f.cx - f.nz * t + f.nx * out, z: f.cz + f.nx * t + f.nz * out, rot, y });
       const floors = Math.max(1, Math.floor((b.h - 5) / 3.5));
       const nAc = Math.floor(r() * 4);
-      for (let k = 0; k < nAc; k++) put(r() < 0.6 ? "ACUnit" : "ACUnitRust", wall((r() - 0.5) * (f.len - 2), 3.4 + Math.floor(r() * floors) * 3.5));
-      if (escape && f.len > 9) {
+      // Air conditioners sit under upstairs windows, above any shop sign.
+      for (let k = 0; k < nAc; k++) put(r() < 0.6 ? "ACUnit" : "ACUnitRust", wall((r() - 0.5) * (f.len - 2), 4.1 + Math.floor(r() * floors) * 3.5));
+      if (escape && f.len > 9 && !shopping) {
         put("FireEscape", wall((r() - 0.5) * (f.len - 8), 0.12));
         escape = false;
         continue;
       }
+      if (shopping) continue;
       if (r() < 0.35 && f.len > 6) put(r() < 0.5 ? "RollerDoor" : "RollerDoorGraffiti", wall((r() - 0.5) * (f.len - 4), 0.1));
       if (r() < 0.3) put("WallLamp", wall((r() - 0.5) * (f.len - 2), 2.6));
       if (r() < 0.15) put("SecurityCam", wall(f.len / 2 - 0.4, 3.2));
@@ -183,7 +200,7 @@ export function chunkData(cx: number, cz: number): ChunkData {
     for (let k = 0; k < 2; k++) put("PicnicTable", { x: ox + (r() - 0.5) * 20, z: oz + (r() - 0.5) * 20, rot: r() * 6.28 });
     for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put("Planter", { x: ox + px * (BLOCK / 2 - 2), z: oz + pz * (BLOCK / 2 - 2), rot: Math.atan2(px, pz) });
   }
-  const data = { buildings, trees, park, homes, props };
+  const data = { buildings, trees, park, homes, shops, props };
   cache.set(key, data);
   return data;
 }
@@ -265,8 +282,6 @@ function useMaterials() {
   const facadeTex = useFacadeTextures();
   const ground = useGroundTextures();
   return useMemo(() => {
-    void windowTexture;
-    void windowGlowTexture;
     const facades = TONES.map(({ style, tint }) => {
       const t = facadeTex[style];
       return new THREE.MeshStandardMaterial({
@@ -306,16 +321,55 @@ function useMaterials() {
         ...extra,
       });
     };
-    const asphalt = wetten(surface("asphalt", CHUNK, 5), PUDDLES.asphalt);
+    const asphalt = wetten(untile(surface("asphalt", CHUNK, 5), 5), PUDDLES.asphalt);
     const sidewalk = wetten(surface("sidewalk", BLOCK + 3, 3.2), PUDDLES.sidewalk);
-    const grass = wetten(surface("grass", BLOCK, 3), PUDDLES.grass);
-    const dash = new THREE.MeshStandardMaterial({ map: dashTexture(), color: "#b8ab86", opacity: 0.7, transparent: true, roughness: 0.9, depthWrite: false });
-    const trunk = new THREE.MeshStandardMaterial({ color: "#5a3d2b" });
-    const leaves = new THREE.MeshStandardMaterial({ color: "#3e6b35", flatShading: true });
-    return { facades, roof, asphalt, sidewalk, grass, dash, trunk, leaves };
+    const grass = wetten(untile(surface("grass", BLOCK, 3), 3), PUDDLES.grass);
+    // The scan is late-summer straw; pull it to a watered lawn.
+    grass.color.setRGB(0.55, 0.92, 0.42, THREE.LinearSRGBColorSpace);
+    const paint = markingsMaterial();
+    return { facades, roof, asphalt, sidewalk, grass, paint };
   }, [facadeTex, ground]);
 }
 type Mats = ReturnType<typeof useMaterials>;
+
+/**
+ * Break up a tiled ground scan: sample it by world position (so it runs on across chunk edges), and in
+ * patches a few metres wide use the same scan turned a quarter and shifted. Long cracks no longer repeat
+ * side by side down every street.
+ */
+function untile(m: THREE.MeshStandardMaterial, metres: number) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xz;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "void main() {",
+        `varying vec2 vGround;
+        vec2 gUvA; vec2 gUvB; float gMix;
+        float gHash(vec2 p) { p = fract(p * vec2(223.3, 751.7)); p += dot(p, p + 27.4); return fract(p.x * p.y); }
+        float gNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y); }
+        void main() {
+          gUvA = vec2(vGround.x, -vGround.y) / ${metres.toFixed(2)};
+          gUvB = (vec2(vGround.y, vGround.x) + 4096.0) / ${(metres * 1.23).toFixed(2)};
+          gMix = smoothstep(0.44, 0.56, gNoise((vGround + 4096.0) / ${(metres * 0.9).toFixed(2)}) + (gNoise((vGround + 4096.0) * 2.3) - 0.5) * 0.25);`,
+      );
+    // Only the surface maps: three also looks up its own tables (the specular LUT) with texture2D.
+    for (const chunk of ["map_fragment", "roughnessmap_fragment", "metalnessmap_fragment", "normal_fragment_maps", "aomap_fragment"]) {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        `#include <${chunk}>`,
+        `#undef texture2D
+        #define texture2D(s, uv) mix(texture(s, gUvA), texture(s, gUvB), gMix)
+        #include <${chunk}>
+        #undef texture2D
+        #define texture2D texture`,
+      );
+    }
+  };
+  m.customProgramCacheKey = () => `untile${metres}`;
+  return m;
+}
 
 /** Street grime: walls darken toward the pavement, as real ones do (splash, soot, damp). */
 export function groundGrime(m: THREE.MeshStandardMaterial) {
@@ -376,15 +430,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
         scale={[BLOCK - (data.park ? 1 : 0), 0.04, BLOCK - (data.park ? 1 : 0)]}
         receiveShadow
       />
-      {/* Lane dashes on this chunk's +x and +z roads. */}
-      <mesh geometry={plane} material={mats.dash} rotation-x={-Math.PI / 2} position={[ox + CHUNK / 2, 0.02, oz]} scale={[0.25, CHUNK, 1]} />
-      <mesh
-        geometry={plane}
-        material={mats.dash}
-        rotation={[-Math.PI / 2, 0, Math.PI / 2]}
-        position={[ox, 0.02, oz + CHUNK / 2]}
-        scale={[0.25, CHUNK, 1]}
-      />
+      <mesh geometry={markingsGeometry()} material={mats.paint} position={[ox, 0.012, oz]} receiveShadow />
     </>
   );
 
@@ -409,6 +455,14 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
           <CuboidCollider args={[BLOCK / 2, 0.055, BLOCK / 2]} position={[ox, 0.055, oz]} />
           {data.buildings.map((b, i) => (
             <CuboidCollider key={i} args={[b.w / 2, b.h / 2, b.d / 2]} position={[b.x, b.h / 2, b.z]} />
+          ))}
+          {data.shops.map((s, i) => (
+            <CuboidCollider
+              key={`s${i}`}
+              args={[s.w / 2, SHOP_H / 2, SHOP_DEPTH / 2]}
+              position={[s.x + (Math.sin(s.rot) * SHOP_DEPTH) / 2, SHOP_H / 2 + 0.11, s.z + (Math.cos(s.rot) * SHOP_DEPTH) / 2]}
+              rotation={[0, s.rot, 0]}
+            />
           ))}
           {data.trees.map((t, i) => (
             <CuboidCollider key={`t${i}`} args={[0.25 * t.s, 1.5 * t.s, 0.25 * t.s]} position={[t.x, 1.5 * t.s, t.z]} />
@@ -459,6 +513,7 @@ export default function City() {
     }
   }
 
+  const shops = useMemo(() => list.flatMap((c) => chunkData(c.cx, c.cz).shops), [chunk[0], chunk[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const placements = useMemo(() => {
     const out: Partial<Record<PropName, Placement[]>> = { Tree: [] };
     for (const c of list) {
@@ -478,6 +533,7 @@ export default function City() {
   return (
     <>
       <Props placements={placements} />
+      <Shopfronts shops={shops} />
       <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
       {list.map((c) => (
         <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 
 import street from "./street-props.json";
-import { registerLamp } from "./Lighting";
+import { registerFoliage, registerLamp } from "./Lighting";
 
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
 export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
@@ -15,10 +15,22 @@ const fileOf = (name: string) => (name === "Tree" ? "/models/trees.glb" : name i
 
 export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
 
-/** Flatten a prop's node into its meshes, each with its transform relative to the prop's root. */
+/**
+ * Flatten a prop's node into its meshes, each with its transform relative to the prop's root.
+ *
+ * In street.glb and interior.glb the node is the mesh, and mesh compression stores its real size and
+ * height in the node's own transform (positions are packed into -1..1). Dropping that transform drew
+ * every one of those props at the wrong scale and half sunk into the ground, so keep it and undo only
+ * the props' preview spacing, which is along x (each prop is centred on its own x when it's built).
+ */
 export function partsOf(root: THREE.Object3D): Part[] {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert();
+  // A prop with several materials loads as a group holding the same transform.
+  if ((root as THREE.Mesh).isMesh || root.scale.x !== 1) {
+    const box = new THREE.Box3().setFromObject(root);
+    inv.makeTranslation(-(box.min.x + box.max.x) / 2, 0, 0);
+  }
   const out: Part[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -30,13 +42,17 @@ export function partsOf(root: THREE.Object3D): Part[] {
     // Baked leaf cards: cut out, two-sided, never sorted as transparent.
     if (material.name === "Leaves") {
       material.transparent = false;
+      material.depthWrite = true; // the glTF loader turns it off for blended materials: things behind showed through
       material.alphaTest = 0.25;
       material.side = THREE.DoubleSide;
-      material.color.set("#e2f0c8");
+      // The bake is a dark grey-green (self-shadowed in Cycles); bring it up to real foliage.
+      material.color.setRGB(2.5, 3.8, 1.5, THREE.LinearSRGBColorSpace);
       // A little light through the leaves, so the shaded underside isn't a black cut-out.
       material.emissive.set("#ffffff");
       material.emissiveMap = material.map;
-      material.emissiveIntensity = 0.12;
+      material.emissive.setRGB(0.55, 0.9, 0.3, THREE.LinearSRGBColorSpace);
+      material.emissiveIntensity = 0.18;
+      registerFoliage(material);
       // Mipmaps average alpha away, so far trees go bald. Scale alpha up with the mip level (Golus).
       material.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace(
@@ -48,7 +64,7 @@ export function partsOf(root: THREE.Object3D): Part[] {
           #endif
           // Fade the crown out right in front of the camera, so a tree between you and the camera
           // turns to a few leaves instead of a wall of them.
-          diffuseColor.a *= smoothstep(2.0, 9.0, length(vViewPosition));
+          diffuseColor.a *= smoothstep(2.5, 8.0, length(vViewPosition));
           #include <alphatest_fragment>`,
         );
       };
@@ -57,7 +73,7 @@ export function partsOf(root: THREE.Object3D): Part[] {
       material.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace(
           "#include <alphatest_fragment>",
-          `{ float k = smoothstep(1.5, 6.0, length(vViewPosition));
+          `{ float k = smoothstep(2.0, 5.5, length(vViewPosition));
              float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
              if (n > k) discard; }
           #include <alphatest_fragment>`,
