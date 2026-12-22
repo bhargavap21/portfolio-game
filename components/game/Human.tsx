@@ -16,8 +16,8 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
  */
 export const HUMANS: string[] = ["ch31", "ch01", "ch23", "ch33", "ch42"];
 /**
- * The player: Ch42 re-skinned from Bhargava's photo by blender/player.py (face, skin tone, white tee,
- * dark hair). Scaled to 5'9" (1.753 m, top of the head without hair) and a slim 148 lb build.
+ * The player: Ch42 re-made from Bhargava's photos by blender/player.py (head shape, face, skin tone,
+ * curly hair, ear studs, white tee). Scaled to 5'9" (1.753 m, top of the head without hair) and a slim 148 lb build.
  */
 export const PLAYER = "player";
 const PLAYER_MESH_HEIGHT = 1.764; // Ch42's body, crown to sole, in the GLB

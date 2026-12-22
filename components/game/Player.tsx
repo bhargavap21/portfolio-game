@@ -21,9 +21,11 @@ preloadHumans();
 const WALK = 3.4;
 const RUN = 6.8;
 const JUMP = 6.5;
-// `?selfie` pulls the camera in close and low, for looking at the player's face in playtests.
-const SELFIE = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("selfie");
-const CAM_DIST = SELFIE ? 1.5 : 7;
+// `?selfie` pulls the camera in close and low, for looking at the player's face in playtests;
+// `?selfie=0.6` sets how close, in metres.
+const SELFIE_Q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("selfie") : null;
+const SELFIE = SELFIE_Q !== null;
+const CAM_DIST = SELFIE ? Number(SELFIE_Q) || 1.5 : 7;
 const INTERACT_RADIUS = 3.2;
 const TALK_RADIUS = 2.4;
 const SIT_RADIUS = 1.6;
