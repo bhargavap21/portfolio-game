@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { world, resolveRef } from "@/lib/content";
-import type { Interactable } from "@/lib/store";
+import type { Interactable, Interaction } from "@/lib/store";
 
 /** Live player state, written every frame by Player and read by anything that streams or reacts. */
 export const live = {
@@ -19,11 +19,12 @@ export const chunkOf = (x: number, z: number): [number, number] => [Math.round(x
 /** The entrance marker sits in front of each POI building, on its +z side. */
 export const POI_DOOR_OFFSET = 14;
 
-export const DESK: Interactable = { id: "home", title: "the resume on your desk", ref: "resume", x: -3, z: -1.6 };
+export const DESK: Interactable = { kind: "read", id: "home", title: "the resume on your desk", ref: "resume", x: -3, z: -1.6 };
 
 export const interactables: Interactable[] = [
   DESK,
   ...world.pois.map((p) => ({
+    kind: "read" as const,
     id: p.id,
     title: resolveRef(p.ref)?.heading ?? p.title,
     ref: p.ref,
@@ -31,6 +32,20 @@ export const interactables: Interactable[] = [
     z: p.position[2] + POI_DOOR_OFFSET,
   })),
 ];
+
+/** Rendered world objects register targets for the lifetime of their streamed chunk. */
+export const streetInteractions = new Map<string, Interaction>();
+
+export function registerInteraction(target: Interaction) {
+  streetInteractions.set(target.id, target);
+  return () => {
+    if (streetInteractions.get(target.id) === target) streetInteractions.delete(target.id);
+  };
+}
+
+export const interactionRadius = (target: Interaction) => target.kind === "read" ? 3.2 : target.kind === "door" ? 2.15 : 2.05;
+export const HOME_PARKING = { x: -8.4, z: 10.6 };
+export const HOME_BENCH = { x: 3.8, z: 8.4, rot: 0 };
 
 /** Chunks that hold a hand-placed site keep a park instead of procedural buildings. */
 export const reservedChunks = new Set<string>([

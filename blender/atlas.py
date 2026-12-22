@@ -82,6 +82,52 @@ def bake_atlas(objs, name, res=2048, ao_distance=1.0, samples=32):
     return mesh
 
 
+def share_prop_atlas(meshes, res):
+    """Pack the baked street props into a shared base-color and roughness material."""
+    columns = 4
+    rows = 2
+    pad = 8
+    stride = res + 2 * pad
+    width, height = columns * stride, rows * stride
+    albedo = np.zeros((height, width, 4), dtype=np.float32)
+    roughness = np.zeros_like(albedo)
+    albedo[..., 3] = roughness[..., 3] = 1.0
+
+    for index, mesh in enumerate(meshes):
+        x, y = (index % columns) * stride, (index // columns) * stride
+        material = mesh.data.materials[0]
+        nodes = material.node_tree.nodes
+        bsdf = nodes["Principled BSDF"]
+        color_image = bsdf.inputs["Base Color"].links[0].from_node.image
+        roughness_image = bsdf.inputs["Roughness"].links[0].from_node.inputs["Color"].links[0].from_node.image
+        for atlas, tile in ((albedo, color_image), (roughness, roughness_image)):
+            atlas[y:y + stride, x:x + stride] = np.pad(
+                pixels(tile), ((pad, pad), (pad, pad), (0, 0)), mode="edge"
+            )
+
+        for loop in mesh.data.uv_layers.active.data:
+            u, v = loop.uv
+            loop.uv = ((x + pad + u * res) / width, (y + pad + v * res) / height)
+
+    # Reuse the same shader and texture channels as the individual baked bodies.
+    shared = meshes[0].data.materials[0].copy()
+    shared.name = "StreetFurniture_baked"
+    bsdf = shared.node_tree.nodes["Principled BSDF"]
+    color_node = bsdf.inputs["Base Color"].links[0].from_node
+    roughness_node = bsdf.inputs["Roughness"].links[0].from_node.inputs["Color"].links[0].from_node
+    for name, node, data, non_color in (
+        ("street_furniture_albedo", color_node, albedo, False),
+        ("street_furniture_roughness", roughness_node, roughness, True),
+    ):
+        img = new_image(name, (width, height), non_color=non_color)
+        set_pixels(img, data)
+        img.pack()
+        node.image = img
+
+    for mesh in meshes:
+        mesh.data.materials[0] = shared
+
+
 def export_glb(path, objs):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:

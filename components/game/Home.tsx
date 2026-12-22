@@ -1,17 +1,41 @@
 "use client";
-import { useEffect, useRef } from "react";
-import { useGLTF } from "@react-three/drei";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { useGLTF, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
-import { DESK, live } from "./shared";
+import { DESK, HOME_PARKING, live } from "./shared";
+import { useStreetMaterials } from "./City";
 import Marker from "./Marker";
+import InteractiveDoor from "./InteractiveDoor";
 
 const W = 12; // x
 const D = 10; // z
 const H = 3.6;
 const T = 0.3;
 const DOOR = 2.2;
+const FLOOR = 0.2;
+const FLOOR_MAPS = ["color", "normal", "roughness"].map((name) => `/textures/interior/floor-${name}.webp`);
+
+function InteriorFloor() {
+  const [map, normalMap, roughnessMap] = useTexture(FLOOR_MAPS);
+  useLayoutEffect(() => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    for (const texture of [map, normalMap, roughnessMap]) {
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(W / 3.2, D / 2.6);
+      texture.anisotropy = 8;
+      texture.needsUpdate = true;
+    }
+  }, [map, normalMap, roughnessMap]);
+  return (
+    <mesh rotation-x={-Math.PI / 2} position-y={FLOOR} receiveShadow>
+      <planeGeometry args={[W - 0.02, D - 0.02]} />
+      <meshStandardMaterial map={map} normalMap={normalMap} roughnessMap={roughnessMap} roughness={0.9} />
+    </mesh>
+  );
+}
+
 
 function Wall({ pos, size }: { pos: [number, number, number]; size: [number, number, number] }) {
   return <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} position={pos} />;
@@ -50,6 +74,7 @@ useGLTF.preload("/models/home.glb");
 
 /** The player's house: walk in, sit at the desk, read the resume. */
 export default function Home() {
+  const { asphalt } = useStreetMaterials();
   const roof = useRef<THREE.Object3D | null>(null);
 
   // Cut the roof away while the player is inside, so the camera can see in.
@@ -72,6 +97,10 @@ export default function Home() {
         <meshStandardMaterial color="#b9b1a2" />
       </mesh>
 
+      <mesh rotation-x={-Math.PI / 2} position={[HOME_PARKING.x, 0.123, 12.6]} material={asphalt} receiveShadow>
+        <planeGeometry args={[3.4, 12]} />
+      </mesh>
+
       <RigidBody type="fixed" colliders={false}>
         <Wall pos={[0, H / 2, -D / 2]} size={[W, H, T]} />
         <Wall pos={[-W / 2, H / 2, 0]} size={[T, H, D]} />
@@ -89,9 +118,11 @@ export default function Home() {
         <CuboidCollider args={[1.1, 0.05, 1.0]} position={[0, 0.09, D / 2 + 0.7]} rotation={[0.11, 0, 0]} />
       </RigidBody>
 
+      <InteractiveDoor id="home-door" label="the front door" x={0} z={5} base={FLOOR} width={DOOR - 0.08} />
       <HouseModel roofRef={roof} />
-      <pointLight position={[DESK.x, 2.4, DESK.z - 1]} intensity={5} distance={7} color="#ffd9a0" />
-      <pointLight position={[5.2, 2.2, -4.3]} intensity={3} distance={6} color="#ffcf90" />
+      <InteriorFloor />
+      <pointLight position={[DESK.x, 2.4, DESK.z - 1]} intensity={7} distance={6} color="#ffe1b7" />
+      <pointLight position={[5.2, 2.2, -4.3]} intensity={6} distance={5.5} color="#ffdbad" />
 
       <Marker x={DESK.x} z={DESK.z} color="#ffb347" small />
     </group>

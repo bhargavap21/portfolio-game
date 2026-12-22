@@ -25,7 +25,7 @@ function Intro() {
           <span className="key">A</span>
           <span className="key">S</span>
           <span className="key">D</span> move · <span className="key">Shift</span> run · <span className="key">Space</span> jump · mouse
-          to look · <span className="key">E</span> read · <span className="key">M</span> map ·{" "}
+          to look · <span className="key">E</span> interact · <span className="key">M</span> map ·{" "}
           <span className="key">H</span> all keys
           <br />
           <Link href="/resume">Or skip the game and read the plain resume →</Link>
@@ -124,7 +124,8 @@ export const SHORTCUTS: [string, string][] = [
   ["Shift", "Run"],
   ["Space", "Jump"],
   ["Mouse / ← →", "Look around"],
-  ["E", "Read the site you're standing at"],
+  ["E", "Read a site, use a door, sit, or enter and exit a car"],
+  ["WASD or arrows", "Accelerate, reverse and steer. Space brakes"],
   ["M", "City map, click a site to travel there"],
   ["J", "Journal: every site, visited or not"],
   ["R", "Open the full resume"],
@@ -304,6 +305,15 @@ export default function Hud() {
   const openRef = useGame((s) => s.openRef);
   const visited = useGame((s) => s.visited);
   const overlay = useGame((s) => s.overlay);
+  const activity = useGame((s) => s.activity);
+  const notice = useGame((s) => s.interactionNotice);
+  const prompt = activity?.kind === "bench" ? "Stand up"
+    : activity?.kind === "car" ? "Exit the car"
+      : nearby?.kind === "neighbor" ? `Talk to ${nearby.name}`
+      : nearby?.kind === "door" ? nearby.prompt
+        : nearby?.kind === "bench" ? "Sit on the bench"
+          : nearby?.kind === "car" ? "Get in the car"
+            : nearby ? `Read ${nearby.title}` : null;
   const total = world.pois.length;
 
   if (!started) return <Intro />;
@@ -326,13 +336,13 @@ export default function Hud() {
           Plain resume
         </Link>
       </div>
-      {nearby && !openRef && !overlay && (
+      {prompt && !openRef && !overlay && (
         <div className="hud-prompt">
-          Press <span className="key">E</span> to read {nearby.title}
+          {notice ?? <><span className="key">E</span> {prompt}</>}
         </div>
       )}
       <div className="hud-help">
-        WASD move · Shift run · E read · <span className="key">M</span> map · <span className="key">J</span> journal ·{" "}
+        {activity?.kind === "car" ? "W/S or ↑/↓ accelerate/reverse · A/D or ←/→ steer · Space brake · E exit · " : "WASD move · Shift run · E interact · "}<span className="key">M</span> map · <span className="key">J</span> journal ·{" "}
         <span className="key">H</span> all keys
       </div>
       <Minimap />

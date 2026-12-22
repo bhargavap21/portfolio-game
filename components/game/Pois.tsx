@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { buildingGeometry, useFacadeTextures } from "./City";
+import { buildingGeometry, useFacadeTextures, useStreetMaterials } from "./City";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -9,6 +9,7 @@ import { world, type Poi } from "@/lib/content";
 import { POI_DOOR_OFFSET, live } from "./shared";
 import { useGame } from "@/lib/store";
 import Marker from "./Marker";
+import LandmarkDetails from "./LandmarkDetails";
 
 function Mat({ color, glass = false, glow = 0 }: { color: string; glass?: boolean; glow?: number }) {
   return (
@@ -52,8 +53,9 @@ function Building({ poi }: { poi: Poi }) {
       return (
         <>
           <Box p={[0, 30, 0]} s={[16, 60, 16]} color="#9fb8dc" glass />
-          <Box p={[0, 3, 8.2]} s={[10, 6, 0.4]} color={c} glow={0.6} />
-          <Box p={[0, 61, 0]} s={[10, 2, 10]} color={c} glow={0.8} />
+          <Box p={[0, 59.6, 0]} s={[16.42, 0.8, 16.42]} color="#6f7c84" />
+          <Box p={[0, 61, 0]} s={[10, 2, 10]} color="#64747b" />
+          <Box p={[0, 62.14, 0]} s={[10.22, 0.26, 10.22]} color={c} />
         </>
       );
     case "hq":
@@ -61,9 +63,10 @@ function Building({ poi }: { poi: Poi }) {
         <>
           <Box p={[0, 12, 0]} s={[22, 24, 20]} color="#e9eef2" />
           <Box p={[0, 12, 10.1]} s={[18, 20, 0.3]} color="#a9d4bd" glass />
-          <mesh position={[0, 29, 0]} rotation-x={Math.PI / 2}>
-            <torusGeometry args={[4, 0.8, 16, 48]} />
-            <Mat color={c} glow={0.9} />
+          <Box p={[0, 24.7, 0]} s={[14, 1.4, 12]} color="#647369" />
+          <mesh position={[0, 25.65, 0]} rotation-x={Math.PI / 2}>
+            <torusGeometry args={[4, 0.28, 12, 48]} />
+            <Mat color={c} />
           </mesh>
         </>
       );
@@ -84,7 +87,15 @@ function Building({ poi }: { poi: Poi }) {
     case "campus":
       return (
         <>
-          <Box p={[0, 7, 0]} s={[32, 14, 18]} color="#b5654a" />
+          <Box p={[0, 7, 0]} s={[32, 14, 18]} color="#aa806f" />
+          <Box p={[0, 0.46, 0]} s={[32.4, 0.92, 18.4]} color="#b6aa98" />
+          <Box p={[0, 13.7, 0]} s={[32.55, 0.48, 18.55]} color="#958877" />
+          <Box p={[0, 2.1, 9.15]} s={[6.1, 4.2, 0.3]} color="#938775" />
+          <Box p={[0, 1.42, 9.34]} s={[3.55, 2.84, 0.12]} color="#424b4d" glass />
+          {[-2.16, 2.16].map((x) => (
+            <Box key={x} p={[x, 1.68, 9.49]} s={[0.47, 3.36, 0.66]} color="#bbb09d" />
+          ))}
+          <Box p={[0, 3.46, 9.55]} s={[4.95, 0.33, 0.82]} color="#b4a895" />
           <Box p={[0, 15, 0]} s={[6, 30, 6]} color="#a8573e" />
           <mesh position={[0, 26, 3.05]}>
             <circleGeometry args={[2, 32]} />
@@ -97,7 +108,8 @@ function Building({ poi }: { poi: Poi }) {
       return (
         <>
           <Box p={[0, 9, 0]} s={[24, 18, 20]} color="#d8d2c4" />
-          <Box p={[0, 13, 10.1]} s={[24, 1.6, 0.2]} color={c} glow={1.2} />
+          <Box p={[0, 13, 10.1]} s={[24, 0.76, 0.35]} color="#848c8d" />
+          <Box p={[0, 13.46, 10.05]} s={[24.1, 0.12, 0.46]} color={c} />
           {[-9, -3, 3, 9].map((x) => (
             <mesh key={x} position={[x, 5, 11]} castShadow>
               <cylinderGeometry args={[0.7, 0.7, 10, 16]} />
@@ -127,10 +139,10 @@ function Building({ poi }: { poi: Poi }) {
       return (
         <>
           <Box p={[0, 5, 0]} s={[22, 10, 16]} color="#c2cad8" glass />
-          {/* Oversized keycaps on the roof, a nod to the configurator */}
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Box key={i} p={[-8.75 + i * 2.5, 11, (i % 2) * 2.5 - 1]} s={[2, 1.4, 2]} color={i % 3 ? "#f4f1ea" : c} glow={i % 3 ? 0 : 0.5} />
+          {[-6, 0, 6].map((x) => (
+            <Box key={x} p={[x, 10.26, 0]} s={[3.4, 0.52, 6.4]} color="#698393" glass />
           ))}
+          <Box p={[0, 9.75, 8.08]} s={[22.24, 0.20, 0.25]} color={c} />
         </>
       );
     default:
@@ -149,7 +161,7 @@ function Building({ poi }: { poi: Poi }) {
   }
 }
 
-function Site({ poi }: { poi: Poi }) {
+function Site({ poi, plaza }: { poi: Poi; plaza: THREE.Material }) {
   const [x, , z] = poi.position;
   const beam = useRef<THREE.Mesh>(null);
   const [labelVisible, setLabelVisible] = useState(false);
@@ -160,19 +172,19 @@ function Site({ poi }: { poi: Poi }) {
     const show = d < 90;
     if (show !== labelVisible) setLabelVisible(show);
     // Beacons fade as you arrive, so they guide from afar without blinding up close.
-    if (beam.current) (beam.current.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp((d - 25) / 120, 0.05, 0.35);
+    if (beam.current) (beam.current.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp((d - 38) / 210, 0.015, 0.22);
   });
 
   return (
     <group position={[x, 0, z]}>
       {/* Plaza */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.12} receiveShadow>
+      <mesh rotation-x={-Math.PI / 2} position-y={0.12} material={plaza} receiveShadow>
         <planeGeometry args={[36, 36]} />
-        <meshStandardMaterial color="#c9c4b8" />
       </mesh>
       <RigidBody type="fixed" colliders="cuboid">
         <Building poi={poi} />
       </RigidBody>
+      <LandmarkDetails poi={poi} />
       <mesh ref={beam} position-y={90}>
         <cylinderGeometry args={[1.4, 1.4, 180, 16, 1, true]} />
         <meshBasicMaterial color={poi.color} transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
@@ -188,10 +200,11 @@ function Site({ poi }: { poi: Poi }) {
 }
 
 export default function Pois() {
+  const { sidewalk } = useStreetMaterials();
   return (
     <>
       {world.pois.map((p) => (
-        <Site key={p.id} poi={p} />
+        <Site key={p.id} poi={p} plaza={sidewalk} />
       ))}
     </>
   );

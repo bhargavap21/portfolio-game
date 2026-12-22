@@ -1,14 +1,17 @@
 "use client";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { useGLTF } from "@react-three/drei";
+import { useGLTF, useKeyboardControls } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import { CuboidCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { mulberry32 } from "@/lib/rng";
-import { CHUNK, live } from "./shared";
+import { useGame, type Vehicle } from "@/lib/store";
+import { world } from "@/lib/content";
+import { CHUNK, HOME_PARKING, live, registerInteraction } from "./shared";
+import { driveVehicle } from "./drivePhysics";
 
 const SPAN = 8 * CHUNK; // cars loop over the central 8x8 blocks
-const COLORS = ["#d64545", "#2f6fd6", "#f2c94c", "#eeeeee", "#222222", "#27ae60", "#f2994a", "#7b61ff"];
+const COLORS = ["#903f36", "#27466a", "#8e7b47", "#e1ded6", "#29292b", "#4e5b53", "#a17f69", "#625972"];
 
 type Car = { axis: "x" | "z"; road: number; dir: 1 | -1; speed: number; phase: number; color: string };
 
@@ -19,12 +22,16 @@ function CarBody({ color }: { color: string }) {
     const src = scene.getObjectByName("Car")!;
     const c = src.clone(true);
     c.position.set(0, 0, 0);
-    const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.25 });
+    const paint = new THREE.MeshPhysicalMaterial({
+      color, metalness: 0.5, roughness: 0.28, clearcoat: 0.82, clearcoatRoughness: 0.24,
+    });
+    const glass = new THREE.MeshStandardMaterial({ color: "#26343d", metalness: 0.18, roughness: 0.18 });
     c.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
-      if (o.name.startsWith("CarPaint")) m.material = paint;
+      if (o.name === "CarPaint") m.material = paint;
+      if (o.name === "CarGlass") m.material = glass;
       if (o.name.startsWith("Headlight") || o.name.startsWith("Taillight")) {
         const mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.toneMapped = false;
@@ -63,6 +70,38 @@ function MovingCar({ car }: { car: Car }) {
   );
 }
 
+const campus = world.pois.find((poi) => poi.id === "uw");
+const parkedCars = [
+  { id: "home-car", ...HOME_PARKING, color: "#384e62" },
+  ...(campus ? [{ id: "campus-car", x: campus.position[0] - 11, z: campus.position[2] + 17, color: "#834b3b" }] : []),
+];
+
+function ParkedCar({ parking }: { parking: (typeof parkedCars)[number] }) {
+  const body = useRef<RapierRigidBody>(null);
+  const [, keys] = useKeyboardControls();
+  const { rapier, world: physics } = useRapier();
+  const bounds = useMemo(() => new rapier.Cuboid(0.93, 0.64, 2.065), [rapier]);
+  const vehicle = useMemo<Vehicle>(() => ({
+    kind: "car", id: parking.id, x: parking.x, z: parking.z, speed: 0, yaw: 0,
+  }), [parking]);
+
+  useEffect(() => registerInteraction(vehicle), [vehicle]);
+
+  useFrame((_, delta) => {
+    const b = body.current;
+    const { activity, overlay, openRef } = useGame.getState();
+    if (!b || activity !== vehicle || overlay || openRef) return;
+    driveVehicle(vehicle, keys(), delta, physics, bounds, b, rapier.QueryFilterFlags.EXCLUDE_SENSORS);
+  });
+
+  return (
+    <RigidBody ref={body} type="kinematicPosition" colliders={false} position={[parking.x, 0.01, parking.z]}>
+      <CuboidCollider args={[0.95, 0.69, 2.1]} position={[0, 0.75, 0]} />
+      <CarBody color={parking.color} />
+    </RigidBody>
+  );
+}
+
 export default function Traffic({ count = 18 }: { count?: number }) {
   const cars = useMemo(() => {
     const r = mulberry32(99);
@@ -77,6 +116,7 @@ export default function Traffic({ count = 18 }: { count?: number }) {
   }, [count]);
   return (
     <>
+      {parkedCars.map((parking) => <ParkedCar key={parking.id} parking={parking} />)}
       {cars.map((c, i) => (
         <MovingCar key={i} car={c} />
       ))}

@@ -1,21 +1,22 @@
 "use client";
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { BLOCK, CHUNK, ROAD, chunkOf, live, reservedChunks } from "./shared";
-import Props, { type Placement, type PropName } from "./Props";
-import { dashTexture, surfaceTexture, windowGlowTexture, windowTexture } from "./textures";
+import { BLOCK, CHUNK, HOME_BENCH, ROAD, chunkOf, live, registerInteraction, reservedChunks } from "./shared";
+import Props, { type PropPlacements } from "./Props";
+import StreetTrees, { type StreetTreePlacement } from "./StreetTrees";
+import { grassTexture } from "./textures";
 
 /* ---------- Deterministic chunk layout ---------- */
 
 type Building = { x: number; z: number; w: number; d: number; h: number; tone: number };
-type Tree = { x: number; z: number; s: number };
-type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; props: Partial<Record<PropName, Placement[]>> };
+type ChunkData = { buildings: Building[]; trees: StreetTreePlacement[]; park: boolean; props: PropPlacements };
 
 const cache = new Map<string, ChunkData>();
 
@@ -27,7 +28,7 @@ function chunkData(cx: number, cz: number): ChunkData {
   const reserved = reservedChunks.has(key);
   const park = reserved || r() < 0.12;
   const buildings: Building[] = [];
-  const trees: Tree[] = [];
+  const trees: StreetTreePlacement[] = [];
   const ox = cx * CHUNK;
   const oz = cz * CHUNK;
   // Downtown rises toward the north-east, the suburbs stay low.
@@ -55,7 +56,7 @@ function chunkData(cx: number, cz: number): ChunkData {
     }
   }
   // Street furniture on the sidewalk ring, arms and faces toward the road.
-  const props: ChunkData["props"] = { StreetLamp: [], Bench: [], Hydrant: [], TrashCan: [], TrafficLight: [] };
+  const props: PropPlacements = { StreetLamp: [], Bench: [], Hydrant: [], TrashCan: [], TrafficLight: [] };
   const edge = BLOCK / 2 + 0.9;
   const sides = [
     { nx: 1, nz: 0, rot: 0 },
@@ -66,14 +67,14 @@ function chunkData(cx: number, cz: number): ChunkData {
   for (const sd of sides) {
     for (const t of [-BLOCK / 4, BLOCK / 4]) {
       const along = sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 };
-      props.StreetLamp!.push({ x: ox + sd.nx * edge + along.x, z: oz + sd.nz * edge + along.z, rot: sd.rot });
+      props.StreetLamp.push({ x: ox + sd.nx * edge + along.x, z: oz + sd.nz * edge + along.z, rot: sd.rot });
     }
     if (!reserved && r() < 0.5) {
       const t = (r() - 0.5) * BLOCK * 0.3;
       const along = sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 };
       // A bench faces the road: its back is local +z in the model.
-      props.Bench!.push({ x: ox + sd.nx * (edge - 0.6) + along.x, z: oz + sd.nz * (edge - 0.6) + along.z, rot: sd.rot + Math.PI / 2 });
-      props.TrashCan!.push({ x: ox + sd.nx * (edge - 0.4) + along.x * 1.0 + (sd.nx === 0 ? 1.4 : 0), z: oz + sd.nz * (edge - 0.4) + along.z + (sd.nz === 0 ? 1.4 : 0), rot: 0 });
+      props.Bench.push({ x: ox + sd.nx * (edge - 0.6) + along.x, z: oz + sd.nz * (edge - 0.6) + along.z, rot: sd.rot + Math.PI / 2 });
+      props.TrashCan.push({ x: ox + sd.nx * (edge - 0.4) + along.x * 1.0 + (sd.nx === 0 ? 1.4 : 0), z: oz + sd.nz * (edge - 0.4) + along.z + (sd.nz === 0 ? 1.4 : 0), rot: 0 });
     }
     if (!park) {
       for (const t of [-BLOCK / 8 * 3, 0, BLOCK / 8 * 3]) {
@@ -84,8 +85,9 @@ function chunkData(cx: number, cz: number): ChunkData {
       }
     }
   }
-  props.Hydrant!.push({ x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: 0 });
-  props.TrafficLight!.push({ x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
+  props.Hydrant.push({ x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: 0 });
+  props.TrafficLight.push({ x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
+  if (cx === 0 && cz === 0) props.Bench.push(HOME_BENCH);
   const data = { buildings, trees, park, props };
   cache.set(key, data);
   return data;
@@ -123,11 +125,57 @@ export function useFacadeTextures() {
   }, [tex]);
 }
 
+const STREET_MAPS = ["asphalt", "concrete"].flatMap((surface) =>
+  ["color", "normal", "roughness"].map((map) => `/textures/street/${surface}-${map}.webp`),
+);
+
+function streetMaterial(textures: THREE.Texture[], repeat: number, normalStrength: number, wet = false) {
+  textures.forEach((texture, index) => {
+    texture.colorSpace = index === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.setScalar(repeat);
+    texture.anisotropy = 8;
+    texture.needsUpdate = true;
+  });
+  const [map, normalMap, roughnessMap] = textures;
+  const material = new THREE.MeshStandardMaterial({
+    map, normalMap, roughnessMap, normalScale: new THREE.Vector2(normalStrength, normalStrength),
+  });
+  if (wet) {
+    // World-space pooling continues across chunk boundaries and the driveway.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = "varying vec2 pavementXZ;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\npavementXZ = (modelMatrix * vec4(position, 1.0)).xz;",
+      );
+      shader.fragmentShader = "varying vec2 pavementXZ;\n" + shader.fragmentShader
+        .replace("#include <map_fragment>", `#include <map_fragment>
+          vec2 p = pavementXZ;
+          float basin = sin(p.x * 1.33 + sin(p.y * 0.58)) + cos(p.y * 0.91 + p.x * 0.27)
+                      + 0.22 * sin(p.x * 4.2 + p.y * 2.6);
+          float film = smoothstep(0.34, 0.72, basin);
+          diffuseColor.rgb *= mix(0.70, 0.40, film);`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          roughnessFactor = mix(clamp(roughnessFactor, 0.36, 0.75), 0.10, film);`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          normal = normalize(mix(normal, nonPerturbedNormal, film * 0.92));`);
+    };
+  }
+  return material;
+}
+
+export function useStreetMaterials() {
+  const textures = useTexture(STREET_MAPS);
+  return useMemo(() => ({
+    asphalt: streetMaterial(textures.slice(0, 3), CHUNK / 4, 0.44, true),
+    sidewalk: streetMaterial(textures.slice(3), BLOCK / 3, 0.55),
+  }), [textures]);
+}
+
 function useMaterials() {
   const facadeTex = useFacadeTextures();
+  const street = useStreetMaterials();
   return useMemo(() => {
-    void windowTexture;
-    void windowGlowTexture;
     const facades = TONES.map(({ style, tint }) => {
       const t = facadeTex[style];
       return new THREE.MeshStandardMaterial({
@@ -137,25 +185,15 @@ function useMaterials() {
         roughness: 1,
         metalness: style === 3 ? 0.35 : 0,
         emissive: "#ffd39a",
-        emissiveIntensity: 0.9,
+        emissiveIntensity: 0.42,
       });
     });
     const roof = new THREE.MeshStandardMaterial({ color: "#3b3f47", roughness: 1 });
-    // One texture tile per chunk; ground uses world-scale UVs via the repeat.
-    const tile = (kind: "asphalt" | "paving" | "grass", rep: number) => {
-      const t = surfaceTexture(kind).clone();
-      t.repeat.set(rep, rep);
-      t.needsUpdate = true;
-      return t;
-    };
-    const asphalt = new THREE.MeshStandardMaterial({ map: tile("asphalt", 6), roughness: 0.95 });
-    const sidewalk = new THREE.MeshStandardMaterial({ map: tile("paving", 12), roughness: 1 });
-    const grass = new THREE.MeshStandardMaterial({ map: tile("grass", 8), roughness: 1 });
-    const dash = new THREE.MeshStandardMaterial({ map: dashTexture(), transparent: true, roughness: 1, depthWrite: false });
-    const trunk = new THREE.MeshStandardMaterial({ color: "#5a3d2b" });
-    const leaves = new THREE.MeshStandardMaterial({ color: "#3e6b35", flatShading: true });
-    return { facades, roof, asphalt, sidewalk, grass, dash, trunk, leaves };
-  }, [facadeTex]);
+    const grassMap = grassTexture();
+    grassMap.repeat.set(8, 8);
+    const grass = new THREE.MeshStandardMaterial({ map: grassMap, color: "#b3ba9e", roughness: 1 });
+    return { facades, roof, ...street, grass };
+  }, [facadeTex, street]);
 }
 type Mats = ReturnType<typeof useMaterials>;
 
@@ -187,12 +225,77 @@ export function buildingGeometry(w: number, h: number, d: number) {
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const plane = new THREE.PlaneGeometry(1, 1);
 
+const roadPaint = new THREE.MeshStandardMaterial({ color: "#b7aa8e", roughness: 0.93 });
+const lanePaint = new THREE.MeshStandardMaterial({ color: "#b6983d", roughness: 0.94 });
+const architecturalTrim = new THREE.MeshStandardMaterial({ color: "#aaa399", roughness: 0.82 });
+const rooftopMetal = new THREE.MeshStandardMaterial({ color: "#555d60", roughness: 0.74, metalness: 0.35 });
+
+function roadMarkings() {
+  const marks: THREE.BufferGeometry[] = [];
+  const centerLines: THREE.BufferGeometry[] = [];
+  const intersection = CHUNK / 2;
+  const mark = (x: number, z: number, width: number, length: number) =>
+    new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2).translate(x, 0.012, z);
+
+  for (let offset = -CHUNK / 2 + 5; offset < CHUNK / 2 - 9; offset += 6) {
+    centerLines.push(mark(intersection, offset, 0.12, 2.7), mark(offset, intersection, 2.7, 0.12));
+  }
+  for (let stripe = -3.2; stripe < 3.3; stripe += 0.8) {
+    for (const side of [-1, 1]) {
+      marks.push(
+        mark(intersection + stripe, intersection + side * 5.8, 0.46, 2.6),
+        mark(intersection + side * 5.8, intersection + stripe, 2.6, 0.46),
+      );
+    }
+  }
+
+  return { white: mergeGeometries(marks), yellow: mergeGeometries(centerLines) };
+}
+const markings = roadMarkings();
+
+function buildingDetails(buildings: Building[]) {
+  const trim: THREE.BufferGeometry[] = [];
+  const equipment: THREE.BufferGeometry[] = [];
+  for (const { x, z, w, d, h, tone } of buildings) {
+    const band = (y: number, depth: number, height: number) =>
+      new THREE.BoxGeometry(w + depth, height, d + depth).translate(x, y, z);
+    trim.push(band(0.32, 0.28, 0.64), band(h - 0.3, 0.36, 0.6));
+    if (h > 8 && tone !== 5) trim.push(band(3.15, 0.23, 0.26));
+    for (const side of [-1, 1]) {
+      trim.push(
+        new THREE.BoxGeometry(w + 0.26, 0.72, 0.19).translate(x, h + 0.22, z + side * d / 2),
+        new THREE.BoxGeometry(0.19, 0.72, d + 0.26).translate(x + side * w / 2, h + 0.22, z),
+      );
+    }
+    equipment.push(
+      new THREE.BoxGeometry(w * 0.19, 1.28, d * 0.2).translate(x - w * 0.19, h + 0.64, z + d * 0.15),
+      new THREE.BoxGeometry(1.1, 0.5, 0.88).translate(x + w * 0.18, h + 0.25, z - d * 0.12),
+    );
+  }
+  return { trim: mergeGeometries(trim), equipment: mergeGeometries(equipment) };
+}
+
+
 /* ---------- One chunk ---------- */
 
 const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: number; near: boolean; mats: Mats }) {
   const data = chunkData(cx, cz);
   const ox = cx * CHUNK;
   const oz = cz * CHUNK;
+
+  useEffect(() => {
+    if (!near) return;
+    const remove = data.props.Bench.map(({ x, z, rot }, index) =>
+      registerInteraction({ kind: "bench", id: `bench:${cx},${cz}:${index}`, x, z, yaw: rot }),
+    );
+    return () => remove.forEach((unregister) => unregister());
+  }, [cx, cz, data, near]);
+
+  const details = useMemo(() => near && data.buildings.length ? buildingDetails(data.buildings) : null, [near, data]);
+  useEffect(() => () => {
+    details?.trim.dispose();
+    details?.equipment.dispose();
+  }, [details]);
 
   const ground = (
     <>
@@ -206,15 +309,8 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
         scale={[BLOCK - (data.park ? 1 : 0), 0.04, BLOCK - (data.park ? 1 : 0)]}
         receiveShadow
       />
-      {/* Lane dashes on this chunk's +x and +z roads. */}
-      <mesh geometry={plane} material={mats.dash} rotation-x={-Math.PI / 2} position={[ox + CHUNK / 2, 0.02, oz]} scale={[0.25, CHUNK, 1]} />
-      <mesh
-        geometry={plane}
-        material={mats.dash}
-        rotation={[-Math.PI / 2, 0, Math.PI / 2]}
-        position={[ox, 0.02, oz + CHUNK / 2]}
-        scale={[0.25, CHUNK, 1]}
-      />
+      <mesh geometry={markings.white} material={roadPaint} position={[ox, 0, oz]} receiveShadow />
+      <mesh geometry={markings.yellow} material={lanePaint} position={[ox, 0, oz]} receiveShadow />
     </>
   );
 
@@ -230,6 +326,13 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
     <group>
       {ground}
       {buildings}
+      {data.trees.length > 0 && <StreetTrees trees={data.trees} />}
+      {details && (
+        <>
+          <mesh geometry={details.trim} material={architecturalTrim} castShadow receiveShadow />
+          <mesh geometry={details.equipment} material={rooftopMetal} castShadow receiveShadow />
+        </>
+      )}
       {/* Only chunks around the player carry physics: the rest of the city is scenery until you get close. */}
       {near && (
         <RigidBody type="fixed" colliders={false}>
@@ -270,25 +373,15 @@ export default function City() {
     }
   }
 
-  const placements = useMemo(() => {
-    const out: Record<PropName, Placement[]> = { StreetLamp: [], Bench: [], Hydrant: [], TrashCan: [], Tree: [], TrafficLight: [] };
-    for (const c of list) {
-      const d = chunkData(c.cx, c.cz);
-      const close = Math.max(Math.abs(c.cx - chunk[0]), Math.abs(c.cz - chunk[1])) <= 2;
-      for (const t of d.trees) out.Tree.push({ x: t.x, z: t.z, rot: (t.x * 7 + t.z * 13) % 6.28, s: t.s });
-      for (const k of Object.keys(d.props) as PropName[]) {
-        // Small props only near the player; lamps and lights everywhere you can see.
-        if (!close && (k === "Bench" || k === "Hydrant" || k === "TrashCan")) continue;
-        out[k].push(...d.props[k]!);
-      }
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chunk[0], chunk[1]]);
+  const propChunks = list.map(({ cx, cz }) => ({
+    key: `${cx},${cz}`,
+    placements: chunkData(cx, cz).props,
+    smallProps: Math.max(Math.abs(cx - chunk[0]), Math.abs(cz - chunk[1])) <= 2,
+  }));
 
   return (
     <>
-      <Props placements={placements} />
+      <Props chunks={propChunks} />
       {list.map((c) => (
         <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
       ))}

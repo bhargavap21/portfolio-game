@@ -13,7 +13,7 @@ export default function Marker({ x, z, color, small = false }: { x: number; z: n
     ring.current.scale.set(s, s, 1);
   });
   return (
-    <group position={[x, 0.2, z]}>
+    <group position={[x, small ? 0.214 : 0.2, z]}>
       <mesh ref={ring} rotation-x={-Math.PI / 2}>
         <ringGeometry args={[r * 0.75, r, 40]} />
         <meshBasicMaterial color={color} transparent opacity={0.85} toneMapped={false} />

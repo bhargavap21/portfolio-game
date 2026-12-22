@@ -15,7 +15,7 @@ export type Look = {
 };
 
 /** Call every frame: phase advances with distance walked, amount is 0 standing .. 1 full stride. */
-export type CharacterHandle = { pose: (phase: number, amount: number, t: number) => void };
+export type CharacterHandle = { pose: (phase: number, amount: number, t: number, seated?: boolean) => void };
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 function mat(color: string, rough = 0.85) {
@@ -52,17 +52,17 @@ const Character = forwardRef<CharacterHandle, { look: Look }>(function Character
   useImperativeHandle(
     ref,
     () => ({
-      pose(phase, amount, t) {
+      pose(phase, amount, t, seated = false) {
         const s = Math.sin(phase);
         const swing = 0.65 * amount;
         if (legL.current && legR.current) {
-          legL.current.rotation.x = s * swing;
-          legR.current.rotation.x = -s * swing;
+          legL.current.rotation.x = seated ? -Math.PI / 2 : s * swing;
+          legR.current.rotation.x = seated ? -Math.PI / 2 : -s * swing;
         }
         // Knees bend on the back-swing only.
         if (kneeL.current && kneeR.current) {
-          kneeL.current.rotation.x = Math.max(0, -s) * 0.9 * amount;
-          kneeR.current.rotation.x = Math.max(0, s) * 0.9 * amount;
+          kneeL.current.rotation.x = seated ? Math.PI / 2 : Math.max(0, -s) * 0.9 * amount;
+          kneeR.current.rotation.x = seated ? Math.PI / 2 : Math.max(0, s) * 0.9 * amount;
         }
         if (armL.current && armR.current) {
           armL.current.rotation.x = -s * swing * 0.9;
@@ -77,7 +77,7 @@ const Character = forwardRef<CharacterHandle, { look: Look }>(function Character
         }
         if (body.current) {
           // Bob twice per stride while walking, breathe while standing.
-          body.current.position.y = amount > 0.05 ? Math.abs(Math.cos(phase)) * 0.05 * amount : Math.sin(t * 1.8) * 0.008;
+          body.current.position.y = seated ? -0.4 : amount > 0.05 ? Math.abs(Math.cos(phase)) * 0.05 * amount : Math.sin(t * 1.8) * 0.008;
           body.current.rotation.y = s * 0.08 * amount;
         }
       },

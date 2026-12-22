@@ -70,11 +70,20 @@ def window(axis, fixed, centre, width, bottom, top, frame, glass_m, outward):
         baked.append(box("frame", size, loc, frame))
 
 
+def soft_box(name, size, location, material, radius):
+    obj = box(name, size, location, material)
+    bevel = obj.modifiers.new("Rounded edges", "BEVEL")
+    bevel.width = radius
+    bevel.segments = 3
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    return obj
+
+
 def furniture(mats):
     wood, dark, metal, fab, cushion = mats["desk"], mats["dark"], mats["metal"], mats["couch"], mats["cushion"]
     dx, dy = DESK
     # Desk
-    baked.append(box("desk_top", (2.2, 1.0, 0.06), (dx, dy, FLOOR + 0.76), wood))
+    baked.append(soft_box("desk_top", (2.2, 1.0, 0.06), (dx, dy, FLOOR + 0.76), wood, 0.018))
     for sx in (-1, 1):
         for sy in (-1, 1):
             baked.append(box("desk_leg", (0.06, 0.06, 0.74), (dx + sx * 1.03, dy + sy * 0.43, FLOOR + 0.37), metal))
@@ -96,10 +105,16 @@ def furniture(mats):
     mug = bpy.context.active_object
     mug.data.materials.append(mats["mug"])
     baked.append(mug)
+    # Desk objects all share the room's baked texture.
+    baked.append(soft_box("desk_pad", (0.9, 0.63, 0.012), (dx + 0.12, dy - 0.05, FLOOR + 0.795), dark, 0.005))
+    baked.append(soft_box("notebook", (0.19, 0.25, 0.027), (dx + 0.69, dy + 0.06, FLOOR + 0.806), fab, 0.008))
+    baked.append(box("notebook_pages", (0.182, 0.235, 0.017), (dx + 0.69, dy + 0.054, FLOOR + 0.806), mats["paper"]))
+    for z in (0.38, 0.55, 0.72):
+        baked.append(soft_box("drawer_pull", (0.16, 0.045, 0.027), (dx - 0.75, dy - 0.46, FLOOR + z), metal, 0.01))
     # Chair
     cx, cy = dx, dy - 0.85
-    baked.append(box("seat", (0.5, 0.5, 0.08), (cx, cy, FLOOR + 0.48), fab))
-    baked.append(box("back", (0.5, 0.07, 0.6), (cx, cy - 0.26, FLOOR + 0.82), fab))
+    baked.append(soft_box("seat", (0.5, 0.5, 0.11), (cx, cy, FLOOR + 0.48), fab, 0.042))
+    baked.append(soft_box("back", (0.5, 0.10, 0.6), (cx, cy - 0.26, FLOOR + 0.82), fab, 0.047))
     bpy.ops.mesh.primitive_cylinder_add(radius=0.04, depth=0.42, location=(cx, cy, FLOOR + 0.23))
     o = bpy.context.active_object
     o.data.materials.append(metal)
@@ -122,15 +137,20 @@ def furniture(mats):
             x += w + 0.005
     # Couch, rug, coffee table
     ux, uy = 3.0, 3.6
-    baked.append(box("couch_base", (3.0, 1.0, 0.45), (ux, uy, FLOOR + 0.22), fab))
-    baked.append(box("couch_back", (3.0, 0.25, 0.55), (ux, uy + 0.4, FLOOR + 0.72), fab))
+    baked.append(soft_box("couch_base", (3.0, 1.0, 0.45), (ux, uy, FLOOR + 0.22), fab, 0.08))
+    baked.append(soft_box("couch_back", (3.0, 0.27, 0.55), (ux, uy + 0.4, FLOOR + 0.72), fab, 0.12))
     for sx in (-1.4, 1.4):
-        baked.append(box("couch_arm", (0.22, 1.0, 0.35), (ux + sx, uy, FLOOR + 0.6), fab))
+        baked.append(soft_box("couch_arm", (0.25, 1.0, 0.35), (ux + sx, uy, FLOOR + 0.6), fab, 0.09))
     for sx in (-0.7, 0.7):
-        baked.append(box("cushion", (1.3, 0.75, 0.15), (ux + sx, uy - 0.05, FLOOR + 0.52), cushion))
+        baked.append(soft_box("cushion", (1.3, 0.75, 0.15), (ux + sx, uy - 0.05, FLOOR + 0.52), cushion, 0.065))
+        pillow = soft_box("pillow", (0.50, 0.18, 0.45), (ux + sx * 1.35, uy + 0.24, FLOOR + 0.75), mats["pillow"], 0.078)
+        pillow.rotation_euler = (math.radians(-9), sx * 0.22, sx * -0.14)
+        baked.append(pillow)
     rugm = box("rug", (3.4, 2.4, 0.01), (2.6, 1.6, FLOOR + 0.005), mats["rug"])
     baked.append(rugm)
-    baked.append(box("table", (1.2, 0.6, 0.04), (2.8, 1.6, FLOOR + 0.42), wood))
+    baked.append(soft_box("table", (1.2, 0.6, 0.05), (2.8, 1.6, FLOOR + 0.42), wood, 0.018))
+    baked.append(soft_box("table_book", (0.33, 0.23, 0.036), (2.61, 1.59, FLOOR + 0.465), mats["pillow"], 0.008))
+    baked.append(box("table_book_pages", (0.314, 0.218, 0.023), (2.61, 1.586, FLOOR + 0.465), mats["paper"]))
     for sx in (-0.55, 0.55):
         baked.append(box("table_leg", (0.05, 0.55, 0.4), (2.8 + sx, 1.6, FLOOR + 0.2), dark))
     # Floor lamp (its shade glows in game) and a plant
@@ -148,13 +168,17 @@ def furniture(mats):
     pot.data.materials.append(mats["pot"])
     baked.append(pot)
     for i in range(7):
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rng.uniform(0.18, 0.3),
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=rng.uniform(0.18, 0.25),
                                               location=(-5.3 + rng.uniform(-0.2, 0.2), 4.3 + rng.uniform(-0.2, 0.2), FLOOR + 0.6 + rng.uniform(0, 0.6)))
         leaf = bpy.context.active_object
+        leaf.scale = (0.7, 0.18, 1.35)
+        leaf.rotation_euler = (rng.uniform(-0.65, 0.65), rng.uniform(-0.60, 0.60), rng.random() * math.tau)
+        for face in leaf.data.polygons:
+            face.use_smooth = True
         leaf.data.materials.append(mats["leaf"])
         baked.append(leaf)
     # Framed pictures on the plaster
-    for i, (px, c) in enumerate(((-1.5, (0.8, 0.45, 0.2)), (3.0, (0.2, 0.45, 0.7)))):
+    for i, (px, c) in enumerate(((-1.5, (0.8, 0.45, 0.2)), (4.65, (0.2, 0.45, 0.7)))):
         baked.append(box("frame_pic", (1.0, 0.04, 0.7), (px, D / 2 - T - 0.03, FLOOR + 1.9), dark))
         baked.append(box("pic", (0.86, 0.02, 0.56), (px, D / 2 - T - 0.055, FLOOR + 1.9), M.flat(f"pic{i}", c, 0.8)))
 
@@ -211,7 +235,6 @@ def main():
     mats = {
         "siding": M.siding(),
         "plaster": M.plaster(),
-        "floor": M.wood_planks(),
         "roof": M.roof_tiles(),
         "frame": M.flat("trim", (0.92, 0.91, 0.88), 0.5),
         "fascia": M.flat("fascia", (0.9, 0.89, 0.86), 0.6),
@@ -220,6 +243,7 @@ def main():
         "metal": M.flat("metal", (0.18, 0.18, 0.2), 0.35, 0.8),
         "couch": M.fabric("couch", (0.16, 0.25, 0.36)),
         "cushion": M.fabric("cushion", (0.22, 0.33, 0.45)),
+        "pillow": M.fabric("pillow", (0.46, 0.26, 0.12)),
         "rug": M.rug(),
         "paper": M.flat("paper", (0.95, 0.95, 0.92), 0.9),
         "mug": M.flat("mug", (0.85, 0.3, 0.2), 0.3),
@@ -232,7 +256,8 @@ def main():
         "step": M.flat("step", (0.62, 0.6, 0.57), 0.9),
     }
 
-    baked.append(box("floor", (W - 0.02, D - 0.02, 0.06), (0, 0, FLOOR - 0.03), mats["floor"]))
+    # The client maps the CC0 wood texture at room scale over this substrate.
+    baked.append(box("subfloor", (W - 0.02, D - 0.02, 0.055), (0, 0, FLOOR - 0.0325), mats["foundation"]))
     baked.append(box("foundation", (W + 0.3, D + 0.3, FLOOR - 0.06), (0, 0, (FLOOR - 0.06) / 2), mats["foundation"]))
     # Front (-Y): door in the middle, a window each side.
     win = (1.0, 2.2)

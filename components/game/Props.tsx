@@ -1,76 +1,126 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { useGLTF } from "@react-three/drei";
 
 /** Where one prop stands: position, yaw and uniform scale. */
-export type Placement = { x: number; z: number; rot: number; s?: number };
-export type PropName = "StreetLamp" | "Bench" | "Hydrant" | "TrashCan" | "Tree" | "TrafficLight";
+type Placement = { x: number; z: number; rot: number; s?: number };
+const PROP_NAMES = ["StreetLamp", "Bench", "Hydrant", "TrashCan", "TrafficLight"] as const;
+const SMALL_PROPS = new Set<PropName>(["Bench", "Hydrant", "TrashCan"]);
+type PropName = (typeof PROP_NAMES)[number];
+export type PropPlacements = Record<PropName, Placement[]>;
+type PropChunk = { key: string; placements: PropPlacements; smallProps: boolean };
+type Part = { name: PropName; geometry: THREE.BufferGeometry; local: THREE.Matrix4 };
+type MaterialBatch = { material: THREE.Material; parts: Part[]; shadow: boolean };
+type PlacedPart = { part: Part; placements: Placement[] };
 
-type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
-
-/** Flatten a prop's node into its meshes, each with its transform relative to the prop's root. */
-function partsOf(root: THREE.Object3D): Part[] {
-  root.updateMatrixWorld(true);
-  const inv = root.matrixWorld.clone().invert();
-  const out: Part[] = [];
-  root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const glow = /Glow|light_/.test(o.name) || (m.material as THREE.MeshStandardMaterial).emissiveIntensity > 0;
-    const material = (m.material as THREE.Material).clone();
-    if (glow) (material as THREE.MeshStandardMaterial).toneMapped = false;
-    out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow });
-  });
-  return out;
+/** Keep tone-mapped shadow casters and un-tone-mapped lights in separate batches. */
+function materialBatches(scene: THREE.Object3D) {
+  const solid = new Map<THREE.Material, MaterialBatch>();
+  const lights = new Map<THREE.Material, MaterialBatch>();
+  scene.updateMatrixWorld(true);
+  for (const name of PROP_NAMES) {
+    const root = scene.getObjectByName(name);
+    if (!root) continue;
+    const inverse = root.matrixWorld.clone().invert();
+    root.traverse((object) => {
+      const mesh = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+      if (!mesh.isMesh) return;
+      const glow = /Glow|light_/.test(mesh.name) || mesh.material.emissiveIntensity > 0;
+      const batches = glow ? lights : solid;
+      let batch = batches.get(mesh.material);
+      if (!batch) {
+        const material = glow ? mesh.material.clone() : mesh.material;
+        if (glow) material.toneMapped = false;
+        batch = { material, parts: [], shadow: !glow };
+        batches.set(mesh.material, batch);
+      }
+      batch.parts.push({ name, geometry: mesh.geometry, local: inverse.clone().multiply(mesh.matrixWorld) });
+    });
+  }
+  return [...solid.values(), ...lights.values()];
 }
 
-function PartInstances({ part, placements }: { part: Part; placements: Placement[] }) {
+/** Compose authored transforms and placements for both the merged and instanced paths. */
+function forEachPlacement({ part, placements }: PlacedPart, apply: (matrix: THREE.Matrix4, i: number) => void) {
+  const matrix = new THREE.Matrix4();
+  const rotation = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  placements.forEach((p, i) => {
+    matrix.compose(position.set(p.x, 0.11, p.z), rotation.setFromAxisAngle(up, p.rot), scale.setScalar(p.s ?? 1));
+    apply(matrix.multiply(part.local), i);
+  });
+}
+
+function PartInstances({ batch, placed }: { batch: MaterialBatch; placed: PlacedPart }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    placements.forEach((p, i) => {
-      const s = p.s ?? 1;
-      m.compose(new THREE.Vector3(p.x, 0.11, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s, s));
-      mesh.setMatrixAt(i, m.multiply(part.local));
-    });
-    mesh.count = placements.length;
+    forEachPlacement(placed, (matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [placements, part]);
+  }, [placed]);
   return (
     <instancedMesh
       ref={ref}
-      args={[part.geometry, part.material, Math.max(1, placements.length)]}
-      castShadow={part.shadow}
+      args={[placed.part.geometry, batch.material, placed.placements.length]}
+      castShadow={batch.shadow}
       receiveShadow
-      frustumCulled={false}
     />
   );
 }
 
-/** Every placement of every prop in a handful of instanced draw calls. Models from blender/props.py. */
-export default function Props({ placements }: { placements: Record<PropName, Placement[]> }) {
-  const { scene } = useGLTF("/models/props.glb");
-  const parts = useMemo(() => {
-    const out = {} as Record<PropName, Part[]>;
-    (Object.keys(placements) as PropName[]).forEach((name) => {
-      const node = scene.getObjectByName(name);
-      out[name] = node ? partsOf(node) : [];
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene]);
+function MergedBatch({ batch, placedParts }: { batch: MaterialBatch; placedParts: PlacedPart[] }) {
+  const geometry = useMemo(() => {
+    const copies: THREE.BufferGeometry[] = [];
+    for (const placed of placedParts) {
+      forEachPlacement(placed, (matrix) => copies.push(placed.part.geometry.clone().applyMatrix4(matrix)));
+    }
+    const merged = mergeGeometries(copies);
+    merged?.computeBoundingSphere();
+    return merged;
+  }, [placedParts]);
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+
+  if (!geometry) {
+    // A future asset may share a material but use an incompatible vertex layout.
+    return placedParts.map((placed, i) => <PartInstances key={i} batch={batch} placed={placed} />);
+  }
+  return <mesh geometry={geometry} material={batch.material} castShadow={batch.shadow} receiveShadow />;
+}
+
+const ChunkProps = memo(function ChunkProps({
+  batches, placements, smallProps,
+}: Omit<PropChunk, "key"> & { batches: MaterialBatch[] }) {
   return (
-    <>
-      {(Object.keys(placements) as PropName[]).flatMap((name) =>
-        parts[name].map((part, i) => <PartInstances key={`${name}${i}-${placements[name].length}`} part={part} placements={placements[name]} />),
-      )}
-    </>
+    <group>
+      {batches.map((batch) => {
+        const placedParts = batch.parts.flatMap((part) => {
+          const instances = placements[part.name];
+          return instances.length && (smallProps || !SMALL_PROPS.has(part.name))
+            ? [{ part, placements: instances }]
+            : [];
+        });
+        if (placedParts.length === 0) return null;
+        const key = batch.material.uuid;
+        return placedParts.length === 1
+          ? <PartInstances key={key} batch={batch} placed={placedParts[0]} />
+          : <MergedBatch key={key} batch={batch} placedParts={placedParts} />;
+      })}
+    </group>
   );
+});
+
+/** One cullable batch per compatible material in each streamed chunk. */
+export default function Props({ chunks }: { chunks: PropChunk[] }) {
+  const { scene } = useGLTF("/models/props.glb");
+  const batches = useMemo(() => materialBatches(scene), [scene]);
+  return chunks.map(({ key, placements, smallProps }) => (
+    <ChunkProps key={key} batches={batches} placements={placements} smallProps={smallProps} />
+  ));
 }
 useGLTF.preload("/models/props.glb");
