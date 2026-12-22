@@ -7,6 +7,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { resolveRef, world, type Entry, type Poi } from "@/lib/content";
 import { PartInstances, partsOf, type Part, type Placement } from "./Props";
 import { DOOR_H, DOOR_W, FLOOR_Y, WALL, frontOf, shellOf, type Floor, type Shell } from "./sites";
+import { hoardingTexture } from "./textures";
 import { boardTexture, chipsTexture, heroTexture, screenTexture, tickerTexture, whiteboardTexture } from "./signage";
 import { budget, live } from "./shared";
 import { registerSeats, unregisterSeats, type Seat } from "./seats";
@@ -60,7 +61,7 @@ export function ShellColliders({ poi }: { poi: Poi }) {
 export function Hoarding({ poi }: { poi: Poi }) {
   const s = shellOf(poi);
   const { w, d, top: H, doorX } = s;
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#c9b48d", roughness: 0.9 }), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, map: hoardingTexture() }), []);
   const band = useMemo(() => new THREE.MeshStandardMaterial({ color: poi.color, roughness: 0.7 }), [poi.color]);
   const fz = d / 2 - WALL / 2;
   const lw = doorX - DOOR_W / 2 + w / 2;
@@ -466,7 +467,7 @@ function Ticker({ entry, color, X, y, z }: { entry: Entry; color: string; X: num
 
 // ---------- the lab's robot arm and the showroom's keyboards ----------
 
-function RobotArm({ color, x, z }: { color: string; x: number; z: number }) {
+export function RobotArm({ color, x, z, y = DESK_TOP, size = 1.6 }: { color: string; x: number; z: number; y?: number; size?: number }) {
   const j = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
   const mats = useMemo(
     () => ({
@@ -489,7 +490,7 @@ function RobotArm({ color, x, z }: { color: string; x: number; z: number }) {
     </mesh>
   );
   return (
-    <group position={[x, DESK_TOP, z]} scale={1.6}>
+    <group position={[x, y, z]} scale={size}>
       <mesh position-y={0.04} material={mats.dark} castShadow>
         <cylinderGeometry args={[0.12, 0.14, 0.08, 24]} />
       </mesh>

@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, createContext, useContext, useMemo, useRef, useState } from "react";
+import { Suspense, createContext, useContext, useMemo, useState } from "react";
 import { buildingGeometry, groundGrime, useFacadeTextures, useSurface } from "./City";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
@@ -11,6 +11,7 @@ import { useGame } from "@/lib/store";
 import { DOOR_H, DOOR_W, FLOOR_Y, FRONT, WALL, shellOf } from "./sites";
 import Door from "./Door";
 import { Hoarding, Interior, InteriorLights, ShellColliders } from "./Interior";
+import { ClockTower, ConstructionFrame, LabRoof } from "./Landmarks";
 import { registerGlow } from "./Lighting";
 import { curtainTextures } from "./textures";
 import Props, { STREET, type Placement, type PropName } from "./Props";
@@ -98,7 +99,7 @@ function CurtainWall({ p, s, color }: { p: [number, number, number]; s: [number,
       return c;
     };
     const m = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.35),
+      color: new THREE.Color(color).lerp(new THREE.Color("#dfe3e6"), 0.75),
       map: rep(t.map),
       roughnessMap: rep(t.rough),
       roughness: 1,
@@ -141,7 +142,7 @@ function Building({ poi, mass }: { poi: Poi; mass: boolean }) {
           <Box st={st} p={[0, 3, 8.2]} s={[10, 6, 0.4]} color="#cfd8e3" glass />
         </>
       ) : (
-        <Box st={st} p={[0, 61, 0]} s={[10, 2, 10]} color={c} glow={0.8} />
+        <Box st={st} p={[0, 61, 0]} s={[10, 2, 10]} color={c} glow={0.35} />
       );
     case "hq":
       return mass ? (
@@ -152,34 +153,24 @@ function Building({ poi, mass }: { poi: Poi; mass: boolean }) {
       ) : (
         <mesh position={[0, 29, 0]} rotation-x={Math.PI / 2}>
           <torusGeometry args={[4, 0.8, 16, 48]} />
-          <Mat color={c} glow={0.9} />
+          <Mat color={c} glow={0.35} />
         </mesh>
       );
     case "construction":
+      // Drawn by ConstructionFrame (Landmarks.tsx); here only what you can bump into.
       return mass ? null : (
         <>
-          {[-8, 0, 8].flatMap((x) =>
-            [-6, 6].map((z) => <Box st={st} key={`${x}${z}`} p={[x, 10, z]} s={[0.8, 20, 0.8]} color="#9aa0a6" />),
-          )}
-          {[5, 10, 15, 20].map((y) => (
-            <Box st={st} key={y} p={[0, y, 0]} s={[17, 0.5, 13]} color="#b8bcc2" />
-          ))}
-          <Box st={st} p={[12, 18, -6]} s={[1, 36, 1]} color={c} />
-          <Box st={st} p={[4, 36, -6]} s={[18, 1, 1]} color={c} />
+          {[-8, 0, 8].flatMap((x) => [-6, 6].map((z) => <CuboidCollider key={`${x}${z}`} args={[0.4, 10, 0.4]} position={[x, 10, z]} />))}
+          <CuboidCollider args={[0.8, 18, 0.8]} position={[12, 18, -6]} />
         </>
       );
     case "campus":
       return mass ? (
-        <Box st={st} p={[0, 7, 0]} s={[32, 14, 18]} color="#b5654a" />
+        <Box st={st} p={[0, 7, 0]} s={[32, 14, 18]} color="#ffffff" />
       ) : (
         <>
           {/* The clock tower stands on the roof, so the hall below is one clear room. */}
-          <Box st={st} p={[0, 22, 0]} s={[6, 16, 6]} color="#a8573e" />
-          <mesh position={[0, 26, 3.05]}>
-            <circleGeometry args={[2, 32]} />
-            <meshStandardMaterial color="#f6f0de" emissive="#f6f0de" emissiveIntensity={0.6} />
-          </mesh>
-          <Box st={st} p={[0, 33, 0]} s={[7, 6, 7]} color={c} />
+          <Box st={st} p={[0, 22, 0]} s={[6, 16, 6]} color="#ffffff" />
         </>
       );
     case "exchange":
@@ -187,7 +178,7 @@ function Building({ poi, mass }: { poi: Poi; mass: boolean }) {
         <Box st={st} p={[0, 9, 0]} s={[24, 18, 20]} color="#d8d2c4" />
       ) : (
         <>
-          <Box st={st} p={[0, 13, 10.1]} s={[24, 1.6, 0.2]} color={c} glow={1.2} />
+          <Box st={st} p={[0, 13, 10.1]} s={[24, 1.6, 0.2]} color={c} glow={0.5} />
           {[-9, -3, 3, 9].map((x) => (
             <mesh key={x} position={[x, 5, 11]} castShadow>
               <cylinderGeometry args={[0.7, 0.7, 10, 16]} />
@@ -197,23 +188,8 @@ function Building({ poi, mass }: { poi: Poi; mass: boolean }) {
         </>
       );
     case "lab":
-      return mass ? (
-        <Box st={st} p={[0, 3, 0]} s={[22, 6, 22]} color="#e3e6ea" />
-      ) : (
-        <>
-          <mesh position={[0, 6, 0]} castShadow>
-            <sphereGeometry args={[9, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-            <Mat color={c} glass />
-          </mesh>
-          {/* A robot arm on the roof */}
-          <group position={[8, 6, 8]}>
-            <Box st={st} p={[0, 1.5, 0]} s={[0.8, 3, 0.8]} color="#f2f2f2" />
-            <group position={[0, 3, 0]} rotation-z={0.8}>
-              <Box st={st} p={[0, 1.5, 0]} s={[0.6, 3, 0.6]} color={c} />
-            </group>
-          </group>
-        </>
-      );
+      // The dome and the arm on the roof are LabRoof (Landmarks.tsx).
+      return mass ? <Box st={st} p={[0, 3, 0]} s={[22, 6, 22]} color="#f2f3f4" /> : null;
     case "showroom":
       return mass ? (
         <Box st={st} p={[0, 5, 0]} s={[22, 10, 16]} color="#c2cad8" glass />
@@ -352,7 +328,6 @@ export function plazaProps(): Partial<Record<PropName, Placement[]>> {
 
 function Site({ poi }: { poi: Poi }) {
   const [x, , z] = poi.position;
-  const beam = useRef<THREE.Mesh>(null);
   const [labelVisible, setLabelVisible] = useState(false);
   const [near, setNear] = useState(false);
   const reading = useGame((s) => s.openRef !== null);
@@ -378,12 +353,6 @@ function Site({ poi }: { poi: Poi }) {
     // The room is furnished only while you are close enough to see into it.
     const n = d < (near ? 70 : 55);
     if (n !== near) setNear(n);
-    // Beacons fade as you arrive, so they guide from afar without blinding up close.
-    if (beam.current) {
-      (beam.current.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp((d - 25) / 120, 0.05, 0.35);
-      // It stands in the middle of the building: gone while you are inside or at the door.
-      beam.current.visible = d > 22;
-    }
   });
 
   return (
@@ -405,10 +374,9 @@ function Site({ poi }: { poi: Poi }) {
           <Interior poi={poi} />
         </Suspense>
       )}
-      <mesh ref={beam} position-y={90}>
-        <cylinderGeometry args={[1.4, 1.4, 180, 16, 1, true]} />
-        <meshBasicMaterial color={poi.color} transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} toneMapped={false} />
-      </mesh>
+      {poi.kind === "construction" && <ConstructionFrame />}
+      {poi.kind === "lab" && <LabRoof color={poi.color} />}
+      {poi.kind === "campus" && <ClockTower />}
       <Entrance poi={poi} />
       {labelVisible && !reading && (
         <Html position={[0, 4, POI_DOOR_OFFSET]} center zIndexRange={[5, 0]}>

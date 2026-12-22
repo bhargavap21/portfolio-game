@@ -27,6 +27,8 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
 - Hand-built sites (`Pois.tsx`) and the house (`Home.tsx`) reserve their chunk; procedural buildings
   stay out of it. The blocks round the house are a residential street (`Neighborhood.tsx`): three
   neighbour designs, instanced and tinted per lot, with driveways, hedges and back-yard trees.
+- Most street walls have shops at ground level (`Shopfronts.tsx`): six made-up trades drawn on a canvas and
+  instanced. Junctions have crossings and stop lines (`RoadMarkings.tsx`, one shared mesh per chunk).
 - The house is two storeys you can walk through: living room, kitchen and office downstairs, stairs to
   two bedrooms, a bath and a walk-in closet, and an attached garage whose door lifts as you (or your car)
   come up the drive. Floor plan and colliders are in `house.ts`; the roof and the upper floor hide
