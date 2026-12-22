@@ -46,6 +46,8 @@ export type HumanHandle = {
   play: (name: string, opts?: PlayOpts) => number;
   /** Fade an override clip out, back to walking. */
   release: (fade?: number) => void;
+  /** Tuck the shins away. The cars' footwells are shallower than the driving pose, so feet would hang below the floor. */
+  tuckShins: (on: boolean) => void;
   has: (name: string) => boolean;
 };
 
@@ -390,14 +392,16 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     return c;
   }, [scene, variant, id]);
 
-  const head = useMemo(() => {
+  const joints = useMemo(() => {
     let h: THREE.Object3D | null = null;
     let n: THREE.Object3D | null = null;
+    const shins: THREE.Object3D[] = [];
     body.traverse((o) => {
+      if (o.name === "LeftLeg" || o.name === "RightLeg") shins.push(o);
       if (o.name === "Head") h = o;
       if (o.name === "Neck") n = o;
     });
-    return { head: h as THREE.Object3D | null, neck: n as THREE.Object3D | null, cur: 0 };
+    return { head: h as THREE.Object3D | null, neck: n as THREE.Object3D | null, cur: 0, shins, tucked: false };
   }, [body]);
 
   // Variant materials belong to this person alone: free them with it.
@@ -534,11 +538,12 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         if (rig.run) rig.run.timeScale = THREE.MathUtils.clamp(speed / (clipSpeed.get("Run") ?? RUN_CLIP_SPEED), 0.7, 2.6);
         if (rig.sprint) rig.sprint.timeScale = THREE.MathUtils.clamp(speed / (clipSpeed.get("Sprint") ?? SPRINT_CLIP_SPEED), 0.7, 1.6);
         rig.mixer.update(dt);
+        if (joints.tucked) joints.shins.forEach((b) => b.scale.setScalar(0.001));
         // Turn the head toward whoever they are looking at, on top of the clip, split over neck and head.
-        head.cur += (THREE.MathUtils.clamp(look, -1.1, 1.1) - head.cur) * Math.min(1, dt * 5);
-        if (Math.abs(head.cur) > 0.001) {
-          head.neck?.rotateY(head.cur * 0.4);
-          head.head?.rotateY(head.cur * 0.6);
+        joints.cur += (THREE.MathUtils.clamp(look, -1.1, 1.1) - joints.cur) * Math.min(1, dt * 5);
+        if (Math.abs(joints.cur) > 0.001) {
+          joints.neck?.rotateY(joints.cur * 0.4);
+          joints.head?.rotateY(joints.cur * 0.6);
         }
       },
       play,
@@ -547,9 +552,13 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         rig.over.fade = fade;
         rig.over.then = undefined;
       },
+      tuckShins(on) {
+        joints.tucked = on;
+        if (!on) joints.shins.forEach((b) => b.scale.setScalar(1));
+      },
       has: (name) => rig.byName.has(name),
     }),
-    [rig, head],
+    [rig, joints],
   );
 
   if (variant || scale) {

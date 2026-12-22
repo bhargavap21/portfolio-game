@@ -249,6 +249,7 @@ function Car({ car }: { car: ParkedCar }) {
 
     // ----- shared state for the HUD, sound and the rest of the game -----
     const slip = Math.abs(vel.clone().normalize().dot(new THREE.Vector3(1, 0, 0).applyQuaternion(quat)));
+    drive.model = model.root;
     drive.speed = speed;
     drive.throttle = throttle;
     drive.braking = braking;
@@ -507,6 +508,7 @@ export function exitCar() {
   Object.keys(carKeys).forEach((k) => ((carKeys as Record<string, boolean>)[k] = false));
   drive.horn = false;
   drive.id = null;
+  drive.model = null;
   engineSound.stop();
   s.setDriving(null);
   if (id) threats.delete("car:" + id);
