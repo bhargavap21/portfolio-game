@@ -21,14 +21,14 @@ preloadHumans();
 const WALK = 3.4;
 const RUN = 6.8;
 const JUMP = 6.5;
-// `?selfie` pulls the camera in close and low, for looking at the player's face in playtests.
-const SELFIE = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("selfie");
-const CAM_DIST = SELFIE ? 1.5 : 7;
+// `?selfie` pulls the camera in close and low, for looking at the player's face in playtests;
+// `?selfie=0.6` sets how close, in metres.
+const SELFIE_Q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("selfie") : null;
+const SELFIE = SELFIE_Q !== null;
+const CAM_DIST = SELFIE ? Number(SELFIE_Q) || 1.5 : 7;
 const INTERACT_RADIUS = 3.2;
 const TALK_RADIUS = 2.4;
 const SIT_RADIUS = 1.6;
-/** Where the driver sits in a car: fractions of its half width and half length, and of its wheel radius up. */
-const DRIVER_SEAT = [0.42, 0.55, -0.08] as const;
 
 /** `/?at=<site id>` drops you at that site's entrance: handy for sharing a link to one project. */
 function spawnPoint(): [number, number, number] {
@@ -159,19 +159,16 @@ export default function Player() {
         if (useGame.getState().nearby) useGame.getState().setNearby(null);
         // Sat behind the wheel, if this build has the pose; otherwise ride along hidden.
         if (!human.current?.play("Drive", { loop: true, fade: 0.01 }) && model.current) model.current.visible = false;
+        human.current?.tuckShins(true);
       }
-      // The driver's seat: on the car's left (+x in its frame), a little behind the middle.
+      // In the driver's seat, following the car as drawn (its tilt too), so the head stays under the roof.
       const m = model.current;
-      if (m?.visible && m.parent) {
-        const spec = currentSpec();
-        const c = Math.cos(drive.yaw);
-        const s = Math.sin(drive.yaw);
-        const lx = spec.half[0] * DRIVER_SEAT[0];
-        const lz = spec.half[2] * DRIVER_SEAT[2];
-        m.parent.updateMatrixWorld();
-        const at = m.parent.worldToLocal(new THREE.Vector3(drive.pos.x + lx * c + lz * s, drive.pos.y + spec.radius * DRIVER_SEAT[1], drive.pos.z - lx * s + lz * c));
-        m.position.copy(at);
-        m.rotation.y = drive.yaw;
+      if (m?.visible && m.parent && drive.model) {
+        drive.model.updateWorldMatrix(true, false);
+        m.parent.updateWorldMatrix(true, false);
+        const local = m.parent.matrixWorld.clone().invert().multiply(drive.model.matrixWorld);
+        m.position.set(...currentSpec().seat).applyMatrix4(local);
+        m.quaternion.setFromRotationMatrix(local);
         human.current?.update(dt, 0);
       }
       return;
@@ -188,9 +185,10 @@ export default function Player() {
       if (model.current) {
         model.current.visible = true;
         model.current.position.set(0, -0.9, 0);
-        model.current.rotation.y = drive.yaw;
+        model.current.rotation.set(0, drive.yaw, 0);
       }
       human.current?.release(0.2);
+      human.current?.tuckShins(false);
       const persp = camera as THREE.PerspectiveCamera;
       persp.fov = 60;
       persp.updateProjectionMatrix();

@@ -26,10 +26,20 @@ skin multiplied, height and build scaled), so a new body multiplies the variety.
 parts by name (`partOf`): a new body whose meshes are named differently needs a rule there. Check with
 `/?lineup`, which stands the first dozen people in front of the house.
 
-**The player** is `PLAYER` (`player.glb`), built by `blender/player.py` from Ch42 and a front photo of
-Bhargava: tattoos inpainted, skin set to the photo's cheeks, face projected from the photo onto the
-front of the head, white tee, dark fuller hair. The photo stays local (pass its path); landmarks for a
-new photo are `--eyes-mouth`. Height (5'9") and build are `PLAYER_SCALE`, at run time.
+**The player** is `PLAYER` (`player.glb`), built by `blender/player.py` from Ch42 and photos of Bhargava:
+
+```bash
+.bpy/bin/python -I blender/player.py --fbx <Ch42_nonPBR.fbx> --neutral <close photo, mouth closed> \
+    --front <front photo from 1.5 m or more> --more <front video frames...> --landmarker <face_landmarker.task>
+```
+
+It needs `opencv-python-headless scipy mediapipe` beside `bpy`, `libegl1 libgles2` on a bare Linux box, and
+the landmark model (URL in `face.py`). `face.py` fits the head's shape to the photos and paints its own
+2048 texture; `hair.py` grows the curls; `player.py` does the tattoos, skin tone, tee and materials. Photos
+stay local. Never project a smiling photo onto the mouth: the mesh's mouth is closed, and it looks wrong
+from every angle. Judge skin tone in the game, not in Blender (`SKIN_LIFT`): the game's light is darker.
+Height (5'9") and build are `PLAYER_SCALE`, at run time. Look at the face with `/?selfie=0.62&tod=9.5` and
+`__camYaw(Math.PI, 0.02)`.
 
 Adding a new clip (jump, sit, wave): extend `CLIPS` in `people.py`, add an action in `Human.tsx` beside
 idle / walk / run with its own weight, and drive it from the handle. Keep the blend by ground speed.
