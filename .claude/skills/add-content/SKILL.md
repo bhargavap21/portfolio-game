@@ -16,7 +16,8 @@ Steps:
 2. Leave out the phone number, personal email and any Mobius internal figure.
 3. A new site needs a free chunk: positions are multiples of 48 m, one site per chunk, not the house's.
    Reuse an existing `kind` unless the building really needs a new shape (then add it in `Pois.tsx`).
-4. `npm run check:content` must pass, then `npm run build`.
+   Every entry also needs a `highlight`: its bullets in one or two lines, adding nothing they don't say.
+4. `npm run check:content` must pass (it also fails if the highlights or the tour reach two minutes), then `npm run build`.
 5. Playtest `/?at=<id>`, press `e`, and compare the panel against the source line by line. Check `/resume`
    shows the same entry.
 

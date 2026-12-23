@@ -1,10 +1,11 @@
 # Portfolio game
 
 A personal site you can walk around: a small open city where every building is a job, project or role,
-plus a plain resume page for anyone who just wants to read.
+plus two ways to take in the whole resume in under two minutes without playing.
 
 - `/` the city (React Three Fiber, Rapier physics). WASD, Shift to run, Space to jump, mouse to look, E to read.
-- `/resume` the same content as a plain, static page. It also ships inside `/` for search engines.
+- `/resume` the resume as a static page: one highlight per entry, the full bullets a click away. It also ships inside `/` for search engines.
+- `/?tour` the guided tour: the camera visits every building in turn with a caption, and moves on by itself.
 - `/?at=<site id>` drops you at one site's entrance, e.g. `/?at=ouroboros`.
 
 ## Content is data
@@ -13,6 +14,9 @@ Everything you read in the game comes from two files:
 
 - `content/profile.json` – experience, projects, leadership, education, skills.
 - `content/world.json` – where each site stands in the city and which profile entry it shows (`ref`).
+
+Every entry has a `highlight` (one or two lines, `**bold**` for the part to catch), used by `/resume` and the tour.
+`npm run check:content` works out how long both take to read and fails at two minutes.
 
 Adding a project is one entry in `profile.json` and one site in `world.json`. `npm run check:content`
 fails if a site points at nothing, two sites share a block, or a phone number, email address or

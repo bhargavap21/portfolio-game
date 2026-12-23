@@ -7,7 +7,7 @@ export default function Home() {
       <GameClient />
       {/* The resume is in the HTML too, for search engines and screen readers. */}
       <div className="sr-only">
-        <Resume />
+        <Resume full />
       </div>
       {/* With JavaScript off there is no city: show the plain resume instead. */}
       <noscript>

@@ -68,7 +68,7 @@ async function waitFor(url, tries = 60) {
     if (arg("tod", "")) q.set("tod", arg("tod", ""));
     if (arg("weather", "")) q.set("weather", arg("weather", ""));
     await page.goto(`${base}/?${q}`);
-    await page.getByText("ENTER THE CITY").click({ timeout: 30000 });
+    await page.getByText("Explore the city").click({ timeout: 30000 });
     // Wait for the loading screen (models, textures, sky) to clear before the first step.
     await page.waitForFunction(() => !document.querySelector(".loading"), null, { timeout: 240000 });
     await sleep(2000);

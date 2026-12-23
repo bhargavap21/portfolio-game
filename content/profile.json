@@ -18,6 +18,7 @@
       "degree": "B.S. Applied & Computational Mathematical Sciences, Minor in Data Science",
       "dates": "Expected June 2028",
       "detail": "GPA 3.73",
+      "highlight": "Coursework spans **algorithms, compilers, databases and AI**, with linear algebra, probability and optimization.",
       "bullets": [
         "Coursework: Data Structures and Algorithms, Languages and Compilers, Database Systems, Introduction to AI, Data Visualization, Beginning Scientific Computing, Linear Algebra & Numerical Analysis, Probability, Linear Optimization"
       ]
@@ -35,6 +36,7 @@
       "role": "Member of Technical Staff Intern",
       "location": "San Francisco, CA",
       "dates": "Starting Jan 2027",
+      "highlight": "Joining to build **generative AI for clinical documentation**.",
       "bullets": ["Joining Abridge, building generative AI for clinical documentation"]
     },
     {
@@ -43,6 +45,7 @@
       "role": "AI Engineering Intern",
       "location": "San Francisco, CA",
       "dates": "Sep 2026 - Present",
+      "highlight": "Took an **LLM Slack assistant from prototype to production** for a 30+ person marketing team. Wrote 500+ automated tests and owned release reliability.",
       "bullets": [
         "Took an event-driven LLM Slack assistant from prototype to production for a 30+ person marketing team, answering from each employee's meeting transcripts and calendar with access controls scoped to meetings both people attended",
         "Wrote 500+ automated tests in Python and TypeScript and set up CI/CD on GitHub Actions for production releases",
@@ -56,6 +59,7 @@
       "role": "Co-Founder & Engineering Lead",
       "location": "Seattle, WA",
       "dates": "Nov 2025 - Present",
+      "highlight": "Architected a **multi-agent LLM platform** that compiles plain language into backtested strategies across 247 indicators, and alerts users as events unfold.",
       "bullets": [
         "Architected a multi-agent LLM platform (Python, FastAPI, React) compiling natural language into deterministic, backtested strategies across 247 indicators",
         "Built an event-driven backend where the trading engine and scheduled jobs publish over a Postgres LISTEN/NOTIFY bus to every API replica, streaming live updates to the browser over SSE",
@@ -69,6 +73,7 @@
       "role": "Software Engineering Fellow",
       "location": "Remote",
       "dates": "Oct 2025 - Dec 2025",
+      "highlight": "Led a 4-person team building a **zero-knowledge platform** for hospitals to publish verifiable clinical-trial findings.",
       "bullets": [
         "Led a 4-person team as primary contributor, building a zero-knowledge platform for hospitals to publish verifiable clinical-trial findings; authored the Compact ZK circuits proving FDA-aligned study validity with patient counts and outcomes kept as private witnesses"
       ]
@@ -81,6 +86,7 @@
       "subtitle": "RL Environment for Optimal Trade Execution",
       "stack": ["React 19", "Modal", "PyTorch", "Stable-Baselines3"],
       "dates": "June 2026",
+      "highlight": "Trained an RL policy for large-order execution that **beat the VWAP baseline on 83% of 480 held-out days** in simulation.",
       "bullets": [
         "Built an RL environment for large-order trade execution with a market-impact simulator over real price data; a PPO policy trained on Modal GPUs beat the standard VWAP execution baseline in simulation on 83% of 480 paired held-out days at institutional order size (t = 18.5)"
       ]
@@ -91,6 +97,7 @@
       "subtitle": "Self-Improving Robot Arm",
       "stack": ["PyTorch", "NVIDIA Isaac Sim", "MuJoCo", "LeRobot"],
       "dates": "Aug 2026",
+      "highlight": "A robot arm that improves itself by turning real-world failures into corrective simulation demos. The demo generator hit **100% grasp success over 60 episodes**.",
       "bullets": [
         "Closed a sim-to-real loop so an SO-101 arm improves itself, using a vision-language critic to turn real-world policy failures into targeted corrective simulation demos across 25 authored Isaac Sim scenarios",
         "Built the corrective-demo generator behind that loop as a scripted IK expert with DART-style action noise and deterministic seeding, reaching 100% grasp success over 60 episodes with byte-identical regeneration"
@@ -102,6 +109,7 @@
       "subtitle": "Shop Mini",
       "stack": ["TypeScript", "React Native", "React Three Fiber", "Web Audio API"],
       "dates": "June - Aug 2025",
+      "highlight": "Shipped a **real-time 3D keyboard configurator** to the Shopify Shop app (250M+ MAU platform), with native in-app checkout.",
       "bullets": [
         "Shipped a real-time 3D keyboard configurator to the Shopify Shop app (250M+ MAU platform) with live material and geometry swaps plus synchronized audio previews",
         "Integrated catalog search and native in-app checkout with the Shop app's purchase flow"
@@ -114,6 +122,7 @@
       "org": "UW Algorithmic Trading Club",
       "role": "Strategy Team Lead",
       "dates": "Mar 2025 - Mar 2026",
+      "highlight": "Led a 6-person team to a **20% simulated Sharpe improvement** and built pipelines processing 50GB+ of daily market data.",
       "bullets": [
         "Built Apache Spark and Python pipelines processing 50GB+ of daily market data, cutting strategy evaluation wall time in half; led a 6-person team to a 20% simulated Sharpe improvement on a mean-reversion strategy"
       ]
@@ -123,6 +132,7 @@
       "org": "AACUW",
       "role": "Technical Lead",
       "dates": "Jan 2026 - Present",
+      "highlight": "Led 10+ engineers on a **multi-agent pipeline that scores startups** against a 283-question due-diligence framework.",
       "bullets": [
         "Led 10+ engineers, with a 6-person core build team, on a RAG-based multi-agent pipeline automating startup scoring against a 283-question venture due-diligence framework across 10 evaluation sections"
       ]

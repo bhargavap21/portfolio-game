@@ -12,6 +12,7 @@ import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch 
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
 import { roomAt } from "./sites";
+import { leaveTour, tourCamera } from "./tourCamera";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, seatStep, type HumanHandle } from "./Human";
 
@@ -131,8 +132,9 @@ export default function Player() {
     dt = Math.min(dt, 0.05);
     live.t += dt;
     const keys = getKeys();
-    const { started, openRef, overlay, teleport, camFar, wardrobe } = useGame.getState();
-    const canMove = started && !openRef && !overlay && !wardrobe;
+    const { started, openRef, overlay, teleport, camFar, wardrobe, tour } = useGame.getState();
+    const canMove = started && !openRef && !overlay && !wardrobe && !tour;
+    const moved = !!teleport;
     if (teleport) {
       if (sitting.seat) {
         occupied.delete(sitting.seat.id);
@@ -178,9 +180,12 @@ export default function Player() {
       wasDriving.current = false;
       const left = new THREE.Vector3(Math.cos(drive.yaw), 0, -Math.sin(drive.yaw));
       b.setEnabled(true);
-      b.setTranslation({ x: drive.pos.x + left.x * 2, y: drive.pos.y + 1.2, z: drive.pos.z + left.z * 2 }, true);
+      // Unless you are leaving for somewhere else (the tour), which has already placed you.
+      if (!moved) {
+        b.setTranslation({ x: drive.pos.x + left.x * 2, y: drive.pos.y + 1.2, z: drive.pos.z + left.z * 2 }, true);
+        yaw.current = drive.yaw + Math.PI;
+      }
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      yaw.current = drive.yaw + Math.PI;
       facing.current = drive.yaw;
       if (model.current) {
         model.current.visible = true;
@@ -381,8 +386,14 @@ export default function Player() {
       want.z = THREE.MathUtils.clamp(want.z, room.z0 + 0.35, room.z1 - 0.35);
       want.y = Math.min(want.y, room.y1 - 0.3);
     }
-    camera.position.lerp(want, Math.min(1, dt * 14));
-    camera.lookAt(head);
+    if (tour) {
+      // On the tour the camera looks at the building, not at you.
+      tourCamera(camera as THREE.PerspectiveCamera, tour.stop, dt, state.size);
+    } else {
+      leaveTour(camera as THREE.PerspectiveCamera);
+      camera.position.lerp(want, Math.min(1, dt * 14));
+      camera.lookAt(head);
+    }
 
     // Nearest thing to interact with.
     let best = null as (typeof interactables)[number] | null;

@@ -22,7 +22,7 @@ export default function TouchControls() {
   const look = useRef<{ x: number; y: number; id: number } | null>(null);
   const nearby = useGame((s) => s.nearby);
   const nearNpc = useGame((s) => s.nearNpc);
-  const started = useGame((s) => s.started);
+  const started = useGame((s) => s.started && !s.tour);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
   const nearSeat = useGame((s) => s.nearSeat);

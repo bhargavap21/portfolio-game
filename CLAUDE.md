@@ -47,6 +47,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Shopfronts.tsx`, `RoadMarkings.tsx` | Ground-floor shops on street walls (generic trades only), road paint and crossings |
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
+| `components/game/Tour.tsx`, `tourCamera.ts`, `lib/tour.ts`, `lib/pace.ts` | Guided tour: card and timer, camera per building, stops in resume order, reading-time maths (both fast paths must stay under 2 min) |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
 | `components/game/atmosphere.ts`, `Lighting.tsx`, `Weather.tsx` | Clock and weather state; shader sky, sun/moon light and env map; rain, wet ground, thunder. `?tod=14.5&weather=rain`, `scripts/sky-shots.cjs` |
 | `components/game/StreetMap.tsx` | Minimap and city map, drawn from the same seeded layout as `City.tsx` |

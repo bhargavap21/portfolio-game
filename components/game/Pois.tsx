@@ -330,7 +330,7 @@ function Site({ poi }: { poi: Poi }) {
   const [x, , z] = poi.position;
   const [labelVisible, setLabelVisible] = useState(false);
   const [near, setNear] = useState(false);
-  const reading = useGame((s) => s.openRef !== null);
+  const reading = useGame((s) => s.openRef !== null || s.tour !== null);
   const plaza = useSurface("plaza", 36, 36, 2.5);
   const shell = shellOf(poi);
   // The doorway, in world coordinates, from just inside the wall to just past the glazing in front of it.
