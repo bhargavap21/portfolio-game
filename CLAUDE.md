@@ -39,6 +39,8 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/City.tsx` | Seeded 48 m chunks; all within `viewRadius` render, only the 3×3 near the player get colliders |
 | `components/game/Pois.tsx`, `Home.tsx` | Hand-built sites and the house; they reserve their chunk |
 | `components/game/sites.ts`, `Interior.tsx`, `Door.tsx`, `signage.ts` | Each landmark's room: shell, doorway, colliders, furniture, walls drawn from the profile; doors (`doors` map in `shared.ts`) |
+| `components/game/rooms.ts`, `roomKit.ts` | The ten rooms' layouts, and the helpers they are written with (desk, racks, lamps, rugs); every lamp there also goes into the bake |
+| `components/game/Outdoors.tsx` | Scenery hidden while you are in a room facing away from its door. No lights inside it: the count must not change |
 | `components/game/house.ts` | The house's floor plan and colliders (both floors, stairs, garage); must match `blender/house.py` |
 | `components/game/Neighborhood.tsx` | Neighbour houses, driveways and hedges on the residential blocks round the house |
 | `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |
@@ -75,6 +77,9 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 - **`common.box` under the bpy wheel bakes its location into the vertices**, so a `rotation_euler` set
   afterwards turns it about the world origin. `house.py` wraps it to keep the origin; other scripts that
   rotate boxes need the same.
+- **Moved something in `rooms.ts`? Re-bake that room**, or its old shadow stays on the floor:
+  `npm run build && node scripts/dump-rooms.cjs --only <id> && .bpy/bin/python -I blender/bake_rooms.py <id>`
+  (under a minute). Floors, walls and rugs ignore live lamps; only furniture and people take them.
 - A stale `next start` keeps serving the old build. `scripts/playtest.cjs` starts and stops its own; if you
   start one by hand, kill it before the next build.
 - TypeScript is pinned to 5.x on purpose.

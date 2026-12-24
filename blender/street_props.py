@@ -94,6 +94,7 @@ def build(name, src, keep, budget, tex, opt):
         mod.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=mod.name)
     if "yaw" in opt:
+        o.rotation_mode = "XYZ"  # the importer leaves quaternions
         o.rotation_euler.z = math.radians(opt["yaw"])
     s = opt.get("scale", 1.0)
     o.scale = (s, s, s)
@@ -111,8 +112,9 @@ def build(name, src, keep, budget, tex, opt):
         if not m or not m.use_nodes:
             continue
         # Cut-out alpha (grilles) is dropped: alpha-tested instances cost more than the detail is worth.
+        # Leaves keep theirs ("alpha" option): without it every leaf is its whole card.
         for n in m.node_tree.nodes:
-            if n.type == "BSDF_PRINCIPLED" and n.inputs["Alpha"].is_linked:
+            if n.type == "BSDF_PRINCIPLED" and n.inputs["Alpha"].is_linked and not opt.get("alpha"):
                 for link in list(n.inputs["Alpha"].links):
                     m.node_tree.links.remove(link)
         for n in m.node_tree.nodes:
