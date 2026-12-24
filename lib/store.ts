@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { tourStops } from "./tour";
 
 export type Interactable = {
   id: string;
@@ -30,6 +31,10 @@ export type TimeOfDay = "day" | "sunset" | "night";
 
 type GameState = {
   started: boolean;
+  /** The city's files are in and drawn: the loading screen is gone. */
+  ready: boolean;
+  /** The guided tour (Tour.tsx): which stop, and whether it moves on by itself. Null in free roam. */
+  tour: { stop: number; playing: boolean } | null;
   overlay: Overlay;
   /** Fast-travel request, consumed by the player on its next frame. */
   teleport: { x: number; z: number; y?: number; yaw?: number } | null;
@@ -65,6 +70,11 @@ type GameState = {
   setNearCar: (id: string | null) => void;
   setSky: (s: { clock: string; weather: string; tod: TimeOfDay }) => void;
   start: () => void;
+  setReady: () => void;
+  /** Go to a stop of the tour, starting it if need be. */
+  tourTo: (stop: number, playing?: boolean) => void;
+  tourPlay: (playing: boolean) => void;
+  endTour: () => void;
   setOverlay: (o: Overlay) => void;
   travel: (x: number, z: number, y?: number, yaw?: number) => void;
   clearTeleport: () => void;
@@ -82,6 +92,8 @@ type GameState = {
 
 export const useGame = create<GameState>((set) => ({
   started: false,
+  ready: false,
+  tour: null,
   overlay: null,
   teleport: null,
   camFar: false,
@@ -112,8 +124,24 @@ export const useGame = create<GameState>((set) => ({
   setNearCar: (nearCar) => set({ nearCar }),
   setSky: (sky) => set(sky),
   start: () => set({ started: true }),
+  setReady: () => set({ ready: true }),
+  tourTo: (stop, playing) =>
+    set((s) => {
+      const at = tourStops[Math.max(0, Math.min(tourStops.length - 1, stop))];
+      return {
+        started: true,
+        tour: { stop: tourStops.indexOf(at), playing: playing ?? s.tour?.playing ?? true },
+        teleport: { x: at.stand[0], z: at.stand[1], yaw: 0 },
+        overlay: null,
+        openRef: null,
+        wardrobe: false,
+        visited: at.site && !s.visited.includes(at.site) ? [...s.visited, at.site] : s.visited,
+      };
+    }),
+  tourPlay: (playing) => set((s) => (s.tour ? { tour: { ...s.tour, playing } } : s)),
+  endTour: () => set({ tour: null }),
   setOverlay: (overlay) => set({ overlay, openRef: null, wardrobe: false }),
-  travel: (x, z, y, yaw) => set({ teleport: { x, z, y, yaw }, overlay: null, openRef: null }),
+  travel: (x, z, y, yaw) => set({ teleport: { x, z, y, yaw }, tour: null, overlay: null, openRef: null }),
   clearTeleport: () => set({ teleport: null }),
   toggleCam: () => set((s) => ({ camFar: !s.camFar })),
   setNearby: (nearby) => set({ nearby }),

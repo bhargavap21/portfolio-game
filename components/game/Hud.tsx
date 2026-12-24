@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { profile, resolveRef, world } from "@/lib/content";
 import { useGame } from "@/lib/store";
+import { READ_TIME, TOUR_TIME } from "@/lib/tour";
 import Resume from "@/components/Resume";
 import TouchControls from "./TouchControls";
 import DriveHud from "./DriveHud";
+import Tour, { startTour } from "./Tour";
 import credits from "./credits.json";
 import StreetMap, { doorOf, siteNo } from "./StreetMap";
 import { CHUNK } from "./shared";
@@ -27,12 +29,28 @@ function Intro() {
         </p>
         <h1>{profile.identity.name}</h1>
         <p className="intro-tag">{profile.identity.tagline}</p>
-        <p>Every building in this city is something I built or am building. Walk up to one and read it.</p>
-        {touch && <p className="touch-note">Left thumb walks (push to the rim to run), right thumb looks. Walk in through a landmark's doors and tap Read at reception.</p>}
-        <button className="btn btn-primary play" onClick={start} autoFocus>
-          Enter the city
-        </button>
-        <dl className="intro-keys">
+        <ul className="intro-ways">
+          <li>
+            <Link className="btn btn-primary" href="/resume">
+              <b>Read the resume</b>
+              <span>{READ_TIME}</span>
+            </Link>
+          </li>
+          <li>
+            <button className="btn" onClick={startTour}>
+              <b>Take the guided tour</b>
+              <span>{TOUR_TIME}, plays by itself</span>
+            </button>
+          </li>
+          <li>
+            <button className="btn" onClick={start}>
+              <b>Explore the city</b>
+              <span>Every building is a job or project</span>
+            </button>
+          </li>
+        </ul>
+        {touch && <p className="touch-note">Exploring: left thumb walks (push to the rim to run), right thumb looks. Walk in through a landmark's doors and tap Read at reception.</p>}
+        <dl className="intro-keys" hidden={touch}>
           <div>
             <dt>
               <Key k="W" />
@@ -77,9 +95,6 @@ function Intro() {
             <dd>all keys</dd>
           </div>
         </dl>
-        <Link className="intro-skip" href="/resume">
-          Or skip the game and read the plain resume →
-        </Link>
       </div>
     </div>
   );
@@ -137,7 +152,7 @@ function Panel({ refId }: { refId: string }) {
   if (refId === "contact") return <Contact close={close} />;
   const entry = refId === "resume" ? null : resolveRef(refId);
   const poi = world.pois.find((p) => p.ref === refId);
-  const kicker = refId === "resume" ? "Your desk" : `${SECTION[refId.split(":")[0]] ?? refId.split(":")[0]}${poi ? ` · Site ${siteNo(poi.id)}` : ""}`;
+  const kicker = refId === "resume" ? "Resume" : `${SECTION[refId.split(":")[0]] ?? refId.split(":")[0]}${poi ? ` · Site ${siteNo(poi.id)}` : ""}`;
   return (
     <Frame kicker={kicker} closeKey="E" close={close}>
       {entry ? (
@@ -185,7 +200,7 @@ export const SHORTCUTS: [string, string][] = [
   ["E", "Read at a reception desk, open a door, or talk to someone nearby"],
   ["M", "City map, click a site to travel there"],
   ["J", "Journal: every site, visited or not"],
-  ["R", "Open the full resume"],
+  ["R", "Read the resume"],
   ["C", "Camera: close or wide"],
   ["T", "Fast-forward to dawn, midday, sunset or night (a day lasts 24 minutes)"],
   ["Y", "Weather: clear, cloudy, overcast, rain, storm, fog, or auto"],
@@ -217,7 +232,7 @@ function Help() {
         ))}
       </dl>
       <p className="credits-note">
-        Walk through a landmark's doors and ask at reception, or read its walls. Press <Key k="R" /> to skip the city and read the whole resume.{" "}
+        Walk through a landmark's doors and ask at reception, or read its walls. Press <Key k="R" /> to skip the city and read the resume.{" "}
         <button className="linkish" onClick={() => useGame.getState().setOverlay("credits")}>
           Credits
         </button>
@@ -328,9 +343,10 @@ function Pause() {
   const set = useGame((s) => s.setOverlay);
   const items: { label: string; k?: string; act: () => void }[] = [
     { label: "Continue", k: "Esc", act: () => set(null) },
+    { label: "Read the resume", k: "R", act: () => useGame.getState().open("resume") },
+    { label: "Guided tour", act: startTour },
     { label: "City map", k: "M", act: () => set("map") },
     { label: "Journal", k: "J", act: () => set("journal") },
-    { label: "Read the resume", k: "R", act: () => useGame.getState().open("resume") },
     { label: "Controls", k: "H", act: () => set("help") },
     { label: "Credits", k: "I", act: () => set("credits") },
   ];
@@ -349,7 +365,7 @@ function Pause() {
           ))}
           <li>
             <Link href="/resume">
-              <span>Plain resume page</span>
+              <span>Resume page</span>
               <span aria-hidden>↗</span>
             </Link>
           </li>
@@ -373,12 +389,13 @@ export default function Hud() {
   const nearCar = useGame((s) => s.nearCar);
   const nearSeat = useGame((s) => s.nearSeat);
   const seated = useGame((s) => s.seated);
+  const tour = useGame((s) => s.tour !== null);
   const total = world.pois.length;
   const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
 
   if (!started) return <Intro />;
   return (
-    <div className="hud">
+    <div className={`hud${tour ? " on-tour" : ""}`}>
       <div className="hud-brand">
         <strong>{profile.identity.name}</strong>
         <small>{profile.identity.location}</small>
@@ -387,12 +404,15 @@ export default function Hud() {
         Sites visited <b>{seen}</b>/{total}
       </div>
       <nav className="hud-links" aria-label="Links">
+        <button className="hud-resume" onClick={() => useGame.getState().open("resume")}>
+          Resume <Key k="R" />
+        </button>
+        {!tour && <button onClick={startTour}>Tour</button>}
         {profile.identity.links.map((l) => (
           <a key={l.url} href={l.url} target="_blank" rel="noreferrer">
             {l.label}
           </a>
         ))}
-        <Link href="/resume">Plain resume</Link>
         <button className="tod" onClick={skipTime} title="Fast-forward the clock (T)">
           {clock} <Key k="T" />
         </button>
@@ -400,6 +420,7 @@ export default function Hud() {
           {weather} <Key k="Y" />
         </button>
       </nav>
+      {tour && <Tour />}
       {!driving && nearCar && !nearby && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
           Press <Key k="F" /> to drive

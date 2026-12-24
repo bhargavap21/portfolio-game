@@ -5,6 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import { KeyboardControls, type KeyboardControlsEntry } from "@react-three/drei";
 import { Physics } from "@react-three/rapier";
 import { useGame, type Overlay } from "@/lib/store";
+import { tourStops } from "@/lib/tour";
 import City from "./City";
 import Home from "./Home";
 import Neighborhood from "./Neighborhood";
@@ -24,6 +25,7 @@ import Cars from "./Cars";
 import { engineSound } from "./engineSound";
 import { LOW, budget, doors } from "./shared";
 import { talkTo } from "./npcTalk";
+import { startTour } from "./Tour";
 import { requestSit, seatsNear, sitting } from "./seats";
 
 export default function Game() {
@@ -54,6 +56,8 @@ export default function Game() {
     }
     const day = Number(q.get("day"));
     if (day > 0) atmosDay(day);
+    // `/?tour` starts the guided tour straight away (the resume page links to it).
+    if (q.has("tour")) startTour();
   }, []);
 
   // Shortcuts. Each overlay key toggles its overlay; Esc closes whatever is open, else pauses.
@@ -68,6 +72,21 @@ export default function Game() {
       if (!s.started || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       // In a car these keys belong to driving (gears, camera, reset).
       if (s.driving && (e.code === "KeyE" || e.code === "KeyR" || e.code === "KeyC" || e.code === "KeyQ")) return;
+      // On the tour: arrows change stop, Space holds it, E opens the full text, Esc hands you the controls.
+      if (s.tour && !s.openRef && !s.overlay) {
+        const { stop, playing } = s.tour;
+        const act = {
+          ArrowRight: () => s.tourTo(stop + 1),
+          ArrowLeft: () => s.tourTo(stop - 1),
+          Space: () => s.tourPlay(!playing),
+          KeyE: () => s.open(tourStops[stop].ref),
+          Escape: () => s.endTour(),
+        }[e.code];
+        if (act) {
+          e.preventDefault(); // Space would also press whichever button has focus
+          return act();
+        }
+      }
       switch (e.code) {
         case "KeyE":
           if (s.openRef) s.open(null);

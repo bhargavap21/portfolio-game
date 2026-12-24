@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useProgress } from "@react-three/drei";
 import { useGame } from "@/lib/store";
 
@@ -15,7 +16,10 @@ export default function Loading() {
 
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => setGone(true), 700);
+    const t = setTimeout(() => {
+      setGone(true);
+      useGame.getState().setReady();
+    }, 700);
     return () => clearTimeout(t);
   }, [done]);
 
@@ -38,6 +42,9 @@ export default function Loading() {
         <small>
           {Math.round(progress)}% · {loaded} of {Math.max(total, loaded)} files{name ? ` · ${name}` : ""}
         </small>
+        <Link className="btn loading-skip" href="/resume">
+          Read the resume instead
+        </Link>
       </div>
     </div>
   );
