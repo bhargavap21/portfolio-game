@@ -11,7 +11,7 @@ import { freeSeatNear, occupied, sitting } from "./seats";
 import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch } from "./shared";
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
-import { roomAt } from "./sites";
+import { roomAt, seesStreet, showStreet } from "./sites";
 import { leaveTour, tourCamera } from "./tourCamera";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, seatStep, type HumanHandle } from "./Human";
@@ -394,6 +394,10 @@ export default function Player() {
       camera.position.lerp(want, Math.min(1, dt * 14));
       camera.lookAt(head);
     }
+
+    // In a landmark's room the street only shows through the doorway: leave it out when that isn't in view.
+    live.room = room?.id ?? null;
+    showStreet(!!tour || seesStreet(camera));
 
     // Nearest thing to interact with.
     let best = null as (typeof interactables)[number] | null;

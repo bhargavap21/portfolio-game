@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Outdoors from "./Outdoors";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
@@ -163,7 +164,9 @@ export default function Home() {
         </RigidBody>
       )}
 
-      <primitive object={house.root} />
+      <Outdoors>
+        <primitive object={house.root} />
+      </Outdoors>
       <pointLight position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
       <pointLight position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
       <pointLight position={[7.7, 2.7, -2]} intensity={4} distance={9} decay={1.6} color="#e8eeff" />

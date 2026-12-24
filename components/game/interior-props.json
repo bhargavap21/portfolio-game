@@ -1,12 +1,4 @@
 {
- "Desk": {
-  "w": 2.0,
-  "h": 0.788,
-  "d": 0.947,
-  "tris": 3000,
-  "source": "metal_office_desk",
-  "wall": false
- },
  "Armchair": {
   "w": 0.82,
   "h": 1.023,
@@ -63,14 +55,6 @@
   "source": "dining_table",
   "wall": false
  },
- "Chair": {
-  "w": 0.433,
-  "h": 0.974,
-  "d": 0.577,
-  "tris": 2500,
-  "source": "dining_chair_02",
-  "wall": false
- },
  "ToolCart": {
   "w": 1.278,
   "h": 0.969,
@@ -109,6 +93,366 @@
   "d": 0.355,
   "tris": 1500,
   "source": "metal_stool_01",
+  "wall": false
+ },
+ "LoungeChair": {
+  "w": 1.009,
+  "h": 1.169,
+  "d": 1.19,
+  "tris": 3500,
+  "source": "mid_century_lounge_chair",
+  "wall": false
+ },
+ "PlantLeafy": {
+  "w": 0.698,
+  "h": 0.842,
+  "d": 0.658,
+  "tris": 5000,
+  "source": "potted_plant_02",
+  "wall": false
+ },
+ "PlantSmall": {
+  "w": 0.169,
+  "h": 0.267,
+  "d": 0.185,
+  "tris": 1500,
+  "source": "potted_plant_04",
+  "wall": false
+ },
+ "DeskLamp": {
+  "w": 0.202,
+  "h": 0.893,
+  "d": 0.616,
+  "tris": 2199,
+  "source": "desk_lamp_arm_01",
+  "wall": false
+ },
+ "CoffeeCart": {
+  "w": 2.168,
+  "h": 1.719,
+  "d": 1.073,
+  "tris": 7000,
+  "source": "CoffeeCart_01",
+  "wall": false
+ },
+ "Sideboard": {
+  "w": 2.44,
+  "h": 0.68,
+  "d": 0.52,
+  "tris": 2500,
+  "source": "modern_wooden_cabinet",
+  "wall": false
+ },
+ "RoundTable": {
+  "w": 1.302,
+  "h": 0.492,
+  "d": 1.302,
+  "tris": 1500,
+  "source": "coffee_table_round_01",
+  "wall": false
+ },
+ "CubeShelf": {
+  "w": 1.078,
+  "h": 1.555,
+  "d": 0.37,
+  "tris": 1500,
+  "source": "wooden_display_shelves_01",
+  "wall": false
+ },
+ "OpenShelf": {
+  "w": 1.097,
+  "h": 2.14,
+  "d": 0.502,
+  "tris": 1800,
+  "source": "steel_frame_shelves_01",
+  "wall": false
+ },
+ "Clock": {
+  "w": 0.321,
+  "h": 0.322,
+  "d": 0.048,
+  "tris": 1000,
+  "source": "wall_clock",
+  "wall": true
+ },
+ "Extinguisher": {
+  "w": 0.28,
+  "h": 0.659,
+  "d": 0.367,
+  "tris": 1800,
+  "source": "korean_fire_extinguisher_01",
+  "wall": false
+ },
+ "GlobeLamp": {
+  "w": 0.432,
+  "h": 0.952,
+  "d": 0.432,
+  "tris": 1400,
+  "source": "modern_ceiling_lamp_01",
+  "wall": false
+ },
+ "IndustrialLamp": {
+  "w": 0.558,
+  "h": 1.359,
+  "d": 0.559,
+  "tris": 2199,
+  "source": "hanging_industrial_lamp",
+  "wall": false
+ },
+ "CircuitBoard": {
+  "w": 0.404,
+  "h": 0.078,
+  "d": 0.398,
+  "tris": 2500,
+  "source": "circuit_board",
+  "wall": false
+ },
+ "Multimeter": {
+  "w": 0.216,
+  "h": 0.279,
+  "d": 0.203,
+  "tris": 2000,
+  "source": "retro_multimeter",
+  "wall": false
+ },
+ "Drill": {
+  "w": 0.183,
+  "h": 0.185,
+  "d": 0.052,
+  "tris": 1499,
+  "source": "Drill_01",
+  "wall": false
+ },
+ "Vice": {
+  "w": 0.2,
+  "h": 0.285,
+  "d": 0.396,
+  "tris": 1500,
+  "source": "bench_vice_01",
+  "wall": false
+ },
+ "Toolbox": {
+  "w": 0.4,
+  "h": 0.305,
+  "d": 0.271,
+  "tris": 2200,
+  "source": "metal_toolbox",
+  "wall": false
+ },
+ "DrillPress": {
+  "w": 0.357,
+  "h": 0.902,
+  "d": 0.601,
+  "tris": 3500,
+  "source": "drill_press_01",
+  "wall": false
+ },
+ "CementBag": {
+  "w": 0.462,
+  "h": 0.18,
+  "d": 0.7,
+  "tris": 844,
+  "source": "cement_bag",
+  "wall": false
+ },
+ "Ladder": {
+  "w": 0.99,
+  "h": 1.722,
+  "d": 0.618,
+  "tris": 1799,
+  "source": "wooden_ladder_02",
+  "wall": false
+ },
+ "HandTruck": {
+  "w": 0.593,
+  "h": 1.407,
+  "d": 0.693,
+  "tris": 2200,
+  "source": "hand_truck",
+  "wall": false
+ },
+ "Crate": {
+  "w": 0.481,
+  "h": 0.27,
+  "d": 0.266,
+  "tris": 2500,
+  "source": "plastic_crate_03",
+  "wall": false
+ },
+ "Box": {
+  "w": 0.387,
+  "h": 0.34,
+  "d": 0.515,
+  "tris": 800,
+  "source": "cardboard_box_01",
+  "wall": false
+ },
+ "MedicalBox": {
+  "w": 0.525,
+  "h": 0.098,
+  "d": 0.351,
+  "tris": 1500,
+  "source": "medical_box",
+  "wall": false
+ },
+ "Wheelchair": {
+  "w": 0.824,
+  "h": 1.104,
+  "d": 1.09,
+  "tris": 5000,
+  "source": "wheelchair_01",
+  "wall": false
+ },
+ "Clipboard": {
+  "w": 0.228,
+  "h": 0.042,
+  "d": 0.337,
+  "tris": 700,
+  "source": "clipboard",
+  "wall": false
+ },
+ "Chess": {
+  "w": 0.554,
+  "h": 0.113,
+  "d": 0.554,
+  "tris": 5999,
+  "source": "chess_set",
+  "wall": false
+ },
+ "Bust": {
+  "w": 0.271,
+  "h": 0.515,
+  "d": 0.3,
+  "tris": 3000,
+  "source": "marble_bust_01",
+  "wall": false
+ },
+ "Pillows": {
+  "w": 0.94,
+  "h": 0.451,
+  "d": 0.451,
+  "tris": 1200,
+  "source": "throw_pillows_01",
+  "wall": false
+ },
+ "Vase": {
+  "w": 0.184,
+  "h": 0.343,
+  "d": 0.182,
+  "tris": 900,
+  "source": "ceramic_vase_04",
+  "wall": false
+ },
+ "BarStool": {
+  "w": 0.49,
+  "h": 0.752,
+  "d": 0.491,
+  "tris": 2000,
+  "source": "bar_chair_round_01",
+  "wall": false
+ },
+ "OldMicroscope": {
+  "w": 0.106,
+  "h": 0.4,
+  "d": 0.183,
+  "tris": 2500,
+  "source": "vintage_microscope",
+  "wall": false
+ },
+ "TaskChair": {
+  "w": 0.636,
+  "h": 1.08,
+  "d": 0.671,
+  "tris": 3144,
+  "source": "ours",
+  "wall": false
+ },
+ "OakDesk": {
+  "w": 1.6,
+  "h": 0.75,
+  "d": 0.8,
+  "tris": 720,
+  "source": "ours",
+  "wall": false
+ },
+ "Monitor": {
+  "w": 0.625,
+  "h": 0.512,
+  "d": 0.18,
+  "tris": 524,
+  "source": "ours",
+  "wall": false
+ },
+ "DeskKit": {
+  "w": 0.78,
+  "h": 0.04,
+  "d": 0.32,
+  "tris": 1024,
+  "source": "ours",
+  "wall": false
+ },
+ "Laptop": {
+  "w": 0.34,
+  "h": 0.231,
+  "d": 0.305,
+  "tris": 252,
+  "source": "ours",
+  "wall": false
+ },
+ "Mug": {
+  "w": 0.113,
+  "h": 0.096,
+  "d": 0.084,
+  "tris": 460,
+  "source": "ours",
+  "wall": false
+ },
+ "Papers": {
+  "w": 0.365,
+  "h": 0.03,
+  "d": 0.332,
+  "tris": 88,
+  "source": "ours",
+  "wall": false
+ },
+ "ServerRack": {
+  "w": 0.62,
+  "h": 2.03,
+  "d": 0.95,
+  "tris": 5780,
+  "source": "ours",
+  "wall": false
+ },
+ "TowerPC": {
+  "w": 0.22,
+  "h": 0.475,
+  "d": 0.474,
+  "tris": 536,
+  "source": "ours",
+  "wall": false
+ },
+ "ExamCouch": {
+  "w": 0.66,
+  "h": 0.997,
+  "d": 2.065,
+  "tris": 1404,
+  "source": "ours",
+  "wall": false
+ },
+ "Microphone": {
+  "w": 0.12,
+  "h": 0.329,
+  "d": 0.12,
+  "tris": 552,
+  "source": "ours",
+  "wall": false
+ },
+ "HardHat": {
+  "w": 0.3,
+  "h": 0.142,
+  "d": 0.315,
+  "tris": 708,
+  "source": "ours",
   "wall": false
  }
 }

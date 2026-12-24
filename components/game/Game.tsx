@@ -13,6 +13,7 @@ import Wardrobe from "./Wardrobe";
 import Pois from "./Pois";
 import Player from "./Player";
 import Traffic from "./Traffic";
+import Outdoors from "./Outdoors";
 import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
 import Effects from "./Effects";
@@ -170,10 +171,10 @@ export default function Game() {
           dpr={budget.dpr}
           camera={{ fov: 60, near: 0.1, far: 420, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
-          onCreated={({ gl }) => {
+          onCreated={({ gl, scene, camera }) => {
+            Object.assign(window, { __three: { gl, scene, camera } }); // for scripts/room-shots.cjs and dump-rooms.cjs
             // With post-processing on, tone mapping happens in the last effect instead.
             gl.toneMapping = LOW ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-
           }}
         >
           <Lighting shadowSize={budget.shadowSize} />
@@ -182,11 +183,13 @@ export default function Game() {
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
               <City />
               <Home />
-              <Neighborhood />
+              <Outdoors>
+                <Neighborhood />
+                <Traffic />
+              </Outdoors>
               <ContactBooth />
               <Cars />
               <Pois />
-              <Traffic />
               <Pedestrians count={budget.crowd} />
               <Player />
             </Physics>

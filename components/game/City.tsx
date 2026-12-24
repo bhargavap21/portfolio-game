@@ -13,6 +13,7 @@ import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
 import StreetLights from "./StreetLights";
 import Shopfronts, { SHOP_DEPTH, SHOP_H, SHOP_KINDS, type Shop } from "./Shopfronts";
+import Outdoors from "./Outdoors";
 import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
 /* ---------- Deterministic chunk layout ---------- */
@@ -532,17 +533,19 @@ export default function City() {
 
   return (
     <>
-      <Props placements={placements} />
-      <Shopfronts shops={shops} />
+      <Outdoors>
+        <Props placements={placements} />
+        <Shopfronts shops={shops} />
+        {list.map((c) => (
+          <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
+        ))}
+        {/* Distant ground, so the edge of the streamed city fades into fog instead of sky. */}
+        <mesh rotation-x={-Math.PI / 2} position={[chunk[0] * CHUNK, -0.03, chunk[1] * CHUNK]}>
+          <planeGeometry args={[1200, 1200]} />
+          <meshStandardMaterial color="#5a5048" />
+        </mesh>
+      </Outdoors>
       <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
-      {list.map((c) => (
-        <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
-      ))}
-      {/* Distant ground, so the edge of the streamed city fades into fog instead of sky. */}
-      <mesh rotation-x={-Math.PI / 2} position={[chunk[0] * CHUNK, -0.03, chunk[1] * CHUNK]}>
-        <planeGeometry args={[1200, 1200]} />
-        <meshStandardMaterial color="#5a5048" />
-      </mesh>
       {/* One endless floor for physics. */}
       <RigidBody type="fixed" colliders={false}>
         <CuboidCollider args={[5000, 0.5, 5000]} position={[0, -0.5, 0]} />

@@ -85,7 +85,7 @@ export function partsOf(root: THREE.Object3D): Part[] {
   return out;
 }
 
-export function PartInstances({ part, placements }: { part: Part; placements: Placement[] }) {
+export function PartInstances({ part, placements, shadow = true }: { part: Part; placements: Placement[]; shadow?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -106,7 +106,7 @@ export function PartInstances({ part, placements }: { part: Part; placements: Pl
     <instancedMesh
       ref={ref}
       args={[part.geometry, part.material, Math.max(1, placements.length)]}
-      castShadow={part.shadow}
+      castShadow={shadow && part.shadow}
       receiveShadow
       frustumCulled={false}
     />

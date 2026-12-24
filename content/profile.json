@@ -37,6 +37,7 @@
       "location": "San Francisco, CA",
       "dates": "Starting Jan 2027",
       "highlight": "Joining to build **generative AI for clinical documentation**.",
+      "exhibit": {"flow": ["Generative AI", "Clinical documentation"], "stats": [["Jan 2027", "start date"]]},
       "bullets": ["Joining Abridge, building generative AI for clinical documentation"]
     },
     {
@@ -46,6 +47,7 @@
       "location": "San Francisco, CA",
       "dates": "Sep 2026 - Present",
       "highlight": "Took an **LLM Slack assistant from prototype to production** for a 30+ person marketing team. Wrote 500+ automated tests and owned release reliability.",
+      "exhibit": {"flow": ["Meeting transcripts and calendar", "Only meetings both people attended", "LLM assistant", "Answer in Slack"], "stats": [["500+", "automated tests"], ["30+", "person marketing team"], ["$100K+", "event budget tracked"]], "grid": {"kind": "events", "count": 86, "caption": "events tracked, synced to Salesforce without duplicates"}},
       "bullets": [
         "Took an event-driven LLM Slack assistant from prototype to production for a 30+ person marketing team, answering from each employee's meeting transcripts and calendar with access controls scoped to meetings both people attended",
         "Wrote 500+ automated tests in Python and TypeScript and set up CI/CD on GitHub Actions for production releases",
@@ -60,6 +62,7 @@
       "location": "Seattle, WA",
       "dates": "Nov 2025 - Present",
       "highlight": "Architected a **multi-agent LLM platform** that compiles plain language into backtested strategies across 247 indicators, and alerts users as events unfold.",
+      "exhibit": {"flow": ["Plain language", "Multi-agent LLMs", "Deterministic strategy", "Backtest"], "stats": [["Filing, story, price", "what wakes it"], ["LLM triage", "decides if it matters"], ["App, email, push, SMS", "how you hear"]], "grid": {"kind": "sparklines", "count": 247, "caption": "indicators a strategy can use"}},
       "bullets": [
         "Architected a multi-agent LLM platform (Python, FastAPI, React) compiling natural language into deterministic, backtested strategies across 247 indicators",
         "Built an event-driven backend where the trading engine and scheduled jobs publish over a Postgres LISTEN/NOTIFY bus to every API replica, streaming live updates to the browser over SSE",
@@ -74,6 +77,7 @@
       "location": "Remote",
       "dates": "Oct 2025 - Dec 2025",
       "highlight": "Led a 4-person team building a **zero-knowledge platform** for hospitals to publish verifiable clinical-trial findings.",
+      "exhibit": {"flow": ["Private trial data", "Compact ZK circuit", "Proof the study is valid"], "stats": [["4", "person team"], ["ZK", "circuits in Compact"]], "grid": {"kind": "redacted", "count": 96, "caption": "Patient counts and outcomes stay private. The proof does not."}},
       "bullets": [
         "Led a 4-person team as primary contributor, building a zero-knowledge platform for hospitals to publish verifiable clinical-trial findings; authored the Compact ZK circuits proving FDA-aligned study validity with patient counts and outcomes kept as private witnesses"
       ]
@@ -87,6 +91,7 @@
       "stack": ["React 19", "Modal", "PyTorch", "Stable-Baselines3"],
       "dates": "June 2026",
       "highlight": "Trained an RL policy for large-order execution that **beat the VWAP baseline on 83% of 480 held-out days** in simulation.",
+      "exhibit": {"flow": ["Real price data", "Market-impact simulator", "PPO policy", "Beat VWAP?"], "stats": [["83%", "of days beat VWAP, in simulation"], ["t = 18.5", "paired held-out days"]], "grid": {"kind": "days", "count": 480, "lit": 398, "caption": "held-out days. Lit: the policy beat VWAP in simulation"}},
       "bullets": [
         "Built an RL environment for large-order trade execution with a market-impact simulator over real price data; a PPO policy trained on Modal GPUs beat the standard VWAP execution baseline in simulation on 83% of 480 paired held-out days at institutional order size (t = 18.5)"
       ]
@@ -98,6 +103,7 @@
       "stack": ["PyTorch", "NVIDIA Isaac Sim", "MuJoCo", "LeRobot"],
       "dates": "Aug 2026",
       "highlight": "A robot arm that improves itself by turning real-world failures into corrective simulation demos. The demo generator hit **100% grasp success over 60 episodes**.",
+      "exhibit": {"flow": ["Arm runs the policy", "Real-world failure", "Vision-language critic", "Corrective sim demos"], "loop": true, "stats": [["100%", "grasp success"], ["25", "Isaac Sim scenarios"]], "grid": {"kind": "grasps", "count": 60, "caption": "scripted-expert episodes, every one a grasp"}},
       "bullets": [
         "Closed a sim-to-real loop so an SO-101 arm improves itself, using a vision-language critic to turn real-world policy failures into targeted corrective simulation demos across 25 authored Isaac Sim scenarios",
         "Built the corrective-demo generator behind that loop as a scripted IK expert with DART-style action noise and deterministic seeding, reaching 100% grasp success over 60 episodes with byte-identical regeneration"
@@ -110,6 +116,7 @@
       "stack": ["TypeScript", "React Native", "React Three Fiber", "Web Audio API"],
       "dates": "June - Aug 2025",
       "highlight": "Shipped a **real-time 3D keyboard configurator** to the Shopify Shop app (250M+ MAU platform), with native in-app checkout.",
+      "exhibit": {"flow": ["Material", "Geometry", "Sound", "Checkout"], "stats": [["3D", "in real time"], ["Audio", "previews in sync"], ["Native", "in-app checkout"]]},
       "bullets": [
         "Shipped a real-time 3D keyboard configurator to the Shopify Shop app (250M+ MAU platform) with live material and geometry swaps plus synchronized audio previews",
         "Integrated catalog search and native in-app checkout with the Shop app's purchase flow"
@@ -123,6 +130,7 @@
       "role": "Strategy Team Lead",
       "dates": "Mar 2025 - Mar 2026",
       "highlight": "Led a 6-person team to a **20% simulated Sharpe improvement** and built pipelines processing 50GB+ of daily market data.",
+      "exhibit": {"flow": ["Daily market data", "Spark and Python pipelines", "Strategy evaluation"], "stats": [["50GB+", "of market data a day"], ["Half", "the evaluation time"], ["20%", "simulated Sharpe improvement"]], "grid": {"kind": "reversion", "count": 1, "caption": "Mean reversion, sketched"}},
       "bullets": [
         "Built Apache Spark and Python pipelines processing 50GB+ of daily market data, cutting strategy evaluation wall time in half; led a 6-person team to a 20% simulated Sharpe improvement on a mean-reversion strategy"
       ]
@@ -133,6 +141,7 @@
       "role": "Technical Lead",
       "dates": "Jan 2026 - Present",
       "highlight": "Led 10+ engineers on a **multi-agent pipeline that scores startups** against a 283-question due-diligence framework.",
+      "exhibit": {"flow": ["Startup", "RAG pipeline", "Agents score each question", "Due-diligence framework"], "stats": [["10+", "engineers"], ["10", "evaluation sections"]], "grid": {"kind": "questions", "count": 283, "caption": "due-diligence questions, scored by agents"}},
       "bullets": [
         "Led 10+ engineers, with a 6-person core build team, on a RAG-based multi-agent pipeline automating startup scoring against a 283-question venture due-diligence framework across 10 evaluation sections"
       ]

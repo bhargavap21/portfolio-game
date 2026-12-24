@@ -46,7 +46,7 @@
    "Rob Tuytel"
   ],
   "license": "CC0",
-  "use": "Facade: brick",
+  "use": "Facade: brick; Interior: brick",
   "url": "https://polyhaven.com/a/red_brick_03"
  },
  {
@@ -315,7 +315,7 @@
    "Rahul Chaudhary"
   ],
   "license": "CC0",
-  "use": "House furniture; Prop: Cardboard",
+  "use": "House furniture; Prop: Cardboard; Interior furniture: Box",
   "url": "https://polyhaven.com/a/cardboard_box_01"
  },
  {
@@ -326,7 +326,7 @@
    "Kuutti Siitonen"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: DeskLamp",
   "url": "https://polyhaven.com/a/desk_lamp_arm_01"
  },
  {
@@ -336,7 +336,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture; Interior furniture: Chair",
+  "use": "House furniture",
   "url": "https://polyhaven.com/a/dining_chair_02"
  },
  {
@@ -437,7 +437,7 @@
    "Patrik Pangerl"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: Sideboard",
   "url": "https://polyhaven.com/a/modern_wooden_cabinet"
  },
  {
@@ -507,7 +507,7 @@
    "Rico Cilliers"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: PlantLeafy",
   "url": "https://polyhaven.com/a/potted_plant_02"
  },
  {
@@ -517,7 +517,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: PlantSmall",
   "url": "https://polyhaven.com/a/potted_plant_04"
  },
  {
@@ -567,7 +567,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: OpenShelf",
   "url": "https://polyhaven.com/a/steel_frame_shelves_01"
  },
  {
@@ -587,7 +587,7 @@
    "Serhii Khromov"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: Pillows",
   "url": "https://polyhaven.com/a/throw_pillows_01"
  },
  {
@@ -637,7 +637,7 @@
    "PierreB3D"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: Clock",
   "url": "https://polyhaven.com/a/wall_clock"
  },
  {
@@ -657,7 +657,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Interior furniture: CubeShelf",
   "url": "https://polyhaven.com/a/wooden_display_shelves_01"
  },
  {
@@ -944,24 +944,35 @@
   "url": "https://polyhaven.com/a/concrete_floor_worn_001"
  },
  {
-  "id": "floor_tiles_06",
-  "name": "Floor Tiles 06",
+  "id": "oak_veneer_01",
+  "name": "Oak Veneer 01",
+  "authors": [
+   "Jenelle van Heerden"
+  ],
+  "license": "CC0",
+  "use": "Interior: oak; Interior: slats",
+  "url": "https://polyhaven.com/a/oak_veneer_01"
+ },
+ {
+  "id": "poly_wool_herringbone",
+  "name": "Poly Wool Herringbone",
+  "authors": [
+   "colormass",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Interior: weave",
+  "url": "https://polyhaven.com/a/poly_wool_herringbone"
+ },
+ {
+  "id": "plywood",
+  "name": "Plywood",
   "authors": [
    "Rob Tuytel"
   ],
   "license": "CC0",
-  "use": "Interior: tiles",
-  "url": "https://polyhaven.com/a/floor_tiles_06"
- },
- {
-  "id": "metal_office_desk",
-  "name": "Metal Office Desk",
-  "authors": [
-   "Ulan Cabanilla"
-  ],
-  "license": "CC0",
-  "use": "Interior furniture: Desk",
-  "url": "https://polyhaven.com/a/metal_office_desk"
+  "use": "Interior: plywood",
+  "url": "https://polyhaven.com/a/plywood"
  },
  {
   "id": "sofa_02",
@@ -1062,6 +1073,247 @@
   "license": "CC0",
   "use": "Interior furniture: Stool",
   "url": "https://polyhaven.com/a/metal_stool_01"
+ },
+ {
+  "id": "mid_century_lounge_chair",
+  "name": "Mid Century Lounge Chair",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: LoungeChair",
+  "url": "https://polyhaven.com/a/mid_century_lounge_chair"
+ },
+ {
+  "id": "CoffeeCart_01",
+  "name": "Coffee Cart 01",
+  "authors": [
+   "Joe Seabuhr"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: CoffeeCart",
+  "url": "https://polyhaven.com/a/CoffeeCart_01"
+ },
+ {
+  "id": "coffee_table_round_01",
+  "name": "Coffee Table Round 01",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: RoundTable",
+  "url": "https://polyhaven.com/a/coffee_table_round_01"
+ },
+ {
+  "id": "korean_fire_extinguisher_01",
+  "name": "Korean Fire Extinguisher 01",
+  "authors": [
+   "UM JOORIN"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Extinguisher",
+  "url": "https://polyhaven.com/a/korean_fire_extinguisher_01"
+ },
+ {
+  "id": "modern_ceiling_lamp_01",
+  "name": "Modern Ceiling Lamp 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: GlobeLamp",
+  "url": "https://polyhaven.com/a/modern_ceiling_lamp_01"
+ },
+ {
+  "id": "hanging_industrial_lamp",
+  "name": "Hanging Industrial Lamp",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: IndustrialLamp",
+  "url": "https://polyhaven.com/a/hanging_industrial_lamp"
+ },
+ {
+  "id": "circuit_board",
+  "name": "Circuit Board",
+  "authors": [
+   "Benny Weimer"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: CircuitBoard",
+  "url": "https://polyhaven.com/a/circuit_board"
+ },
+ {
+  "id": "retro_multimeter",
+  "name": "Retro Multimeter",
+  "authors": [
+   "elli moeller"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Multimeter",
+  "url": "https://polyhaven.com/a/retro_multimeter"
+ },
+ {
+  "id": "Drill_01",
+  "name": "Drill 01",
+  "authors": [
+   "Fernando Quinn"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Drill",
+  "url": "https://polyhaven.com/a/Drill_01"
+ },
+ {
+  "id": "bench_vice_01",
+  "name": "Bench Vice 01",
+  "authors": [
+   "Yann Kervran",
+   "Antanas Kep"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Vice",
+  "url": "https://polyhaven.com/a/bench_vice_01"
+ },
+ {
+  "id": "metal_toolbox",
+  "name": "Metal Toolbox",
+  "authors": [
+   "Mateusz Sadek"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Toolbox",
+  "url": "https://polyhaven.com/a/metal_toolbox"
+ },
+ {
+  "id": "drill_press_01",
+  "name": "Drill Press 01",
+  "authors": [
+   "Viktor"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: DrillPress",
+  "url": "https://polyhaven.com/a/drill_press_01"
+ },
+ {
+  "id": "cement_bag",
+  "name": "Cement Bag",
+  "authors": [
+   "PierreB3D"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: CementBag",
+  "url": "https://polyhaven.com/a/cement_bag"
+ },
+ {
+  "id": "wooden_ladder_02",
+  "name": "Wooden Ladder 02",
+  "authors": [
+   "JN_3DPRINTINGNERD"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Ladder",
+  "url": "https://polyhaven.com/a/wooden_ladder_02"
+ },
+ {
+  "id": "hand_truck",
+  "name": "Hand Truck",
+  "authors": [
+   "Mutanzom3D"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: HandTruck",
+  "url": "https://polyhaven.com/a/hand_truck"
+ },
+ {
+  "id": "plastic_crate_03",
+  "name": "Plastic Crate 03",
+  "authors": [
+   "Pacific Penguin"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Crate",
+  "url": "https://polyhaven.com/a/plastic_crate_03"
+ },
+ {
+  "id": "medical_box",
+  "name": "Medical Box",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: MedicalBox",
+  "url": "https://polyhaven.com/a/medical_box"
+ },
+ {
+  "id": "wheelchair_01",
+  "name": "Wheelchair 01",
+  "authors": [
+   "Garreth Dean"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Wheelchair",
+  "url": "https://polyhaven.com/a/wheelchair_01"
+ },
+ {
+  "id": "clipboard",
+  "name": "Clipboard",
+  "authors": [
+   "ProgrammerOnCoffee"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Clipboard",
+  "url": "https://polyhaven.com/a/clipboard"
+ },
+ {
+  "id": "chess_set",
+  "name": "Chess Set",
+  "authors": [
+   "Riley Queen"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Chess",
+  "url": "https://polyhaven.com/a/chess_set"
+ },
+ {
+  "id": "marble_bust_01",
+  "name": "Marble Bust 01",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Bust",
+  "url": "https://polyhaven.com/a/marble_bust_01"
+ },
+ {
+  "id": "ceramic_vase_04",
+  "name": "Ceramic Vase 04",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: Vase",
+  "url": "https://polyhaven.com/a/ceramic_vase_04"
+ },
+ {
+  "id": "bar_chair_round_01",
+  "name": "Bar Chair Round 01",
+  "authors": [
+   "Dairon Sanchez"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: BarStool",
+  "url": "https://polyhaven.com/a/bar_chair_round_01"
+ },
+ {
+  "id": "vintage_microscope",
+  "name": "Vintage Microscope",
+  "authors": [
+   "Luis Jos\u00e9 Fern\u00e1ndez Rodr\u00edguez"
+  ],
+  "license": "CC0",
+  "use": "Interior furniture: OldMicroscope",
+  "url": "https://polyhaven.com/a/vintage_microscope"
  },
  {
   "id": "kiri",
