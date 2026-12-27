@@ -14,7 +14,7 @@ import { occupied, seatsNear, type Seat } from "./seats";
 const SPAN = 8 * CHUNK; // they walk the same central 8 x 8 blocks as the traffic
 const INSET = BLOCK / 2 - 0.8; // on the paving, inside the lamps and street trees
 
-type Walker = { axis: "x" | "z"; line: number; dir: 1 | -1; speed: number; phase: number; look: Look; human?: string; variant?: Variant };
+type Walker = { axis: "x" | "z"; line: number; dir: 1 | -1; speed: number; phase: number; look: Look; human?: string; variant?: Variant; texting: boolean };
 
 // What people wear. Colours are sRGB; recolouring keeps each garment's own folds and seams.
 const TOPS = [
@@ -44,7 +44,7 @@ export function variantFor(r: () => number): Variant {
   };
 }
 
-/** `?lineup` stands the first dozen people in a row in front of the house, facing you: for checking looks. */
+/** `?lineup` stands the first dozen people in a row in front of the house, facing you, the first five doing the new things people do: for checking looks. */
 const LINEUP = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("lineup");
 
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -52,6 +52,11 @@ const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 type Mode = "walk" | "flee" | "down" | "getup" | "back" | "tosit" | "sit" | "standup";
+
+/** Things people stop to do on the pavement, for a few seconds at a time. */
+const PAUSES = ["PhoneTalk", "PhoneTalk", "FoldArms", "Stretch", "Dance"];
+/** One in six walks along texting, at the pace that clip was made for. */
+const TEXTING_SPEED = 0.8;
 
 /** How often someone passing a free bench takes a seat, and how long before they consider another. */
 const SIT_CHANCE = 0.4;
@@ -97,6 +102,10 @@ function Person({ w, i }: { w: Walker; i: number }) {
     nextSeat: 0,
     // At the spot in front of the seat, turning round to sit.
     turning: false,
+    // Stopped to make a call, stretch and so on, until when; and when they next feel like it.
+    pause: 0,
+    nextPause: 4 + ((i * 7.3) % 30),
+    busy: null as string | null,
   });
   const said = useGame((s) => (s.talk?.npc === i ? s.talk.text : null));
   const pathYaw = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -118,6 +127,12 @@ function Person({ w, i }: { w: Walker; i: number }) {
     if (LINEUP && i < 12) {
       g.position.set((i - 5.5) * 1.5, 0.11, 5.2);
       g.rotation.y = s.yaw = 0;
+      const act = i < 5 ? ["PhoneTalk", "FoldArms", "Stretch", "TextWalk", "Dance"][i] : null;
+      if (act && h && s.busy !== act) {
+        s.busy = act;
+        h.play(act, { loop: true });
+        h.phone(act === "PhoneTalk" || act === "TextWalk");
+      }
       crowd[i] = { x: g.position.x, z: g.position.z, on: true };
       h?.update(dt, 0, 0);
       return;
@@ -162,6 +177,11 @@ function Person({ w, i }: { w: Walker; i: number }) {
       }
     }
 
+    if (s.mode !== "walk" && s.busy) {
+      h?.phone(false);
+      s.busy = null;
+      s.pause = 0;
+    }
     if (s.mode === "walk") {
       // Someone sprinting right past makes them flinch and say so.
       if (!talking && dp < 1.5 && live.speed > 5.5 && live.t - s.lastBump > 6) {
@@ -173,7 +193,20 @@ function Person({ w, i }: { w: Walker; i: number }) {
       if (talking && !s.talking) h?.play(h.has("Talk") ? "Talk" : "Wave", { loop: h.has("Talk") });
       if (!talking && s.talking) h?.release();
       s.talking = talking;
-      const want = talking || blocked ? 0 : w.speed;
+      // Now and then someone near you stops to take a call or stretch. A few text as they walk.
+      if (live.t > s.nextPause && !w.texting) {
+        s.nextPause = live.t + 25 + Math.random() * 40;
+        if (dp < 45 && !talking) s.pause = live.t + 6 + Math.random() * 8;
+      }
+      const pausing = live.t < s.pause;
+      const busy = talking || !h ? null : pausing ? (s.busy ?? pick(PAUSES)) : w.texting && s.speed > 0.3 ? "TextWalk" : null;
+      if (h && busy !== s.busy) {
+        if (busy) h.play(busy, { loop: true, fade: 0.4 });
+        else if (!talking) h.release(0.4);
+        h.phone(busy === "PhoneTalk" || busy === "TextWalk");
+        s.busy = busy;
+      }
+      const want = talking || blocked || pausing ? 0 : w.speed;
       s.speed += (want - s.speed) * Math.min(1, dt * 4);
       s.dist += s.speed * dt;
       const sent = sendTo.get(i);
@@ -355,12 +388,13 @@ export default function Pedestrians({ count = 28 }: { count?: number }) {
         line: block * CHUNK + side * INSET,
         dir: r() < 0.5 ? 1 : -1,
         speed: 1.1 + r() * 0.6,
+        texting: false,
         phase: r() * SPAN,
         look: lookFor(r),
         human,
         variant: human ? variantFor(r) : undefined,
       };
-    });
+    }).map((w, i) => (i % 6 === 2 && w.human ? { ...w, texting: true, speed: TEXTING_SPEED } : w));
   }, [count]);
 
   // A line ends on its own after a few seconds.

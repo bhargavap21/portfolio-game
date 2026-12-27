@@ -7,6 +7,7 @@ import { Physics } from "@react-three/rapier";
 import { useGame, type Overlay } from "@/lib/store";
 import { tourStops } from "@/lib/tour";
 import City from "./City";
+import Grass from "./Grass";
 import Home from "./Home";
 import Neighborhood from "./Neighborhood";
 import Wardrobe from "./Wardrobe";
@@ -182,6 +183,7 @@ export default function Game() {
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
               <City />
+              {!LOW && <Grass />}
               <Home />
               <Outdoors>
                 <Neighborhood />

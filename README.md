@@ -39,6 +39,10 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
   while you are under them, and indoors the camera rises to look down over the walls.
 - The closet (`Wardrobe.tsx`, `outfits.ts`) changes the player's outfit; the choice is kept in
   `localStorage`.
+- The sky on desktop (`Sky3D.tsx`) is a real atmosphere with volumetric clouds, drawn after the scene and
+  driven by the same clock and weather. If the frame rate stays under 34 it drops to cheaper clouds, then
+  to the painted dome that phones use. `?sky=dome|low|medium|high` fixes one.
+- Lawns near you grow real blades (`Grass.tsx`), desktop only; they bend in the wind and under your feet.
 - Cars (`Traffic.tsx`) are kinematic bodies on the central 8×8 roads; they push you, they don't run you over.
 
 ## Develop
@@ -81,6 +85,16 @@ npm run build && node scripts/dump-rooms.cjs --only mobius   # records the room 
 node scripts/room-shots.cjs --only mobius --out /tmp/rooms   # fixed-camera pictures and draw counts
 ```
 
+Plants and the crowd's extra motions:
+
+```bash
+python3 scripts/fetch-polyhaven.py models 1k jacaranda_tree tree_small_02 fir_sapling_medium flower_gazania
+.bpy/bin/python -I blender/trees.py    # public/models/trees.glb: the first street tree
+.bpy/bin/python -I blender/greens.py   # public/models/greens.glb: two more trees, a bush, planter flowers
+git clone --depth 1 https://github.com/Mesh2Motion/mesh2motion-app .cache/mesh2motion
+.bpy/bin/python -I blender/moves.py    # public/models/people/moves.glb: calls, texting, dancing...
+```
+
 - **Interiors.** Every landmark's ground floor is a room (`components/game/Interior.tsx`, shells in
   `sites.ts`): the outer block is drawn with its doorway discarded in the shader, the walls, ceiling and
   furniture get real colliders, and the doors (`Door.tsx`) slide or swing open. What the walls say is
@@ -114,6 +128,15 @@ and these rows from the build scripts.
 | Facade layout, windows, trims, the house and the neighbours' houses, the closet's clothes, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/`; the house's furniture is Poly Haven models placed, decimated and baked by `blender/house.py` | Ours |
 | People and their clips: idle, walk, run, sprint, sit down / sit / stand up, drive, get in and out of a car, knocked down, get up, flinch, flee, wave, talk, jump (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42 and clips, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
 | The player (`public/models/people/player.glb`) | Mixamo Ch42, re-skinned by `blender/player.py` with Bhargava's head shape, face and colouring from photos Bhargava supplied (the photos are not in this repo; face points found with Google's MediaPipe Face Landmarker, Apache 2.0, a build-time tool that is not shipped); hair is our own (`blender/hair.py`) | Mixamo terms, as above; the likeness is Bhargava's, used at Bhargava's request |
+| Phone call, folded arms, stretch, texting walk and dance (`public/models/people/moves.glb`) | [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) clips, moved onto our people's skeleton by `blender/moves.py` | CC0 |
+| Atmosphere and volumetric clouds on desktop (`Sky3D.tsx`) | [three-geospatial](https://github.com/takram-design-engineering/three-geospatial) by Takram, npm packages | MIT |
+| Blue noise for the clouds (`public/textures/bluenoise.bin`) | Made by `scripts/blue-noise.py` | Ours |
+| Car | [Kiri '86](https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Phoenix 455 '71](https://sketchfab.com/3d-models/955edc733c6d44fabc0ad7c246a15896) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Lasley '67](https://sketchfab.com/3d-models/1269720ec7b84c899eac77c1d325141e) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Bokaroo '67](https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Doutrive '78](https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| Car | [Canyon '75 Taxi](https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Ground: asphalt | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, Poly Haven | CC0 |
 | Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
@@ -125,6 +148,9 @@ and these rows from the build scripts.
 | Facade: darkbrick | [Dark Brick Wall](https://polyhaven.com/a/dark_brick_wall) by Dario Barresi, Dimitrios Savva, Poly Haven | CC0 |
 | Facade: redbrick | [Large Red Bricks](https://polyhaven.com/a/large_red_bricks) by Rob Tuytel, Poly Haven | CC0 |
 | Street trees (baked leaf cards) | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
+| Street trees and bushes (baked leaf cards) | [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers, Poly Haven | CC0 |
+| Park conifers (baked leaf cards) | [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
+| Planter flowers | [Flower Gazania](https://polyhaven.com/a/flower_gazania) by James Ray Cock, Jenelle van Heerden, Poly Haven | CC0 |
 | House: brick | [Brick Wall 003](https://polyhaven.com/a/brick_wall_003) by Rob Tuytel, Dimitrios Savva, Poly Haven | CC0 |
 | House: render | [Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04) by Rob Tuytel, Poly Haven | CC0 |
 | House: plaster | [Plaster Grey 04](https://polyhaven.com/a/plaster_grey_04) by Rob Tuytel, Poly Haven | CC0 |
@@ -259,7 +285,7 @@ and these rows from the build scripts.
   buttons for Read, Map, Journal, Time and Weather. Walking onto a site's marker opens it on every device.
 - Phones get a lighter build automatically: lower pixel ratio, 1024 px shadows, one ring less of city,
   12 people instead of 28, two real street lights instead of six, a third of the raindrops, the sky
-  re-lit less often, no post-processing. `?q=low` forces
+  re-lit less often, no post-processing, a painted sky instead of volumetric clouds, no grass blades. `?q=low` forces
   it on a desktop, `?touch` forces the touch controls.
 - `/resume` is the same content as a plain page and works with JavaScript off.
 - Limits: the city is procedural beyond the hand-placed sites, interiors exist only in the house and
