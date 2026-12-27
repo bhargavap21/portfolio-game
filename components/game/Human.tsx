@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef, useEffect, useImperativeHandle, useMemo } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -23,6 +23,8 @@ export const PLAYER = "player";
 const PLAYER_MESH_HEIGHT = 1.764; // Ch42's body, crown to sole, in the GLB
 export const PLAYER_SCALE: [number, number, number] = [0.98 * (1.753 / PLAYER_MESH_HEIGHT), 1.753 / PLAYER_MESH_HEIGHT, 0.97 * (1.753 / PLAYER_MESH_HEIGHT)];
 const ANIMS = "/models/people/anims.glb";
+/** What people do when they stop for a while, from Mesh2Motion (blender/moves.py). */
+const MOVES = "/models/people/moves.glb";
 const url = (id: string) => `/models/people/${id}.glb`;
 
 /** Speeds the clips were authored at, in m/s, so feet don't skate when we play them faster. */
@@ -49,7 +51,13 @@ export type HumanHandle = {
   /** Tuck the shins away. The cars' footwells are shallower than the driving pose, so feet would hang below the floor. */
   tuckShins: (on: boolean) => void;
   has: (name: string) => boolean;
+  /** Put a phone in their right hand, or take it away. */
+  phone: (on: boolean) => void;
 };
+
+// A phone, in the hand bone's centimetres: long side across the palm.
+const phoneGeometry = new THREE.BoxGeometry(14.5, 7.2, 0.9);
+const phoneMaterial = new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.25, metalness: 0.4 });
 
 type PlayOpts = {
   loop?: boolean;
@@ -353,7 +361,9 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   ref,
 ) {
   const { scene } = useGLTF(url(id));
-  const { animations } = useGLTF(ANIMS);
+  const { animations: basics } = useGLTF(ANIMS);
+  const { animations: moves } = useGLTF(MOVES);
+  const animations = useMemo(() => [...basics, ...moves], [basics, moves]);
 
   // Each person needs its own skeleton, so clone with SkeletonUtils (a plain clone shares bones).
   const body = useMemo(() => {
@@ -403,6 +413,8 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     });
     return { head: h as THREE.Object3D | null, neck: n as THREE.Object3D | null, cur: 0, shins, tucked: false };
   }, [body]);
+
+  const phone = useRef<THREE.Mesh | null>(null);
 
   // Variant materials belong to this person alone: free them with it.
   useEffect(
@@ -557,8 +569,19 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         if (!on) joints.shins.forEach((b) => b.scale.setScalar(1));
       },
       has: (name) => rig.byName.has(name),
+      phone(on) {
+        if (on && !phone.current) {
+          const hand = body.getObjectByName("RightHand");
+          if (!hand) return;
+          phone.current = new THREE.Mesh(phoneGeometry, phoneMaterial);
+          phone.current.position.set(1.5, 8.5, 3.2);
+          phone.current.rotation.set(0, 0, 0.25);
+          hand.add(phone.current);
+        }
+        if (phone.current) phone.current.visible = on;
+      },
     }),
-    [rig, joints],
+    [rig, joints, body],
   );
 
   if (variant || scale) {
@@ -578,5 +601,6 @@ export function preloadHumans() {
   if (!HUMANS.length) return;
   // The player's body and the clips first; the crowd's bodies stream in as they appear.
   useGLTF.preload(ANIMS);
+  useGLTF.preload(MOVES);
   useGLTF.preload(url(PLAYER));
 }
