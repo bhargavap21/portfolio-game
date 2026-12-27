@@ -49,7 +49,8 @@ void main() {
   gl_Position = p.xyww; // on the far plane, behind everything
 }`;
 
-const SKY_FRAG = /* glsl */ `
+/** Uniforms, stars, moon and the night's own colours: shared by this dome and the volumetric sky (Sky3D.tsx). */
+export const NIGHT_SKY = /* glsl */ `
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uFog;
@@ -66,6 +67,24 @@ uniform float uMist;
 uniform float uFlash;
 uniform float uTime;
 uniform float uEnvPass;
+
+/** Stars and the moon, \`d\` a direction with a height above 0. */
+vec3 starsAndMoon(vec3 d) {
+  vec3 sp = d * 190.0;
+  vec3 cell = floor(sp);
+  float r = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float star = step(0.9965, r) * smoothstep(0.45, 0.05, length(fract(sp) - 0.5));
+  star *= 0.55 + 0.45 * sin(uTime * (1.5 + r * 3.0) + r * 60.0);
+  vec3 c = vec3(0.9, 0.95, 1.0) * star * smoothstep(0.02, 0.25, d.y) * (1.0 - uCover) * (1.0 - uEnvPass) * 1.6;
+  float md = max(dot(d, uMoonDir), 0.0);
+  return c + vec3(0.85, 0.9, 1.0) * (smoothstep(0.99982, 0.99988, md) * 2.5 * (1.0 - uEnvPass) + pow(md, 400.0) * 0.1) * (1.0 - uCover * 0.8);
+}
+vec3 nightSky(vec3 d) {
+  return mix(uHorizon, uZenith, pow(max(d.y, 0.0), 0.5)) + starsAndMoon(d) * uNight;
+}`;
+
+const SKY_FRAG = /* glsl */ `
+${NIGHT_SKY}
 varying vec3 vDir;
 
 float hash(vec2 p) {
@@ -105,16 +124,7 @@ void main() {
   col += uSunColor * disc * 30.0 * (1.0 - uEnvPass) * (1.0 - uCover * 0.6) * (1.0 - uGloom) * (1.0 - uGloom) * uSunVis;
 
   // Night: stars and the moon.
-  if (uNight > 0.001) {
-    vec3 sp = d * 190.0;
-    vec3 cell = floor(sp);
-    float r = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    float star = step(0.9965, r) * smoothstep(0.45, 0.05, length(fract(sp) - 0.5));
-    star *= 0.55 + 0.45 * sin(uTime * (1.5 + r * 3.0) + r * 60.0);
-    col += vec3(0.9, 0.95, 1.0) * star * uNight * smoothstep(0.02, 0.25, h) * (1.0 - uCover) * (1.0 - uEnvPass) * 1.6;
-    float md = max(dot(d, uMoonDir), 0.0);
-    col += vec3(0.85, 0.9, 1.0) * (smoothstep(0.99982, 0.99988, md) * 2.5 * (1.0 - uEnvPass) + pow(md, 400.0) * 0.1) * uNight * (1.0 - uCover * 0.8);
-  }
+  if (uNight > 0.001) col += starsAndMoon(d) * uNight;
 
   // Cloud: a layer of fbm projected onto a plane overhead, drifting with the game clock.
   vec2 uv = d.xz / (h + 0.1) * 0.75 + vec2(uTime * 0.006, uTime * 0.0022);
@@ -140,6 +150,9 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** The volumetric sky is drawing (Sky3D.tsx): the dome hides and the scene leaves fog to that pass. */
+export const skyMode = { volumetric: false };
+
 const uniforms = {
   uZenith: { value: new THREE.Color() },
   uHorizon: { value: new THREE.Color() },
@@ -158,6 +171,8 @@ const uniforms = {
   uTime: { value: 0 },
   uEnvPass: { value: 0 },
 };
+
+export { uniforms as skyUniforms };
 
 function skyMaterial() {
   return new THREE.ShaderMaterial({
@@ -200,6 +215,8 @@ const L = {
   fogFar: 320,
   e: 1,
 };
+
+export { L as light };
 
 const c1 = new THREE.Color();
 function compute() {
@@ -339,12 +356,15 @@ export default function Lighting({ shadowSize = 2048 }: { shadowSize?: number })
     stepAtmosphere(dt, live.t);
     compute();
 
-    dome.current?.position.copy(camera.position);
+    if (dome.current) {
+      dome.current.position.copy(camera.position);
+      dome.current.visible = !skyMode.volumetric;
+    }
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.copy(L.fog);
-      fog.near = L.fogNear;
-      fog.far = L.fogFar;
+      fog.near = skyMode.volumetric ? 1e6 : L.fogNear;
+      fog.far = skyMode.volumetric ? 2e6 : L.fogFar;
     }
     // Rooms have their own lamps, and sky light ignores roofs: turn it down while you are in one.
     const inside = roomAt(live.pos.x, live.pos.z) || inHouse(live.pos.x, live.pos.z) ? 1 : 0;
