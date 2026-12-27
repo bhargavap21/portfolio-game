@@ -132,6 +132,10 @@ function build(gl: THREE.WebGLRenderer, camera: THREE.Camera, quality: "low" | "
 
   const clouds = new CloudsEffect(camera);
   clouds.qualityPreset = quality;
+  // The library's own upscaling renders each pixel once in 16 frames, and never averages: thin cloud came
+  // out speckled. Fewer pixels, all drawn every frame and averaged over time, are smooth for a similar price.
+  clouds.temporalUpscale = false;
+  clouds.resolutionScale = quality === "low" ? 0.33 : 0.5;
   Object.assign(clouds, {
     irradianceTexture: textures.irradianceTexture,
     scatteringTexture: textures.scatteringTexture,

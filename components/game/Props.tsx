@@ -9,9 +9,11 @@ import { registerFoliage, registerLamp } from "./Lighting";
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
 export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
 /** Procedural props (blender/props.py) and Poly Haven scans (blender/street_props.py). */
-export type PropName = "StreetLamp" | "Tree" | "TrafficLight" | keyof typeof street;
+export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | keyof typeof street;
 export const STREET = street as Record<string, { w: number; h: number; d: number; wall: boolean }>;
-const fileOf = (name: string) => (name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
+/** Plants from blender/greens.py. */
+const GREENS = new Set(["TreeB", "Conifer", "Bush", "Flowers"]);
+const fileOf = (name: string) => (GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
 export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
 
@@ -40,7 +42,7 @@ export function partsOf(root: THREE.Object3D): Part[] {
     if (glow) material.toneMapped = false;
     if (/LampGlow/.test(o.name)) registerLamp(material, Math.max(material.emissiveIntensity, 1) * 3);
     // Baked leaf cards: cut out, two-sided, never sorted as transparent.
-    if (material.name === "Leaves") {
+    if (material.name.startsWith("Leaves")) {
       material.transparent = false;
       material.depthWrite = true; // the glTF loader turns it off for blended materials: things behind showed through
       material.alphaTest = 0.25;
@@ -62,12 +64,20 @@ export function partsOf(root: THREE.Object3D): Part[] {
             float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
             diffuseColor.a *= 1.0 + mip * 0.3;
           #endif
+          // A card seen nearly edge-on squeezes its leaves into streaks: leave those to its crossed partner.
+          vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          diffuseColor.a *= smoothstep(0.12, 0.4, abs(dot(faceN, normalize(vViewPosition))));
           // Fade the crown out right in front of the camera, so a tree between you and the camera
           // turns to a few leaves instead of a wall of them.
           diffuseColor.a *= smoothstep(2.5, 8.0, length(vViewPosition));
           #include <alphatest_fragment>`,
         );
       };
+    } else if (material.name === "Petals") {
+      material.transparent = false;
+      material.depthWrite = true;
+      material.alphaTest = 0.4;
+      material.side = THREE.DoubleSide;
     } else if (/Bark|Trunk|Branch/i.test(material.name) && root.name !== "StreetLamp") {
       // Bark: dither away up close for the same reason (no blending, so no sorting cost).
       material.onBeforeCompile = (sh) => {
@@ -118,9 +128,15 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
   const proc = useGLTF("/models/props.glb").scene;
   const scans = useGLTF("/models/street.glb").scene;
   const trees = useGLTF("/models/trees.glb").scene;
+  const greens = useGLTF("/models/greens.glb").scene;
+  // Every planter has flowers in it, level with the soil.
+  const all = useMemo(
+    () => (placements.Planter ? { ...placements, Flowers: placements.Planter.map((p) => ({ ...p, y: 0.11 + STREET.Planter.h * 0.86 * (p.s ?? 1) })) } : placements),
+    [placements],
+  );
   const parts = useMemo(() => {
     const cache = new Map<string, Part[]>();
-    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees };
+    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees, "/models/greens.glb": greens };
     return (name: string) => {
       if (!cache.has(name)) {
         const file = fileOf(name);
@@ -130,11 +146,11 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
       }
       return cache.get(name)!;
     };
-  }, [proc, scans, trees]);
+  }, [proc, scans, trees, greens]);
   return (
     <>
-      {(Object.keys(placements) as PropName[]).flatMap((name) => {
-        const list = placements[name]!;
+      {(Object.keys(all) as PropName[]).flatMap((name) => {
+        const list = all[name]!;
         if (!list.length) return [];
         return parts(name).map((part, i) => <PartInstances key={`${name}${i}-${list.length}`} part={part} placements={list} />);
       })}
@@ -144,3 +160,4 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
 useGLTF.preload("/models/props.glb");
 useGLTF.preload("/models/street.glb");
 useGLTF.preload("/models/trees.glb");
+useGLTF.preload("/models/greens.glb");

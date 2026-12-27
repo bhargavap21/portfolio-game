@@ -24,6 +24,7 @@ OUT = os.path.join(ROOT, "public", "models", "trees.glb")
 TMP = "/tmp/tree-bake"
 HEIGHT = 8.0  # metres, the game scales each instance
 CELLS = 4  # leaf-cluster images in the 2 x 2 atlas
+DEPTH = 0.45  # how much of each leaf cube is rendered, front to back
 CARDS = 130
 
 
@@ -64,8 +65,9 @@ def render_cells(leaves, branches, centres, size):
         # Look along -Y (front) at the cube; clip to its depth so only this cluster shows.
         cam.location = (c.x, c.y - 40, c.z)
         cam.rotation_euler = (math.radians(90), 0, 0)
+        # Only the front of the cube: all of it is solid leaf, with no sky between the twigs.
         cam.data.clip_start = 40 - size / 2
-        cam.data.clip_end = 40 + size / 2
+        cam.data.clip_end = 40 - size / 2 + size * DEPTH
         f = os.path.join(TMP, f"cell{i}.png")
         sc.render.filepath = f
         bpy.ops.render.render(write_still=True)
@@ -73,17 +75,23 @@ def render_cells(leaves, branches, centres, size):
     return files
 
 
-def atlas(files):
+def atlas(files, gain=1.8, fname="leaves.png"):
     from PIL import Image
 
     a = Image.new("RGBA", (1024, 1024))
-    # Soft round mask: a card shows a cluster, never its square edges.
+    # Ragged round mask: a card shows a cluster, never its square edges or a neat circle. The rim is broken
+    # up by two sizes of noise, a twig's and a leaf's.
     yy, xx = np.mgrid[0:512, 0:512] / 511.0 * 2 - 1
-    mask = np.clip((1 - np.hypot(xx, yy)) / 0.35, 0, 1)
+    rng = np.random.default_rng(5)
+
+    def noise(n):
+        g = Image.fromarray((rng.random((n, n)) * 255).astype(np.uint8)).resize((512, 512), Image.BICUBIC)
+        return np.asarray(g).astype(np.float32) / 255 - 0.5
+
     for i, f in enumerate(files):
         c = np.asarray(Image.open(f).convert("RGBA")).astype(np.float32)
-        c[..., :3] = np.clip(c[..., :3] * 1.8, 0, 255)
-        c[..., 3] *= mask
+        c[..., :3] = np.clip(c[..., :3] * gain, 0, 255)
+        c[..., 3] *= np.clip((0.78 - np.hypot(xx, yy) + noise(9) * 0.5 + noise(40) * 0.35) / 0.06, 0, 1) * (np.hypot(xx, yy) < 0.98)
         a.paste(Image.fromarray(c.astype(np.uint8)), ((i % 2) * 512, (i // 2) * 512))
     # Bleed colour into transparent texels so mipmaps don't fringe the cards with black.
     arr = np.asarray(a).astype(np.float32)
@@ -95,19 +103,23 @@ def atlas(files):
     fill = blur / np.maximum(wb, 1e-3)
     out = rgb * al + fill * (1 - al)
     arr[..., :3] = np.clip(out, 0, 255)
-    p = os.path.join(TMP, "leaves.png")
+    p = os.path.join(TMP, fname)
     Image.fromarray(arr.astype(np.uint8)).save(p)
     return p
 
 
-def crown_cards(leaves, size, img):
+def crown_cards(leaves, size, img, cards=CARDS, name="Leaves", up=1.2):
     """Crossed quads at sampled leaf positions, each showing one of the baked clusters."""
     c = np.empty(len(leaves.data.polygons) * 3, np.float32)
     leaves.data.polygons.foreach_get("center", c)
     c = c.reshape(-1, 3)
     random.seed(4)
-    picks = [mathutils.Vector(c[i]) for i in random.sample(range(len(c)), CARDS)]
-    crown_c = mathutils.Vector(c.mean(axis=0))
+    picks = [mathutils.Vector(c[i]) for i in random.sample(range(len(c)), cards)]
+    return cards_at(picks, mathutils.Vector(c.mean(axis=0)), size, img, name, up)
+
+
+def cards_at(picks, crown_c, size, img, name="Leaves", up=1.2):
+    """One crossed pair of cards at each point; crown_c is the middle they're lit around."""
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
     for k, p in enumerate(picks):
@@ -118,18 +130,20 @@ def crown_cards(leaves, size, img):
         for q in range(2):
             a = yaw + q * math.pi / 2
             dx, dy = math.cos(a) * s, math.sin(a) * s
-            vs = [bm.verts.new(p + mathutils.Vector(v)) for v in [(-dx, -dy, -s), (dx, dy, -s), (dx, dy, s), (-dx, -dy, s)]]
+            # Leaning a little, so no card is ever a clean vertical line.
+            tilt = mathutils.Euler((random.uniform(-0.45, 0.45), random.uniform(-0.45, 0.45), 0)).to_matrix()
+            vs = [bm.verts.new(p + tilt @ mathutils.Vector(v)) for v in [(-dx, -dy, -s), (dx, dy, -s), (dx, dy, s), (-dx, -dy, s)]]
             f = bm.faces.new(vs)
             for loop, (uu, vv) in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
                 loop[uv].uv = (u0 + uu * 0.5, v0 + vv * 0.5)
-    me = bpy.data.meshes.new("Leaves")
+    me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
-    o = bpy.data.objects.new("Leaves", me)
+    o = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(o)
     # Normals point away from the crown's centre: the cards shade like one soft volume.
     # Half up, half out: lit by the sky like a canopy, still rounded at the sides.
-    me.normals_split_custom_set_from_vertices([tuple(((v.co - crown_c).normalized() + mathutils.Vector((0, 0, 1.2))).normalized()) for v in me.vertices])
-    m = bpy.data.materials.new("Leaves")
+    me.normals_split_custom_set_from_vertices([tuple(((v.co - crown_c).normalized() + mathutils.Vector((0, 0, up))).normalized()) for v in me.vertices])
+    m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     b = nt.nodes["Principled BSDF"]
@@ -263,4 +277,5 @@ def main():
     print("trees.glb", os.path.getsize(OUT) // 1024, "KB")
 
 
-main()
+if __name__ == "__main__":
+    main()
