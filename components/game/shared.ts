@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { world, resolveRef } from "@/lib/content";
 import type { Interactable } from "@/lib/store";
 import { deskPoint } from "./sites";
+import { ALL_CHUNKS, zoneOf } from "./layout";
 
 /** Live player state, written every frame by Player and read by anything that streams or reacts. */
 export const live = {
@@ -90,9 +91,9 @@ export const interactables: Interactable[] = [
 export type DoorState = { want: boolean; open: number; auto: boolean };
 export const doors = new Map<string, DoorState>();
 
-/** The blocks round the house are a residential street: houses and yards, no towers. */
+/** Residential streets (the blocks round the house, and two more suburbs): houses and yards, no towers. */
 export const residentialChunks = new Set<string>(
-  [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${i},${j}`)).filter((k) => k !== "0,0" && !world.pois.some((p) => chunkOf(p.position[0], p.position[2]).join(",") === k)),
+  ALL_CHUNKS.filter(([i, j]) => zoneOf(i, j) === "R").map(([i, j]) => `${i},${j}`).filter((k) => k !== "0,0" && !world.pois.some((p) => chunkOf(p.position[0], p.position[2]).join(",") === k)),
 );
 
 /** Chunks that hold a hand-placed site keep a park instead of procedural buildings. */

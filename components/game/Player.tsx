@@ -11,6 +11,7 @@ import { freeSeatNear, occupied, sitting } from "./seats";
 import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch } from "./shared";
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
+import { EDGE, WATER, floorY, groundY } from "./layout";
 import { roomAt } from "./sites";
 import { leaveTour, tourCamera } from "./tourCamera";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
@@ -68,6 +69,8 @@ export default function Player() {
   const { rapier, world: physics } = useRapier();
   const { camera, gl, scene } = useThree();
   const yaw = useRef(0);
+  const fly = useRef<number[] | null>(null);
+  const swim = useRef(0);
   const wasDriving = useRef(false);
   // After standing up, the capsule is set down clear of the seat a little ahead of where the clip
   // left the body; the body slides the difference over a few tenths of a second.
@@ -88,6 +91,8 @@ export default function Player() {
         if (p !== undefined) pitch.current = p;
       },
       __scene: scene,
+      // Hold the camera anywhere, looking at a point: [x, y, z, tx, ty, tz], or nothing to let go.
+      __fly: (at?: number[]) => (fly.current = at ?? null),
     });
   }, [scene]);
 
@@ -277,7 +282,11 @@ export default function Player() {
     const len = Math.hypot(ix, iz);
     const v = b.linvel();
     const sprint = keys.sprint || (touch.active && touch.run);
-    const speed = (sprint ? RUN : WALK) * analog;
+    // Out of your depth you swim: the water carries you, slower than walking.
+    const p = b.translation();
+    const bed = groundY(p.x, p.z);
+    const swimming = !seated && bed < WATER - 1 && p.y < WATER + 0.35;
+    const speed = (sprint ? RUN : WALK) * analog * (swimming ? 0.55 : 1);
     let vx = 0;
     let vz = 0;
     if (len > 0) {
@@ -291,7 +300,6 @@ export default function Player() {
     }
 
     // Grounded if a short ray from the capsule centre hits something under the feet.
-    const p = b.translation();
     const ray = new rapier.Ray({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 });
     const hit = physics.castRayAndGetNormal(ray, 1.15, true, undefined, undefined, undefined, b);
     const grounded = !!hit;
@@ -306,18 +314,24 @@ export default function Player() {
       const ahead = new rapier.Ray({ x: p.x + (vx / speed) * 0.45, y: p.y, z: p.z + (vz / speed) * 0.45 }, { x: 0, y: -1, z: 0 });
       n = slopeOf(physics.castRayAndGetNormal(ahead, 1.3, true, undefined, undefined, undefined, b));
     }
-    const onSlope = !!n && grounded && vy < 1;
+    const onSlope = !!n && grounded && vy < 1 && !swimming;
     if (onSlope && n) vy = -(n.x * vx + n.z * vz) / n.y;
-    if (onSlope !== slopeHold.current) {
-      slopeHold.current = onSlope;
-      b.setGravityScale(onSlope ? 0 : 1, true);
+    if (swimming) vy += (THREE.MathUtils.clamp((WATER - 0.12 + Math.sin(live.t * 1.7) * 0.05 - p.y) * 3, -2, 2) - vy) * Math.min(1, dt * 6);
+    const held = onSlope || swimming;
+    if (held !== slopeHold.current) {
+      slopeHold.current = held;
+      b.setGravityScale(held ? 0 : 1, true);
     }
-    if (canMove && keys.jump && grounded && !jumpHeld.current && !seated) vy = JUMP;
+    if (canMove && keys.jump && grounded && !swimming && !jumpHeld.current && !seated) vy = JUMP;
     jumpHeld.current = !!keys.jump;
+    // The sound has a far side to it: a little way out, the current turns you back.
+    if (Math.abs(p.x) > EDGE && vx * p.x > 0) vx = 0;
+    if (Math.abs(p.z) > EDGE && vz * p.z > 0) vz = 0;
     if (!seated) b.setLinvel({ x: vx, y: vy, z: vz }, true);
 
-    if (p.y < -25) {
-      b.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true);
+    // Fallen through the ground (it can load a moment after you do): back on top of it.
+    if (!seated && p.y < bed - 1.5) {
+      b.setTranslation({ x: p.x, y: floorY(p.x, p.z) + 1.5, z: p.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
 
@@ -327,7 +341,12 @@ export default function Player() {
       let d = facing.current - cur;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       model.current.rotation.y = cur + d * Math.min(1, dt * 12);
-      const moving = len > 0 && grounded && !seated;
+      const moving = len > 0 && (grounded || swimming) && !seated;
+      // Swimming is the running clip laid flat, which reads as a crawl with the legs under water.
+      swim.current += ((swimming ? (len > 0 ? 1.15 : 0.25) : 0) - swim.current) * Math.min(1, dt * 5);
+      model.current.rotation.order = "YXZ";
+      model.current.rotation.x = swim.current;
+      if (!seated && !sl.x && !sl.z) model.current.position.y = -0.9 + 0.62 * Math.min(1, swim.current);
       const target = moving ? (sprint ? 1 : 0.75) : 0;
       moveAmt.current += (target - moveAmt.current) * Math.min(1, dt * 10);
       // One full stride per ~1.6 m walked, so feet don't skate.
@@ -378,7 +397,7 @@ export default function Player() {
       want.x += (THREE.MathUtils.clamp(want.x, x0 + m, x1 - m) - want.x) * k;
       want.z += (THREE.MathUtils.clamp(want.z, z0 + m, z1 - m) - want.z) * k;
     }
-    if (want.y < 0.4) want.y = 0.4;
+    want.y = Math.max(want.y, WATER + 0.4, floorY(want.x, want.z) + 0.4);
     // Inside a landmark, the camera stays in the room (the open doorway would otherwise let it out).
     const room = roomAt(p.x, p.z);
     if (room) {
@@ -386,7 +405,11 @@ export default function Player() {
       want.z = THREE.MathUtils.clamp(want.z, room.z0 + 0.35, room.z1 - 0.35);
       want.y = Math.min(want.y, room.y1 - 0.3);
     }
-    if (tour) {
+    if (fly.current) {
+      const f = fly.current;
+      camera.position.set(f[0], f[1], f[2]);
+      camera.lookAt(f[3], f[4], f[5]);
+    } else if (tour) {
       // On the tour the camera looks at the building, not at you.
       tourCamera(camera as THREE.PerspectiveCamera, tour.stop, dt, state.size);
     } else {

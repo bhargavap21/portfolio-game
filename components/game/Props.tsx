@@ -4,16 +4,17 @@ import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 
 import street from "./street-props.json";
+import wild from "./wild-props.json";
 import { registerFoliage, registerLamp } from "./Lighting";
 
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
 export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
 /** Procedural props (blender/props.py) and Poly Haven scans (blender/street_props.py). */
-export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | keyof typeof street;
-export const STREET = street as Record<string, { w: number; h: number; d: number; wall: boolean }>;
+export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | keyof typeof street | keyof typeof wild;
+export const STREET = { ...street, ...wild } as unknown as Record<string, { w: number; h: number; d: number; wall: boolean }>;
 /** Plants from blender/greens.py. */
 const GREENS = new Set(["TreeB", "Conifer", "Bush", "Flowers"]);
-const fileOf = (name: string) => (GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
+const fileOf = (name: string) => (name in wild ? "/models/wild.glb" : GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
 export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
 
@@ -135,6 +136,7 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
   const scans = useGLTF("/models/street.glb").scene;
   const trees = useGLTF("/models/trees.glb").scene;
   const greens = useGLTF("/models/greens.glb").scene;
+  const wilds = useGLTF("/models/wild.glb").scene;
   // Every planter has flowers in it, level with the soil.
   const all = useMemo(
     () => (placements.Planter ? { ...placements, Flowers: placements.Planter.map((p) => ({ ...p, y: 0.11 + STREET.Planter.h * 0.86 * (p.s ?? 1) })) } : placements),
@@ -142,7 +144,7 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
   );
   const parts = useMemo(() => {
     const cache = new Map<string, Part[]>();
-    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees, "/models/greens.glb": greens };
+    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees, "/models/greens.glb": greens, "/models/wild.glb": wilds };
     return (name: string) => {
       if (!cache.has(name)) {
         const file = fileOf(name);
@@ -152,7 +154,7 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
       }
       return cache.get(name)!;
     };
-  }, [proc, scans, trees, greens]);
+  }, [proc, scans, trees, greens, wilds]);
   return (
     <>
       {(Object.keys(all) as PropName[]).flatMap((name) => {
@@ -167,3 +169,4 @@ useGLTF.preload("/models/props.glb");
 useGLTF.preload("/models/street.glb");
 useGLTF.preload("/models/trees.glb");
 useGLTF.preload("/models/greens.glb");
+useGLTF.preload("/models/wild.glb");

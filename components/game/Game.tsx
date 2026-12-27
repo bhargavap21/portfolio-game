@@ -169,7 +169,7 @@ export default function Game() {
           frameloop={frozen ? "never" : "always"}
           shadows
           dpr={budget.dpr}
-          camera={{ fov: 60, near: 0.1, far: 420, position: [0, 6, 22] }}
+          camera={{ fov: 60, near: 0.1, far: 1100, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
           onCreated={({ gl }) => {
             // With post-processing on, tone mapping happens in the last effect instead.

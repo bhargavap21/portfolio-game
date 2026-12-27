@@ -3,22 +3,31 @@ import * as THREE from "three";
 import { CHUNK } from "./shared";
 
 /**
- * Paint on one chunk's roads (its +x and +z sides), as a single mesh every chunk shares: a dashed
+ * Paint on one chunk's road along its +x or its +z side, as a mesh every chunk shares: a dashed
  * yellow centre line that stops short of the junction, white edge lines, and a stop line and zebra
- * crossing on each approach.
+ * crossing on each approach. `bend` lifts it onto a bridge's arch (height by metres along the road).
  */
 const KERB = 3.5; // half the carriageway between the kerbs
 const YELLOW = new THREE.Color("#c99a2e");
 const WHITE = new THREE.Color("#c9c7bf");
 
-let geo: THREE.BufferGeometry | null = null;
-export function markingsGeometry() {
-  if (geo) return geo;
+const built = new Map<string, THREE.BufferGeometry>();
+export function markingsGeometry(side: "x" | "z", bend?: (along: number) => number) {
+  const key = side + (bend ? "~" : "");
+  const hit = built.get(key);
+  if (hit) return hit;
   const pos: number[] = [];
   const col: number[] = [];
   // (across, along) are in the road's own frame; `turn` lays it on the +z road instead of the +x one.
   const quad = (across: number, along: number, w: number, len: number, c: THREE.Color, turn: boolean) => {
-    const at = (u: number, v: number) => (turn ? [v, 0, CHUNK / 2 + u] : [CHUNK / 2 + u, 0, v]);
+    if (bend && len > 2.5) {
+      // Long lines in short pieces, to follow the arch.
+      const n = Math.ceil(len / 1.5);
+      for (let i = 0; i < n; i++) quad(across, along - len / 2 + ((i + 0.5) * len) / n, w, len / n, c, turn);
+      return;
+    }
+    const y = (v: number) => (bend ? bend(v) + 0.012 : 0);
+    const at = (u: number, v: number) => (turn ? [v, y(v), CHUNK / 2 + u] : [CHUNK / 2 + u, y(v), v]);
     const [a, b] = [across - w / 2, across + w / 2];
     const [n, f] = [along - len / 2, along + len / 2];
     const p = [at(a, n), at(a, f), at(b, f), at(b, n)];
@@ -30,7 +39,7 @@ export function markingsGeometry() {
   const junction = CHUNK / 2 - KERB; // where the crossing street's kerb line is
   const zebra = junction - 1.9;
   const stop = zebra - 1.9;
-  for (const turn of [false, true]) {
+  for (const turn of [side === "z"]) {
     for (let v = -stop + 2; v < stop - 2; v += 4.5) quad(0, v + 1, 0.13, 2.4, YELLOW, turn);
     for (const s of [-1, 1]) {
       quad(s * (KERB - 0.28), 0, 0.1, 2 * stop, WHITE, turn);
@@ -39,7 +48,8 @@ export function markingsGeometry() {
       quad((turn ? 1 : -1) * s * (KERB / 2), s * stop, KERB - 0.5, 0.35, WHITE, turn);
     }
   }
-  geo = new THREE.BufferGeometry();
+  const geo = new THREE.BufferGeometry();
+  built.set(key, geo);
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   geo.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));

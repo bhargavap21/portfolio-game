@@ -259,8 +259,8 @@ function compute() {
   L.fog.copy(uniforms.uHorizon.value).lerp(uniforms.uCloudShade.value, w.gloom * 0.5);
   L.fog.lerp(c1.copy(uniforms.uHorizon.value).multiplyScalar(1.15), w.mist * 0.5);
   uniforms.uFog.value.copy(L.fog);
-  L.fogFar = THREE.MathUtils.lerp(330, 75, w.mist) * (1 - 0.35 * w.rain);
-  L.fogNear = THREE.MathUtils.lerp(110, 2, Math.max(w.mist, w.rain * 0.7));
+  L.fogFar = THREE.MathUtils.lerp(900, 75, w.mist) * (1 - 0.35 * w.rain);
+  L.fogNear = THREE.MathUtils.lerp(200, 2, Math.max(w.mist, w.rain * 0.7));
 
   // Key light: the sun, or the moon once the sun is down. Both are near zero where they hand over.
   const sunK = sunI * (1 - 0.9 * w.gloom) * (1 - 0.25 * w.cover);
