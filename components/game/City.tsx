@@ -38,7 +38,7 @@ export const NEIGHBOUR_SIZE: Record<NeighbourKind, { w: number; d: number; shift
 /** Front yard depth, from the house front to the edge of the pavement. */
 export const FRONT_YARD = 6;
 
-export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; homes: Neighbour[]; shops: Shop[]; props: Partial<Record<PropName, Placement[]>> };
+export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; bushes: Placement[]; homes: Neighbour[]; shops: Shop[]; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
 
@@ -200,7 +200,22 @@ export function chunkData(cx: number, cz: number): ChunkData {
     for (let k = 0; k < 2; k++) put("PicnicTable", { x: ox + (r() - 0.5) * 20, z: oz + (r() - 0.5) * 20, rot: r() * 6.28 });
     for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put("Planter", { x: ox + px * (BLOCK / 2 - 2), z: oz + pz * (BLOCK / 2 - 2), rot: Math.atan2(px, pz) });
   }
-  const data = { buildings, trees, park, homes, shops, props };
+  // Bushes in loose groups round the edge of a park, from their own random stream for the same reason as the shops.
+  const bushes: Placement[] = [];
+  if (park && !reserved && !residential) {
+    const br = mulberry32(hash2(cx, cz, world.seed + 202));
+    for (let g = 0; g < 6; g++) {
+      const side = sides[g % 4];
+      const out = BLOCK / 2 - 2.2;
+      const t = (br() - 0.5) * (BLOCK - 12);
+      for (let k = 0; k < 3; k++) {
+        const u = t + k * 0.95 + br() * 0.3;
+        const o = out - br() * 0.7;
+        bushes.push({ x: ox + (side.nx ? side.nx * o : u), z: oz + (side.nz ? side.nz * o : u), rot: br() * 6.28, s: 0.65 + br() * 0.5 });
+      }
+    }
+  }
+  const data = { buildings, trees, bushes, park, homes, shops, props };
   cache.set(key, data);
   return data;
 }
@@ -519,7 +534,13 @@ export default function City() {
     for (const c of list) {
       const d = chunkData(c.cx, c.cz);
       const close = Math.max(Math.abs(c.cx - chunk[0]), Math.abs(c.cz - chunk[1])) <= 2;
-      for (const t of d.trees) out.Tree!.push({ x: t.x, z: t.z, rot: (t.x * 7 + t.z * 13) % 6.28, s: t.s });
+      for (const t of d.trees) {
+        // Three kinds of tree, picked by where each one stands: a street planted all the same looks stamped.
+        const k = hash2(Math.round(t.x * 10), Math.round(t.z * 10), 5) % 10;
+        const kind = k < 4 ? "Tree" : k < 8 || !d.park ? "TreeB" : "Conifer";
+        (out[kind] ??= []).push({ x: t.x, z: t.z, rot: (t.x * 7 + t.z * 13) % 6.28, s: t.s });
+      }
+      for (const b of d.bushes) (out.Bush ??= []).push(b);
       for (const k of Object.keys(d.props) as PropName[]) {
         // Small props only near the player; lamps, cars and facade pieces everywhere you can see.
         if (!close && SMALL.has(k)) continue;

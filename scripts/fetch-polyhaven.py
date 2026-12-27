@@ -22,6 +22,8 @@ for i in ids:
         g = files['gltf'][r]['gltf']
         jobs.append((g['url'], f'{d}/{i}.gltf'))
         for name, f in g['include'].items(): jobs.append((f['url'], f'{d}/{name}'))
+        # Some plants keep their leaf outline in a picture of its own, which the glTF leaves out.
+        if r in files.get('Alpha', {}): jobs.append((files['Alpha'][r]['png']['url'], f'{d}/textures/{i}_alpha_{r}.png'))
     elif kind == 'textures':
         for m in ['Diffuse', 'nor_gl', 'arm', 'Displacement']:
             if m in files and res in files[m]:

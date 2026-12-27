@@ -20,6 +20,8 @@ for surf, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", \d+\)', read("blender/s
 for style, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+, \(', read("blender/facades.py")):
     used.append((src, f"Facade: {style}"))
 used.append(("jacaranda_tree", "Street trees (baked leaf cards)"))
+for src, what in [("tree_small_02", "Street trees and bushes (baked leaf cards)"), ("fir_sapling_medium", "Park conifers (baked leaf cards)"), ("flower_gazania", "Planter flowers")]:
+    used.append((src, what))
 # The house, its street and the closet: tiled textures (TEX in house.py) and the furniture it placed.
 for key, src in re.findall(r'"(\w+)": \("([a-z0-9_]+)", [\d.]+\),', read("blender/house.py")):
     used.append((src, f"House: {key.replace('_', ' ')}"))

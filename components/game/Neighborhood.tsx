@@ -16,7 +16,7 @@ const TINTS: Record<NeighbourKind, string[]> = {
 };
 const WALL: Record<NeighbourKind, string> = { A: "brick", B: "painted_brick", C: "render2" };
 /** Where each design's driveway runs, across the front from the house's centre (local x), and how wide. */
-const DRIVE: Record<NeighbourKind, { x: number; w: number } | null> = { A: null, B: { x: 6.2, w: 2.8 }, C: { x: 6.6, w: 3.4 } };
+export const DRIVE: Record<NeighbourKind, { x: number; w: number } | null> = { A: null, B: { x: 6.2, w: 2.8 }, C: { x: 6.6, w: 3.4 } };
 
 /** Every neighbour, from the residential chunks' seeded layout. */
 const HOMES: Neighbour[] = [...residentialChunks].flatMap((k) => {
