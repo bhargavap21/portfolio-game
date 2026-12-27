@@ -45,11 +45,13 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
 | `components/game/Shopfronts.tsx`, `RoadMarkings.tsx` | Ground-floor shops on street walls (generic trades only), road paint and crossings |
-| `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; one `anims.glb` drives every body |
+| `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; `anims.glb` (Mixamo) and `moves.glb` (Mesh2Motion) drive every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
 | `components/game/Tour.tsx`, `tourCamera.ts`, `lib/tour.ts`, `lib/pace.ts` | Guided tour: card and timer, camera per building, stops in resume order, reading-time maths (both fast paths must stay under 2 min) |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
 | `components/game/atmosphere.ts`, `Lighting.tsx`, `Weather.tsx` | Clock and weather state; shader sky, sun/moon light and env map; rain, wet ground, thunder. `?tod=14.5&weather=rain`, `scripts/sky-shots.cjs` |
+| `components/game/Sky3D.tsx`, `Effects.tsx` | Desktop sky: atmosphere and volumetric clouds as a post pass; steps down to the dome when slow. `?sky=dome\|low\|medium\|high` |
+| `components/game/Grass.tsx` | Blades of grass on the lawns near the player (desktop); paving and houses are holes listed there |
 | `components/game/StreetMap.tsx` | Minimap and city map, drawn from the same seeded layout as `City.tsx` |
 | `app/globals.css` | The one UI look (rules in its header): no gradients, pills or glass; one amber accent |
 | `blender/*.py` | Every art asset, rebuilt headless; see the blender-asset skill |
@@ -69,6 +71,11 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
   draws the prop at the wrong scale and half underground, which is easy to miss.
 - **glTF blended materials load with `depthWrite` off.** Turning one into a cut-out (leaves) needs it back on.
 - **Shader edits that redefine `texture2D`** must wrap single chunks: three reads its own lookup tables with it.
+- **Post effects that ask for depth run first.** `postprocessing` sorts the effects of one `EffectPass` by
+  attribute, so an effect that must follow the clouds has to declare `EffectAttribute.DEPTH` too.
+- **With the volumetric sky on, the dome is hidden and scene fog is pushed away** (`skyMode` in `Lighting.tsx`);
+  the haze is drawn in `Sky3D.tsx`. Anything that relies on `scene.fog` needs both paths.
+- **Paving laid on a lawn needs a hole in `Grass.tsx`**, or grass grows through it.
 - **Don't recolour or re-key shared materials per instance**: props and facades share them city-wide.
 - **The house plan lives twice**: `blender/house.py` (what you see) and `components/game/house.ts`
   (what you collide with). Move a wall in one, move it in the other.

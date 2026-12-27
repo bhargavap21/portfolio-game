@@ -72,6 +72,12 @@ export function partsOf(root: THREE.Object3D): Part[] {
           diffuseColor.a *= smoothstep(2.5, 8.0, length(vViewPosition));
           #include <alphatest_fragment>`,
         );
+        // The cards' normals point out of the crown, not off each leaf, so seen from inside or against the
+        // light every one of them caught a mirror-like glare and turned pale grey.
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <lights_physical_fragment>",
+          "#include <lights_physical_fragment>\nmaterial.specularF90 = 0.0;",
+        );
       };
     } else if (material.name === "Petals") {
       material.transparent = false;

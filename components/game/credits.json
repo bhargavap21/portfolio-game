@@ -114,6 +114,38 @@
   "url": "https://polyhaven.com/a/jacaranda_tree"
  },
  {
+  "id": "tree_small_02",
+  "name": "Tree Small 02",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Street trees and bushes (baked leaf cards)",
+  "url": "https://polyhaven.com/a/tree_small_02"
+ },
+ {
+  "id": "fir_sapling_medium",
+  "name": "Fir Sapling Medium",
+  "authors": [
+   "Rob Tuytel",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Park conifers (baked leaf cards)",
+  "url": "https://polyhaven.com/a/fir_sapling_medium"
+ },
+ {
+  "id": "flower_gazania",
+  "name": "Flower Gazania",
+  "authors": [
+   "James Ray Cock",
+   "Jenelle van Heerden"
+  ],
+  "license": "CC0",
+  "use": "Planter flowers",
+  "url": "https://polyhaven.com/a/flower_gazania"
+ },
+ {
   "id": "brick_wall_003",
   "name": "Brick Wall 003",
   "authors": [

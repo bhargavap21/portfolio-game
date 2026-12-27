@@ -1,5 +1,6 @@
 "use client";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { useFrame } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 
@@ -21,12 +22,44 @@ function Chain({ sky }: { sky?: "low" | "medium" | "high" }) {
   );
 }
 
+type Sky = "low" | "medium" | "high";
+const STEPS: (Sky | undefined)[] = ["medium", "low", undefined]; // undefined: the painted dome
+
+/**
+ * The clouds are the dearest thing on screen, so a graphics card that can't keep up drops them first: to
+ * fewer pixels, then to the painted dome. One way only, or the sky would flick back and forth.
+ */
+function StepDown({ onSlow }: { onSlow: () => void }) {
+  const s = useRef({ wait: 5, time: 0, frames: 0 });
+  useFrame((_, dt) => {
+    const c = s.current;
+    if (dt > 1.5) return; // a pause or a load, not a slow frame
+    if (c.wait > 0) return void (c.wait -= dt);
+    c.time += dt;
+    c.frames++;
+    if (c.time < 4) return;
+    const fps = c.frames / c.time;
+    Object.assign(c, { time: 0, frames: 0 });
+    if (fps < 34) {
+      c.wait = 5;
+      onSlow();
+    }
+  });
+  return null;
+}
+
 export default function Effects() {
-  const q = new URLSearchParams(window.location.search).get("sky");
-  if (q === "dome") return <Chain />;
+  const [q] = useState(() => new URLSearchParams(window.location.search).get("sky"));
+  const [step, setStep] = useState(0);
+  // For playtests: how far the sky has stepped down.
+  useEffect(() => void Object.assign(window, { __skyStep: step }), [step]);
+  const sky = q === "dome" ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
   return (
-    <Suspense fallback={<Chain />}>
-      <Chain sky={(q as "low") ?? "medium"} />
-    </Suspense>
+    <>
+      {!q && step < STEPS.length - 1 && <StepDown onSlow={() => setStep((n) => n + 1)} />}
+      <Suspense fallback={<Chain />}>
+        <Chain sky={sky} />
+      </Suspense>
+    </>
   );
 }
