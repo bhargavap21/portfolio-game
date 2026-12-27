@@ -183,9 +183,9 @@ export default function Game() {
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
               <City />
-              {!LOW && <Grass />}
               <Home />
               <Outdoors>
+                {!LOW && <Grass />}
                 <Neighborhood />
                 <Traffic />
               </Outdoors>
