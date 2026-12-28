@@ -25,6 +25,8 @@ export function registerGlow(m: THREE.MeshStandardMaterial, base = m.emissiveInt
   glowing.set(m, base);
   m.emissiveIntensity = base * mood.current.windows;
 }
+/** For a material that is thrown away again, such as a shop's sign once you have left its street. */
+export const unregisterGlow = (m: THREE.MeshStandardMaterial) => void glowing.delete(m);
 
 /** Light through leaves: follows the daylight, so crowns don't glow at night. */
 const foliage = new Map<THREE.MeshStandardMaterial, number>();

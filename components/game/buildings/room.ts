@@ -61,7 +61,10 @@ const WARM = [1.12, 0.94, 0.74] as const;
 const COOL = [0.98, 1.02, 1.04] as const;
 const SKY = [0.8, 0.95, 1.12] as const;
 
-export function buildRoom(s: Store, kit: ShopKit) {
+export type ShopRoom = { geometry: THREE.BufferGeometry; glass: THREE.BufferGeometry | null; fitout: Fitout; tris: number };
+
+/** Takes 4 to 50 ms, so it stops for breath (see work.ts) between pieces of furniture. */
+export function* buildRoom(s: Store, kit: ShopKit): Generator<void, ShopRoom> {
   const f = fitOut(s);
   const b = s.brand;
   const r = mulberry32(s.seed);
@@ -159,6 +162,7 @@ export function buildRoom(s: Store, kit: ShopKit) {
   };
 
   for (const c of cells) {
+    yield;
     for (let i = 0; i < c.nu; i++)
       for (let j = 0; j < c.nv; j++) {
         const p = c.paint(i, j);
@@ -184,6 +188,7 @@ export function buildRoom(s: Store, kit: ShopKit) {
 
   const glassPos: number[] = [];
   for (const p of f.puts) {
+    yield;
     const g = kit.piece(p.part);
     if (!g) continue;
     const c = Math.cos(p.rot);
@@ -238,5 +243,5 @@ export function buildRoom(s: Store, kit: ShopKit) {
     glass.setAttribute("position", new THREE.Float32BufferAttribute(glassPos, 3));
     glass.computeVertexNormals();
   }
-  return { geometry: g, glass, fitout: f as Fitout, tris: ni / 3 };
+  return { geometry: g, glass, fitout: f, tris: ni / 3 };
 }

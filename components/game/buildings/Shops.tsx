@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
@@ -7,7 +7,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { mulberry32 } from "@/lib/rng";
 import { useGame } from "@/lib/store";
 import Door from "../Door";
-import { light } from "../Lighting";
+import { light, unregisterGlow } from "../Lighting";
 import Human, { HUMANS, type HumanHandle, type Variant } from "../Human";
 import { ownLines } from "../npcTalk";
 import { variantFor } from "../Pedestrians";
@@ -15,14 +15,15 @@ import { occupied, registerSeats, unregisterSeats, type Seat } from "../seats";
 import { MOBILE, crowd, interactables, live } from "../shared";
 import { shopGain, shopGlass } from "./glass";
 import { DOOR_H, ROOM_H, doorX, type Spot } from "./fitout";
-import { LEAF_W, frontage } from "./frontage";
+import { LEAF_W, frontage, madeFrontage } from "./frontage";
 import { FRONT_H, ROOM_D, type ShopUnit } from "./plan";
-import { buildRoom, loadShopKit, type ShopKit } from "./room";
+import { buildRoom, loadShopKit, type ShopKit, type ShopRoom } from "./room";
 import { shopRooms } from "./rooms";
 import { staffed, useShopping } from "./shopping";
 import { signMaterial } from "./signs";
 import { storeOf, type Store } from "./stores";
 import { TRADES } from "./trades";
+import { queueWork, useWork } from "./work";
 
 /**
  * The shops at street level. Every one has its own front. The nearest few are open: the real room is
@@ -54,12 +55,7 @@ const caseGlass = new THREE.MeshStandardMaterial({ color: "#dfeaee", roughness: 
 const clearGlass = new THREE.MeshStandardMaterial({ color: "#c7d8dc", roughness: 0.03, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5 });
 const joinery = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide });
 
-const built = new Map<string, ReturnType<typeof buildRoom>>();
-function roomOf(s: Store, kit: ShopKit) {
-  let r = built.get(s.id);
-  if (!r) built.set(s.id, (r = buildRoom(s, kit)));
-  return r;
-}
+const built = new Map<string, ShopRoom>();
 function forget(id: string) {
   const r = built.get(id);
   r?.geometry.dispose();
@@ -77,8 +73,13 @@ function makeSheet(): Sheet {
   return { target, glass: shopGlass(target.texture, [SHEET.cols, SHEET.rows], ROOM_H, ROOM_D, EYE), cells: new Map() };
 }
 
-function Front({ s, open, sheet, letters }: { s: Store; open: boolean; sheet: Sheet; letters: boolean }) {
-  const f = useMemo(() => frontage(s), [s]);
+type FrontProps = { s: Store; open: boolean; sheet: Sheet; letters: boolean };
+const Front = memo(function Front(p: FrontProps) {
+  const f = useWork(p.s, () => madeFrontage(p.s), () => frontage(p.s));
+  return f && <Joinery {...p} f={f} />;
+});
+
+function Joinery({ s, open, sheet, letters, f }: FrontProps & { f: ReturnType<typeof frontage> }) {
   const glass = useMemo(() => {
     const g = f.glass.clone();
     const n = g.getAttribute("position").count;
@@ -89,9 +90,12 @@ function Front({ s, open, sheet, letters }: { s: Store; open: boolean; sheet: Sh
   const [sign, setSign] = useState<THREE.Material | null>(null);
   useEffect(() => {
     if (!letters) return;
-    const m = signMaterial(s, MOBILE ? 0.5 : 1);
-    setSign(m);
+    let m: THREE.MeshStandardMaterial | null = null;
+    const cancel = queueWork(s, () => setSign((m = signMaterial(s, MOBILE ? 0.5 : 1))));
     return () => {
+      cancel();
+      if (!m) return;
+      unregisterGlow(m);
       m.map?.dispose();
       m.dispose();
       setSign(null);
@@ -210,10 +214,8 @@ function Inside({ s, at, npc, role }: { s: Store; at: Spot; npc: number; role: "
 let nextNpc = 200;
 
 /** One open shop: the room, its door, what you bump into, where you can sit, and who is in. */
-function OpenShop({ s, kit }: { s: Store; kit: ShopKit }) {
-  const room = useMemo(() => roomOf(s, kit), [s, kit]);
+function OpenShop({ s, kit, room }: { s: Store; kit: ShopKit; room: ShopRoom }) {
   const f = room.fitout;
-  const front = frontage(s);
   const base = useMemo(() => (nextNpc += 8), []);
   const people = useMemo(() => {
     const r = mulberry32(s.seed + 5);
@@ -254,7 +256,7 @@ function OpenShop({ s, kit }: { s: Store; kit: ShopKit }) {
       <group position={[s.x, FLOOR, s.z]} rotation-y={s.rot}>
         <mesh geometry={room.geometry} material={roomMaterial(kit).live} />
         {room.glass && <mesh geometry={room.glass} material={caseGlass} />}
-        <Door id={`shop:${s.id}`} world={[dw.x, dw.z]} position={[front.doorX, 0, -0.06]} width={LEAF_W} height={DOOR_H - 0.02} kind="swing" auto />
+        <Door id={`shop:${s.id}`} world={[dw.x, dw.z]} position={[f.doorX, 0, -0.06]} width={LEAF_W} height={DOOR_H - 0.02} kind="swing" auto />
       </group>
       <RigidBody type="fixed" colliders={false} position={[s.x, 0, s.z]} rotation={[0, s.rot, 0]}>
         <CuboidCollider args={[f.w / 2, 0.06, ROOM_D / 2]} position={[0, FLOOR - 0.06, -ROOM_D / 2]} />
@@ -270,8 +272,11 @@ function OpenShop({ s, kit }: { s: Store; kit: ShopKit }) {
   );
 }
 
-/** Takes the photographs, one shop at a time, nearest first, and keeps the open shops' rooms. */
-function Rooms({ stores, open, sheet }: { stores: Store[]; open: string[]; sheet: Sheet }) {
+/**
+ * Furnishes rooms a few milliseconds a frame: first the shops about to open, which open once theirs is
+ * done, then the nearest ones without a photograph, which is taken and the room put away again.
+ */
+function Rooms({ stores, open, sheet, onReady }: { stores: Store[]; open: string[]; sheet: Sheet; onReady: (ids: string[]) => void }) {
   const gltf = useGLTF(KIT);
   const kit = useMemo(() => loadShopKit(gltf.scene), [gltf]);
   const { gl } = useThree();
@@ -280,7 +285,7 @@ function Rooms({ stores, open, sheet }: { stores: Store[]; open: string[]; sheet
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), roomMaterial(kit).still);
     mesh.frustumCulled = false;
     scene.add(mesh);
-    return { scene, mesh, cam: new THREE.PerspectiveCamera(), wait: 0 };
+    return { scene, mesh, cam: new THREE.PerspectiveCamera(), wait: 0, job: null as { id: string; cancel: () => void } | null };
   }, [kit]);
 
   useFrame(() => {
@@ -290,13 +295,33 @@ function Rooms({ stores, open, sheet }: { stores: Store[]; open: string[]; sheet
     const want = inside ? 0.95 / Math.max(0.3, light.exposure) : shopGain();
     m.setScalar(m.r + (want - m.r) * 0.08);
 
-    // Furnishing a room to photograph it takes a good part of a frame: a few a second goes unnoticed.
+    // Open shops come first; the room in hand is dropped if you have walked off to somewhere else.
+    const byId = (id: string) => stores.find((s) => s.id === id);
+    const urgent = open.find((id) => !built.has(id) && byId(id));
+    if (studio.job && urgent && !open.includes(studio.job.id)) {
+      studio.job.cancel();
+      studio.job = null;
+    }
+    if (studio.job) return;
+    const furnish = (s: Store) => {
+      const cancel = queueWork(s, function* () {
+        built.set(s.id, yield* buildRoom(s, kit));
+        studio.job = null;
+        if (wanted.current.includes(s.id)) settle();
+      });
+      studio.job = { id: s.id, cancel };
+    };
+    if (urgent) return furnish(byId(urgent)!);
+
     if (performance.now() < studio.wait) return;
-    studio.wait = performance.now() + (MOBILE ? 700 : 300);
     const max = SHEET.cols * SHEET.rows;
     const near = stores.map((s) => ({ s, d: Math.hypot(s.x - live.pos.x, s.z - live.pos.z) })).filter((e) => e.d < PICTURE).sort((a, b) => a.d - b.d).slice(0, max);
     const next = near.find((e) => !sheet.cells.has(e.s.id))?.s;
-    if (!next) return;
+    if (!next) return void (studio.wait = performance.now() + 250);
+    const room = built.get(next.id);
+    if (!room) return furnish(next);
+    // Sending a new room to the graphics card takes a moment too: not on every frame.
+    studio.wait = performance.now() + (MOBILE ? 400 : 120);
     let cell = -1;
     const used = new Set(sheet.cells.values());
     for (let i = 0; i < max && cell < 0; i++) if (!used.has(i)) cell = i;
@@ -307,8 +332,6 @@ function Rooms({ stores, open, sheet }: { stores: Store[]; open: string[]; sheet
       sheet.cells.delete(old[0]);
       cell = old[1];
     }
-    const had = built.has(next.id);
-    const room = roomOf(next, kit);
     studio.mesh.geometry = room.geometry;
     const cam = studio.cam;
     cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(ROOM_H / 2 / EYE));
@@ -332,17 +355,33 @@ function Rooms({ stores, open, sheet }: { stores: Store[]; open: string[]; sheet
     gl.autoClear = before.auto;
     gl.toneMapping = before.tone;
     sheet.cells.set(next.id, cell);
-    if (!had && !open.includes(next.id)) forget(next.id);
+    if (!open.includes(next.id)) forget(next.id);
   });
 
+  const wanted = useRef(open);
+  const [rooms, setRooms] = useState<string[]>([]);
+  const settle = useCallback(() => {
+    const have = wanted.current.filter((id) => built.has(id));
+    setRooms(have);
+    onReady(have);
+  }, [onReady]);
   useEffect(() => {
+    wanted.current = open;
+    settle();
     for (const id of [...built.keys()]) if (!open.includes(id)) forget(id);
-  }, [open]);
+  }, [open, settle]);
+  useEffect(
+    () => () => {
+      studio.job?.cancel();
+      onReady([]);
+    },
+    [studio, onReady],
+  );
 
   return (
     <>
-      {stores.filter((s) => open.includes(s.id)).map((s) => (
-        <OpenShop key={s.id} s={s} kit={kit} />
+      {stores.filter((s) => rooms.includes(s.id) && built.has(s.id)).map((s) => (
+        <OpenShop key={s.id} s={s} kit={kit} room={built.get(s.id)!} />
       ))}
     </>
   );
@@ -353,7 +392,8 @@ export default function Shops({ shops }: { shops: ShopUnit[] }) {
   const sheet = useMemo(makeSheet, []);
   useEffect(() => () => sheet.target.dispose(), [sheet]);
   const [view, setView] = useState({ open: [] as string[], near: [] as string[], letters: [] as string[] });
-  const [ready, setReady] = useState(false);
+  /** Shops whose room is standing: only these are open. */
+  const [ready, setReady] = useState<string[]>([]);
   const last = useRef(-9);
 
   useFrame(() => {
@@ -367,7 +407,7 @@ export default function Shops({ shops }: { shops: ShopUnit[] }) {
     if (open.join() !== view.open.join() || near.join() !== view.near.join() || letters.join() !== view.letters.join()) setView({ open, near, letters });
   });
 
-  const isOpen = (id: string) => ready && view.open.includes(id);
+  const isOpen = (id: string) => ready.includes(id);
   return (
     <>
       {stores.map((s) => (
@@ -377,21 +417,11 @@ export default function Shops({ shops }: { shops: ShopUnit[] }) {
         <FrontCollider key={s.id} s={s} open={isOpen(s.id)} />
       ))}
       <Suspense fallback={null}>
-        <Rooms stores={stores} open={view.open} sheet={sheet} />
-        <Ready done={setReady} />
+        <Rooms stores={stores} open={view.open} sheet={sheet} onReady={setReady} />
       </Suspense>
       <Held />
     </>
   );
-}
-
-/** Mounts once the kit is in: until then every shop is shut. */
-function Ready({ done }: { done: (r: boolean) => void }) {
-  useEffect(() => {
-    done(true);
-    return () => done(false);
-  }, [done]);
-  return null;
 }
 
 /** What you bought, in your right hand for a while. The hand bone is in centimetres. */

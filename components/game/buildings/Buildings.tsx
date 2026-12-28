@@ -1,7 +1,7 @@
 "use client";
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useGLTF, useTexture } from "@react-three/drei";
 import { CuboidCollider } from "@react-three/rapier";
 import { MOBILE, live } from "../shared";
@@ -12,6 +12,7 @@ import { NORMALS, solids, type PartName, type Plan } from "./plan";
 import { trimGeometry, wallGeometry, wallMaterials, wallUrls } from "./walls";
 import Shops from "./Shops";
 import { posterMaterial } from "./signs";
+import { runWork, useWork } from "./work";
 
 /**
  * Every building in view, from its plan. Walls with real openings are one mesh a building; the glass in
@@ -31,7 +32,6 @@ const ALWAYS = new Set(["crown", "corner", "roof", "door"]);
 function Parts({ plans }: { plans: Plan[] }) {
   const gltf = useGLTF(KIT);
   const pieces = useMemo(() => loadPieces(gltf.scene), [gltf]);
-  const three = useThree(); Object.assign(window, { __three: three }); // TEMP
   const group = useRef<THREE.Group>(null);
   const meshes = useRef(new Map<string, { mesh: THREE.InstancedMesh; piece: Piece; fill: number }>());
   const last = useRef({ x: 1e9, z: 1e9, plans: null as Plan[] | null });
@@ -165,11 +165,16 @@ function Windows({ plans }: { plans: Plan[] }) {
 
 const shells = new WeakMap<Plan, { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry | null; trim: THREE.BufferGeometry }>();
 const Shell = memo(function Shell({ p, mats }: { p: Plan; mats: ReturnType<typeof wallMaterials> }) {
-  const g = useMemo(() => {
-    let s = shells.get(p);
-    if (!s) shells.set(p, (s = { ...wallGeometry(p), trim: trimGeometry(p) }));
-    return s;
-  }, [p]);
+  const g = useWork(p, () => shells.get(p), () => shells.set(p, { ...wallGeometry(p), trim: trimGeometry(p) }));
+  // Out of view its buffers leave the graphics card; three sends them again if you come back.
+  useEffect(
+    () => () => {
+      const s = shells.get(p);
+      for (const b of [s?.upper, s?.lower, s?.trim]) b?.dispose();
+    },
+    [p],
+  );
+  if (!g) return null;
   return (
     <group position={[p.x, 0, p.z]}>
       <mesh geometry={g.upper} material={mats.wall(p.wall, p.tint)} castShadow receiveShadow />
@@ -198,6 +203,7 @@ export default function Buildings({ plans }: { plans: Plan[] }) {
   const tex = useTexture(wallUrls);
   const mats = useMemo(() => wallMaterials(tex), [tex]);
   const shops = useMemo(() => plans.flatMap((p) => p.shops), [plans]);
+  useFrame(runWork);
   return (
     <>
       {plans.map((p) => (

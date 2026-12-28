@@ -66,6 +66,7 @@ const quadUv = (g: { pos: number[]; uv: number[] }, a: number[], b: number[], c:
 };
 
 const cache = new Map<string, ReturnType<typeof make>>();
+export const madeFrontage = (s: Store) => cache.get(s.id);
 export function frontage(s: Store) {
   let f = cache.get(s.id);
   if (!f) cache.set(s.id, (f = make(s)));
