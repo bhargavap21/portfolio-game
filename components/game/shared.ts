@@ -10,6 +10,8 @@ export const live = {
   yaw: 0,
   /** Game time in seconds: stops while paused, so cars and people don't jump on resume. */
   t: 0,
+  /** Which landmark's room you are standing in, if any. */
+  room: null as string | null,
   /** Ground speed in m/s, for people who notice you running at them. */
   speed: 0,
   /** A camera held still for playtest screenshots (window.__fly): [x, y, z, tx, ty, tz]. */
@@ -24,6 +26,9 @@ export function heldCamera(camera: THREE.Camera) {
   camera.lookAt(f[3], f[4], f[5]);
   return true;
 }
+
+/** Scenery outside the buildings: Player hides it while you are in a room and can't see the way out. */
+export const outdoors = new Set<{ visible: boolean }>();
 
 /**
  * Moving things people should get out of the way of: a car being driven, for now. Whatever moves

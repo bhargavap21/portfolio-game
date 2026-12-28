@@ -1,32 +1,23 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF, useTexture } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { resolveRef, world, type Entry, type Poi } from "@/lib/content";
-import { PartInstances, partsOf, type Part, type Placement } from "./Props";
-import { DOOR_H, DOOR_W, FLOOR_Y, WALL, frontOf, shellOf, type Floor, type Shell } from "./sites";
+import { useGame } from "@/lib/store";
+import { PartInstances, partsOf, type Part } from "./Props";
+import { DOOR_H, DOOR_W, FLOOR_Y, WALL, frontOf, shellOf, type Shell } from "./sites";
 import { hoardingTexture } from "./textures";
-import { boardTexture, chipsTexture, heroTexture, screenTexture, tickerTexture, whiteboardTexture } from "./signage";
+import { phoneTexture, screenTexture, screensTexture, tickerTexture } from "./signage";
 import { budget, live } from "./shared";
 import { registerSeats, unregisterSeats, type Seat } from "./seats";
-import furniture from "./interior-props.json";
-import street from "./street-props.json";
+import type { MatKey, Name, RoomKit, Screen } from "./roomKit";
+import { buildRoom, keycap, type Finish, type Plane, type Room } from "./rooms";
 
-type Dims = { w: number; h: number; d: number };
-const FURNITURE = furniture as Record<string, Dims>;
-const STREET = street as Record<string, Dims>;
-type Name = keyof typeof furniture | "PottedPlant";
-type Layout = {
-  props: Partial<Record<Name, Placement[]>>;
-  /** Desk screens: position of the screen's foot on the desk top, facing local +z after `rot`. */
-  monitors: Placement[];
-};
-/** Pieces you bump into; chairs and small things you walk through. */
-const SOLID = new Set<Name>(["Desk", "Table", "Sofa", "Bookshelf", "Shelves", "Cabinet", "ToolCart", "SchoolDesk", "PottedPlant", "CoffeeTable"]);
-const DESK_TOP = FLOOR_Y + 0.79;
-const SECTION: Record<string, string> = { experience: "Work", projects: "Project", leadership: "Leadership", education: "Education" };
+/** `?bake` leaves the baked light out, for scripts/dump-rooms.cjs to record the rooms it is baked from. */
+const BAKING = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("bake");
 
 /** Room bounds in the site's frame. */
 export function roomOf(s: Shell) {
@@ -96,207 +87,307 @@ export function Hoarding({ poi }: { poi: Poi }) {
   );
 }
 
-// ---------- surfaces ----------
+// ---------- surfaces, and the light baked into them ----------
 
-function useInteriorSurface(kind: Floor | "plaster", w: number, d: number, metres: number, tint = "#ffffff") {
-  const tex = useTexture(["albedo", "normal", "arm"].map((k) => `/textures/interior/${kind}_${k}.webp`));
-  return useMemo(() => {
-    const maps = tex.map((src, i) => {
-      const c = src.clone();
-      c.wrapS = c.wrapT = THREE.RepeatWrapping;
-      c.colorSpace = i === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      c.anisotropy = 8;
-      c.repeat.set(w / metres, d / metres);
-      c.needsUpdate = true;
-      return c;
-    });
-    return new THREE.MeshStandardMaterial({
-      color: tint,
-      map: maps[0],
-      normalMap: maps[1],
-      aoMap: maps[2],
-      roughnessMap: maps[2],
-      metalnessMap: maps[2],
-      metalness: 1,
-      roughness: 1,
-    });
-  }, [tex, w, d, metres, tint]);
+/** Brightest value the light maps can hold; blender/bake_rooms.py divides by the same number. */
+const LIGHT_RANGE = 4;
+
+/** Where each surface sits in a room's light map, in metres: floor and ceiling, the end walls, the side walls. */
+function lightAtlas(s: Shell) {
+  const { X, zb, zf } = roomOf(s);
+  const W = 2 * X;
+  const D = zf - zb;
+  const w = 2 * Math.max(W, D);
+  const h = D + 2 * s.h;
+  return {
+    w,
+    h,
+    at: { floor: [0, 0, W, D], ceiling: [w / 2, 0, W, D], back: [0, D, W, s.h], front: [w / 2, D, W, s.h], left: [0, D + s.h, D, s.h], right: [w / 2, D + s.h, D, s.h] } as Record<Side, number[]>,
+  };
+}
+type Side = "floor" | "ceiling" | "back" | "front" | "left" | "right";
+
+/** Part of a wall, floor or ceiling as a plane, `u0..u1` by `v0..v1` metres of it, with texture and light-map coordinates. */
+function surfacePlane(s: Shell, side: Side, tile: number, u0 = 0, u1?: number, v0 = 0, v1?: number) {
+  const a = lightAtlas(s);
+  const [ax, ay, W, H] = a.at[side];
+  u1 ??= W;
+  v1 ??= H;
+  const g = new THREE.PlaneGeometry(u1 - u0, v1 - v0);
+  g.translate((u0 + u1) / 2 - W / 2, (v0 + v1) / 2 - H / 2, 0);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  const uv1 = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + W / 2;
+    const v = p.getY(i) + H / 2;
+    uv.setXY(i, u / tile, v / tile);
+    // Half a texel in from the edge, so neighbours in the atlas don't bleed in.
+    const e = a.w / 1024;
+    uv1[i * 2] = (ax + THREE.MathUtils.clamp(u, e, W - e)) / a.w;
+    uv1[i * 2 + 1] = (ay + THREE.MathUtils.clamp(v, e, H - e)) / a.h;
+  }
+  g.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2));
+  return g;
 }
 
-/** Floor, ceiling with light panels, four inner walls around a doorway, and the reveal of the door. */
-function Room({ poi }: { poi: Poi }) {
+const texturesOf = (kind: string) => ["albedo", "normal", "arm"].map((k) => `/textures/interior/${kind}_${k}.webp`);
+
+function tiled(src: THREE.Texture, colour: boolean) {
+  const t = src.clone();
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * A lit surface takes its diffuse light from the bake alone (lamps, bounce and the furniture's shadows
+ * are all in it), and only its shine from the live lamps and sky.
+ */
+function baked(m: THREE.MeshStandardMaterial, light: THREE.Texture | null, shine = 0.35) {
+  if (!light) return m;
+  m.lightMap = light;
+  m.lightMapIntensity = LIGHT_RANGE;
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      `#include <lights_fragment_end>
+      vec3 bakedLight = texture2D(lightMap, vLightMapUv).rgb * lightMapIntensity;
+      reflectedLight.directDiffuse = vec3(0.0);
+      reflectedLight.indirectDiffuse = bakedLight * diffuseColor.rgb;
+      reflectedLight.directSpecular *= ${shine.toFixed(2)};
+      reflectedLight.indirectSpecular *= clamp(dot(bakedLight, vec3(0.45)), 0.0, 1.0);`,
+    );
+  };
+  m.customProgramCacheKey = () => `baked${shine}`;
+  return m;
+}
+
+function useFinish(f: Finish, light: THREE.Texture | null) {
+  const tex = useTexture(texturesOf(f.kind));
+  return useMemo(() => {
+    const [map, normalMap, arm] = tex.map((t, i) => tiled(t, i === 0));
+    const color = new THREE.Color(f.tint).multiplyScalar(f.gain ?? 1);
+    return baked(new THREE.MeshStandardMaterial({ color, map, normalMap, roughnessMap: arm, roughness: f.shine ? 1 - f.shine * 0.45 : 1 }), light);
+  }, [tex, f, light]);
+}
+
+/** A room's light map, or nothing while the rooms are being recorded for the bake. */
+function useLight(id: string) {
+  const src = useTexture(BAKING ? "/textures/interior/plaster_albedo.webp" : `/textures/interior/light/${id}.webp`);
+  return useMemo(() => {
+    if (BAKING) return null;
+    const t = src.clone();
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.channel = 1;
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }, [src]);
+}
+
+/** Floor, ceiling, the four walls round a doorway, skirting, and the reveal of the door. */
+function Surfaces({ poi, room }: { poi: Poi; room: Room }) {
   const s = shellOf(poi);
   const { X, zb, zf } = roomOf(s);
   const W = 2 * X;
   const D = zf - zb;
   const zc = (zf + zb) / 2;
-  const floorTile = { wood: 2.2, parquet: 2, marble: 3, concrete: 3, tiles: 2.4 }[s.floor];
-  const floor = useInteriorSurface(s.floor, W, D, floorTile);
-  const tint = useMemo(() => "#" + new THREE.Color("#f1ece2").lerp(new THREE.Color(poi.color), s.hoarding ? 0 : 0.08).getHexString(), [poi.color, s.hoarding]);
-  const plasterBack = useInteriorSurface("plaster", W, s.h, 2.5, tint);
-  const plasterSide = useInteriorSurface("plaster", D, s.h, 2.5, tint);
-  const plasterSmall = useInteriorSurface("plaster", 1, s.h, 2.5, tint);
-  const mats = useMemo(() => {
-    const ceiling = new THREE.MeshStandardMaterial({ color: "#d9d6cf", roughness: 0.95 });
-    const panel = new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: "#fff3dc", emissiveIntensity: 1.6, toneMapped: false });
-    const skirt = new THREE.MeshStandardMaterial({ color: "#2a2926", roughness: 0.6 });
-    return { ceiling, panel, skirt };
-  }, []);
-
-  const lx = s.doorX - DOOR_W / 2; // door edges
-  const rx = s.doorX + DOOR_W / 2;
-  const reveal = frontOf(poi) - zf;
-  // Light panels on a grid, about one per 3.5 m.
-  const panels: [number, number][] = [];
-  const nx = Math.max(2, Math.round(W / 3.6));
-  const nz = Math.max(2, Math.round(D / 3.6));
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) panels.push([-X + ((i + 0.5) * W) / nx, zb + ((j + 0.5) * D) / nz]);
-
+  const light = useLight(poi.id);
+  const floor = useFinish(room.floor, light);
+  const back = useFinish(room.back, light);
+  const side = useFinish(room.side, light);
+  const reveal = useFinish(room.side, null);
+  const { ceiling, skirt } = useMemo(
+    () => ({
+      ceiling: baked(new THREE.MeshStandardMaterial({ color: room.ceiling, roughness: 0.95 }), light, 0),
+      skirt: new THREE.MeshStandardMaterial({ color: "#2a2926", roughness: 0.6 }),
+    }),
+    [room.ceiling, light],
+  );
+  const g = useMemo(() => {
+    // Seen from inside, the front wall runs right to left.
+    const l = X - (s.doorX + DOOR_W / 2);
+    const r = X - (s.doorX - DOOR_W / 2);
+    return {
+      floor: surfacePlane(s, "floor", room.floor.tile),
+      ceiling: surfacePlane(s, "ceiling", 1),
+      back: surfacePlane(s, "back", room.back.tile),
+      left: surfacePlane(s, "left", room.side.tile),
+      right: surfacePlane(s, "right", room.side.tile),
+      front: [surfacePlane(s, "front", room.side.tile, 0, l), surfacePlane(s, "front", room.side.tile, r, W), surfacePlane(s, "front", room.side.tile, l, r, DOOR_H, s.h)],
+    };
+  }, [s, X, W, room]);
+  useEffect(() => () => [g.floor, g.ceiling, g.back, g.left, g.right, ...g.front].forEach((x) => x.dispose()), [g]);
+  const deep = frontOf(poi) - zf;
+  // The site hoarding is drawn on its own; the finish sits just inside it.
+  const e = s.hoarding ? 0.004 : 0;
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, FLOOR_Y, zc]} material={floor} receiveShadow>
-        <planeGeometry args={[W, D]} />
-      </mesh>
-      <mesh rotation-x={Math.PI / 2} position={[0, s.h, zc]} material={mats.ceiling}>
-        <planeGeometry args={[W, D]} />
-      </mesh>
-      {panels.map(([x, z], i) => (
-        <mesh key={i} position={[x, s.h - 0.03, z]} material={mats.panel}>
-          <boxGeometry args={[1.2, 0.04, 0.6]} />
-        </mesh>
+      <mesh name="bake" rotation-x={-Math.PI / 2} position={[0, FLOOR_Y, zc]} geometry={g.floor} material={floor} />
+      <mesh name="bake" rotation-x={Math.PI / 2} position={[0, s.h, zc]} geometry={g.ceiling} material={ceiling} />
+      <mesh name="bake" position={[0, s.h / 2, zb + e]} geometry={g.back} material={back} />
+      <mesh name="bake" position={[-X + e, s.h / 2, zc]} rotation-y={Math.PI / 2} geometry={g.left} material={side} />
+      <mesh name="bake" position={[X - e, s.h / 2, zc]} rotation-y={-Math.PI / 2} geometry={g.right} material={side} />
+      {g.front.map((f, i) => (
+        <mesh key={i} name="bake" position={[0, s.h / 2, zf - e]} rotation-y={Math.PI} geometry={f} material={side} />
       ))}
       {!s.hoarding && (
         <>
-          <mesh position={[0, s.h / 2, zb]} material={plasterBack} receiveShadow>
-            <planeGeometry args={[W, s.h]} />
-          </mesh>
-          <mesh position={[-X, s.h / 2, zc]} rotation-y={Math.PI / 2} material={plasterSide} receiveShadow>
-            <planeGeometry args={[D, s.h]} />
-          </mesh>
-          <mesh position={[X, s.h / 2, zc]} rotation-y={-Math.PI / 2} material={plasterSide} receiveShadow>
-            <planeGeometry args={[D, s.h]} />
-          </mesh>
-          {/* Front wall, from inside, around the doorway */}
-          <mesh position={[(-X + lx) / 2, s.h / 2, zf]} rotation-y={Math.PI} material={plasterSide}>
-            <planeGeometry args={[lx + X, s.h]} />
-          </mesh>
-          <mesh position={[(X + rx) / 2, s.h / 2, zf]} rotation-y={Math.PI} material={plasterSide}>
-            <planeGeometry args={[X - rx, s.h]} />
-          </mesh>
-          <mesh position={[s.doorX, (s.h + DOOR_H) / 2, zf]} rotation-y={Math.PI} material={plasterSmall}>
-            <planeGeometry args={[DOOR_W, s.h - DOOR_H]} />
-          </mesh>
           {/* The reveal: the wall's thickness, seen as you pass through */}
-          <mesh position={[lx, DOOR_H / 2, zf + reveal / 2]} rotation-y={Math.PI / 2} material={plasterSmall}>
-            <planeGeometry args={[reveal, DOOR_H]} />
+          {[-1, 1].map((k) => (
+            <mesh key={k} position={[s.doorX + (k * DOOR_W) / 2, DOOR_H / 2, zf + deep / 2]} rotation-y={(-k * Math.PI) / 2} material={reveal}>
+              <planeGeometry args={[deep, DOOR_H]} />
+            </mesh>
+          ))}
+          <mesh position={[s.doorX, DOOR_H, zf + deep / 2]} rotation-x={Math.PI / 2} material={reveal}>
+            <planeGeometry args={[DOOR_W, deep]} />
           </mesh>
-          <mesh position={[rx, DOOR_H / 2, zf + reveal / 2]} rotation-y={-Math.PI / 2} material={plasterSmall}>
-            <planeGeometry args={[reveal, DOOR_H]} />
-          </mesh>
-          <mesh position={[s.doorX, DOOR_H, zf + reveal / 2]} rotation-x={Math.PI / 2} material={plasterSmall}>
-            <planeGeometry args={[DOOR_W, reveal]} />
-          </mesh>
-          <mesh position={[s.doorX, FLOOR_Y + 0.005, zf + reveal / 2]} rotation-x={-Math.PI / 2} material={mats.skirt}>
-            <planeGeometry args={[DOOR_W, reveal]} />
+          <mesh position={[s.doorX, FLOOR_Y + 0.005, zf + deep / 2]} rotation-x={-Math.PI / 2} material={skirt}>
+            <planeGeometry args={[DOOR_W, deep]} />
           </mesh>
         </>
       )}
-      {/* Skirting */}
       {[
-        [0, zb + 0.01, W, 0],
-        [-X + 0.01, zc, D, Math.PI / 2],
-        [X - 0.01, zc, D, -Math.PI / 2],
+        [0, zb + 0.012, W, 0],
+        [-X + 0.012, zc, D, Math.PI / 2],
+        [X - 0.012, zc, D, -Math.PI / 2],
       ].map(([x, z, len, r], i) => (
-        <mesh key={`s${i}`} position={[x, FLOOR_Y + 0.06, z]} rotation-y={r} material={mats.skirt}>
-          <planeGeometry args={[len, 0.12]} />
+        <mesh key={`s${i}`} position={[x, FLOOR_Y + 0.05, z]} rotation-y={r} material={skirt}>
+          <planeGeometry args={[len, 0.1]} />
         </mesh>
       ))}
     </group>
   );
 }
 
+// ---------- built-in pieces ----------
+
+/** Everything RoomKit made of boxes and cylinders: one mesh per material, and rugs lit with the floor under them. */
+function BuiltIns({ poi, kit, room, color }: { poi: Poi; kit: RoomKit; room: Room; color: string }) {
+  const light = useLight(poi.id);
+  const [oak, slats, slatsN, weave, weaveN, marble, plywood] = useTexture(
+    ["oak_albedo", "slats_albedo", "slats_normal", "weave_albedo", "weave_normal", "marble_albedo", "plywood_albedo"].map((n) => `/textures/interior/${n}.webp`),
+  );
+  const mats = useMemo(() => {
+    const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(p);
+    const c = (t: THREE.Texture) => tiled(t, true);
+    const felt = (tint: THREE.ColorRepresentation) => std({ color: tint, map: c(weave), normalMap: tiled(weaveN, false), roughness: 0.96 });
+    const accent = new THREE.Color(color);
+    const m: Record<MatKey, THREE.Material> = {
+      oak: std({ map: c(oak), roughness: 0.5 }),
+      plywood: std({ map: c(plywood), color: new THREE.Color("#dfe4f0").multiplyScalar(1.5), roughness: 0.85 }),
+      slats: std({ map: c(slats), normalMap: tiled(slatsN, false), roughness: 0.6 }),
+      felt: felt("#6a6f74"),
+      accentFelt: felt(accent.clone().lerp(new THREE.Color("#3a3a3a"), 0.45)),
+      rug: felt("#b9ae9d"),
+      rugDark: felt("#5b5f66"),
+      stone: std({ map: c(marble), color: "#f3efe8", roughness: 0.28 }),
+      white: std({ color: "#efece5", roughness: 0.5 }),
+      black: std({ color: "#1b1d1f", roughness: 0.45, metalness: 0.5 }),
+      steel: std({ color: "#b4b8bc", roughness: 0.34, metalness: 0.85 }),
+      chrome: std({ color: "#c4c8cc", roughness: 0.4, metalness: 0.75 }),
+      accent: std({ color, roughness: 0.45 }),
+      yellow: std({ color: "#e8b021", roughness: 0.6 }),
+      cork: std({ color: "#b98a5a", roughness: 0.9 }),
+      rubber: std({ color: "#2b2e31", roughness: 0.9 }),
+      lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(room.lamp).lerp(new THREE.Color("#ffffff"), 0.4).multiplyScalar(2.2), toneMapped: false }),
+      accentGlow: new THREE.MeshBasicMaterial({ color: accent.clone().multiplyScalar(1.5), toneMapped: false }),
+      glass: std({ color: "#b8ccd2", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, envMapIntensity: 1.2 }),
+    };
+    for (const k of Object.keys(m)) m[k as MatKey].name = k;
+    return m;
+  }, [oak, slats, slatsN, weave, weaveN, marble, plywood, room.lamp, color]);
+  const pieces = useMemo(() => {
+    const a = lightAtlas(kit.shell);
+    return kit.merged().map((p) => {
+      if (!p.floor) return { ...p, material: mats[p.mat] };
+      const at = p.geometry.attributes.position;
+      const uv1 = new Float32Array(at.count * 2);
+      for (let i = 0; i < at.count; i++) uv1.set([(at.getX(i) + kit.X) / a.w, (kit.zf - at.getZ(i)) / a.h], i * 2);
+      p.geometry.setAttribute("uv1", new THREE.BufferAttribute(uv1, 2));
+      return { ...p, material: baked((mats[p.mat] as THREE.MeshStandardMaterial).clone(), light) };
+    });
+  }, [kit, mats, light]);
+  return (
+    <>
+      {pieces.map(({ key, mat, floor, geometry, material }) => (
+        <mesh key={key} name={floor ? "rug" : ""} geometry={geometry} material={material} renderOrder={mat === "glass" ? 2 : 0} />
+      ))}
+    </>
+  );
+}
+
 // ---------- furniture ----------
 
-function Furniture({ layout }: { layout: Layout }) {
-  const inside = useGLTF("/models/interior.glb").scene;
-  const outside = useGLTF("/models/street.glb").scene;
+function Furniture({ kit }: { kit: RoomKit }) {
+  const scene = useGLTF("/models/interior.glb").scene;
   const parts = useMemo(() => {
     const out: [Name, Part[]][] = [];
-    for (const name of Object.keys(layout.props) as Name[]) {
-      const node = (name in FURNITURE ? inside : outside).getObjectByName(name);
+    for (const name of Object.keys(kit.props) as Name[]) {
+      const node = scene.getObjectByName(name);
       if (node) out.push([name, partsOf(node)]);
     }
     return out;
-  }, [layout, inside, outside]);
-  const solids = useMemo(() => {
-    const out: { x: number; z: number; rot: number; d: Dims; s: number }[] = [];
-    for (const name of Object.keys(layout.props) as Name[]) {
-      if (!SOLID.has(name)) continue;
-      const d = FURNITURE[name] ?? STREET[name];
-      for (const p of layout.props[name]!) out.push({ x: p.x, z: p.z, rot: p.rot, d, s: p.s ?? 1 });
-    }
-    return out;
-  }, [layout]);
+  }, [kit, scene]);
   return (
     <>
-      {parts.flatMap(([name, ps]) =>
-        ps.map((part, i) => <PartInstances key={`${name}${i}`} part={part} placements={layout.props[name]!} />),
-      )}
+      {/* No shadows: the only light that casts them is the sun, and there is a roof. */}
+      {parts.flatMap(([name, ps]) => ps.map((part, i) => <PartInstances key={`${name}${i}`} part={part} placements={kit.props[name]!} shadow={false} />))}
       <RigidBody type="fixed" colliders={false}>
-        {solids.map((c, i) => (
-          <CuboidCollider
-            key={i}
-            args={[(c.d.w * c.s) / 2, (c.d.h * c.s) / 2, (c.d.d * c.s) / 2]}
-            position={[c.x, FLOOR_Y + (c.d.h * c.s) / 2, c.z]}
-            rotation={[0, c.rot, 0]}
-          />
+        {kit.solids.map((c, i) => (
+          <CuboidCollider key={i} args={[c.w / 2, c.h / 2, c.d / 2]} position={[c.x, c.y, c.z]} rotation={[0, c.rot, 0]} />
         ))}
       </RigidBody>
     </>
   );
 }
-useGLTF.preload("/models/interior.glb");
 
-/** Slim desk screens, all of a site's in four instanced draws, showing the site's name. */
-function Monitors({ list, screen }: { list: Placement[]; screen: THREE.Texture }) {
-  const refs = [useRef<THREE.InstancedMesh>(null), useRef<THREE.InstancedMesh>(null), useRef<THREE.InstancedMesh>(null), useRef<THREE.InstancedMesh>(null)];
-  const parts = useMemo(() => {
-    const dark = new THREE.MeshStandardMaterial({ color: "#16181b", metalness: 0.5, roughness: 0.4 });
-    const glow = new THREE.MeshBasicMaterial({ map: screen, toneMapped: false });
-    glow.color.setScalar(0.9);
-    return [
-      { geo: new THREE.BoxGeometry(0.62, 0.38, 0.03), mat: dark, at: new THREE.Vector3(0, 0.36, 0) },
-      { geo: new THREE.PlaneGeometry(0.59, 0.35), mat: glow, at: new THREE.Vector3(0, 0.36, 0.016) },
-      { geo: new THREE.BoxGeometry(0.04, 0.22, 0.04), mat: dark, at: new THREE.Vector3(0, 0.11, -0.03) },
-      { geo: new THREE.BoxGeometry(0.22, 0.015, 0.16), mat: dark, at: new THREE.Vector3(0, 0.008, -0.02) },
-    ];
-  }, [screen]);
+/** Every small screen in the room in one instanced draw; each shows one quarter of a 2 x 2 sheet. */
+function Screens({ list, sheet }: { list: Screen[]; sheet: THREE.Texture }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(1, 1);
+    const cells = new Float32Array(list.length * 2);
+    list.forEach((s, i) => {
+      cells[i * 2] = (s.cell % 2) * 0.5;
+      cells[i * 2 + 1] = s.cell < 2 ? 0.5 : 0;
+    });
+    g.setAttribute("aCell", new THREE.InstancedBufferAttribute(cells, 2));
+    return g;
+  }, [list]);
+  const mat = useMemo(() => {
+    const m = new THREE.MeshBasicMaterial({ map: sheet, toneMapped: false });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 aCell;")
+        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv = uv * 0.5 + aCell;");
+    };
+    m.customProgramCacheKey = () => "screens";
+    return m;
+  }, [sheet]);
   useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    parts.forEach((p, k) => {
-      const mesh = refs[k].current;
-      if (!mesh) return;
-      list.forEach((pl, i) => {
-        q.setFromAxisAngle(up, pl.rot);
-        const off = p.at.clone().applyQuaternion(q);
-        m.compose(new THREE.Vector3(pl.x + off.x, (pl.y ?? DESK_TOP) + off.y, pl.z + off.z), q, new THREE.Vector3(1, 1, 1));
-        mesh.setMatrixAt(i, m);
-      });
-      mesh.count = list.length;
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, parts]);
+    const e = new THREE.Euler(0, 0, 0, "YXZ");
+    list.forEach((s, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y, s.z), q.setFromEuler(e.set(s.tilt, s.rot, 0)), new THREE.Vector3(s.w, s.h, 1))));
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [list, geo]);
   if (!list.length) return null;
+  return <instancedMesh ref={ref} args={[geo, mat, list.length]} frustumCulled={false} />;
+}
+
+function BigScreen({ s, tex }: { s: Screen; tex: THREE.Texture }) {
   return (
-    <>
-      {parts.map((p, k) => (
-        <instancedMesh key={k} ref={refs[k]} args={[p.geo, p.mat, list.length]} castShadow={k !== 1} frustumCulled={false} />
-      ))}
-    </>
+    <mesh position={[s.x, s.y, s.z]} rotation-y={s.rot}>
+      <planeGeometry args={[s.w, s.h]} />
+      <meshBasicMaterial map={tex} toneMapped={false} />
+    </mesh>
   );
 }
 
@@ -305,7 +396,7 @@ const SHELF_TOPS: [number, number][] = [[0.11, 0.28], [0.39, 0.28], [0.67, 0.29]
 const BOOK_COLOURS = ["#5b2a26", "#2c3e50", "#7a6a4f", "#1f4a3a", "#8c3b2a", "#d8cfbd", "#3a3a40", "#6b4f7a", "#a8873f", "#24456b"];
 
 /** Rows of books on every bookshelf: one instanced draw, seeded so they never reshuffle. */
-function Books({ shelves }: { shelves: Placement[] }) {
+function Books({ shelves }: { shelves: { x: number; z: number; rot: number; y?: number }[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const books = useMemo(() => {
     let seed = 7;
@@ -348,105 +439,37 @@ function Books({ shelves }: { shelves: Placement[] }) {
     mesh.computeBoundingSphere();
   }, [books]);
   if (!books.length) return null;
-  return <instancedMesh ref={ref} args={[geo, mat, books.length]} castShadow receiveShadow frustumCulled={false} />;
-}
-
-/** Reception: a long counter with the site's name on its face and a screen for whoever works it. */
-function Reception({ poi, x, z, screen }: { poi: Poi; x: number; z: number; screen: THREE.Texture }) {
-  const mats = useMemo(() => {
-    const body = new THREE.MeshStandardMaterial({ color: "#2b2a27", roughness: 0.55 });
-    const top = new THREE.MeshStandardMaterial({ color: "#e8e3d6", roughness: 0.25, metalness: 0.05 });
-    const face = new THREE.MeshStandardMaterial({ map: screen, emissive: "#ffffff", emissiveMap: screen, emissiveIntensity: 0.5, roughness: 0.5 });
-    const strip = new THREE.MeshBasicMaterial({ color: poi.color, toneMapped: false });
-    return { body, top, face, strip };
-  }, [poi.color, screen]);
-  return (
-    <group position={[x, FLOOR_Y, z]}>
-      <mesh position={[0, 0.55, 0]} material={mats.body} castShadow receiveShadow>
-        <boxGeometry args={[3.2, 1.1, 0.9]} />
-      </mesh>
-      <mesh position={[0, 1.13, 0.05]} material={mats.top} castShadow receiveShadow>
-        <boxGeometry args={[3.4, 0.06, 1.05]} />
-      </mesh>
-      <mesh position={[0, 0.62, 0.456]} material={mats.face}>
-        <planeGeometry args={[1.6, 0.8]} />
-      </mesh>
-      <mesh position={[0, 0.06, 0.47]} material={mats.strip}>
-        <boxGeometry args={[3.2, 0.03, 0.02]} />
-      </mesh>
-      <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[1.7, 0.6, 0.53]} position={[0, 0.6, 0.05]} />
-      </RigidBody>
-    </group>
-  );
+  return <instancedMesh ref={ref} args={[geo, mat, books.length]} frustumCulled={false} />;
 }
 
 // ---------- what the walls say ----------
 
-type Plane = { tex: THREE.Texture; w: number; h: number; pos: [number, number, number]; rot: number; frame?: boolean; glow?: number };
+const FRAME = new THREE.MeshStandardMaterial({ color: "#1c1b19", roughness: 0.4, metalness: 0.3 });
 
 function WallPlane({ p }: { p: Plane }) {
   const mat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({ map: p.tex, roughness: 0.55, emissive: "#ffffff", emissiveMap: p.tex, emissiveIntensity: p.glow ?? 0.18 }),
+    () => new THREE.MeshStandardMaterial({ map: p.tex, roughness: 0.55, emissive: "#ffffff", emissiveMap: p.tex, emissiveIntensity: p.glow ?? 0.18 }),
     [p.tex, p.glow],
   );
-  const frame = useMemo(() => new THREE.MeshStandardMaterial({ color: "#1c1b19", roughness: 0.4, metalness: 0.3 }), []);
+  useEffect(
+    () => () => {
+      mat.dispose();
+      p.tex.dispose();
+    },
+    [mat, p.tex],
+  );
   return (
     <group position={p.pos} rotation-y={p.rot}>
       {p.frame && (
-        <mesh position-z={0.015} material={frame} castShadow>
-          <boxGeometry args={[p.w + 0.12, p.h + 0.12, 0.03]} />
+        <mesh position-z={0.03} material={FRAME}>
+          <boxGeometry args={[p.w + 0.09, p.h + 0.09, 0.06]} />
         </mesh>
       )}
-      <mesh position-z={0.035} material={mat}>
+      <mesh position-z={0.064} material={mat}>
         <planeGeometry args={[p.w, p.h]} />
       </mesh>
     </group>
   );
-}
-
-/** The hero wall, one framed board per bullet along the side walls, and site extras (stack, ticker). */
-function useWalls(poi: Poi, entry: Entry, s: Shell) {
-  return useMemo(() => {
-    const { X, zb, zf } = roomOf(s);
-    const out: Plane[] = [];
-    const section = poi.ref.split(":")[0];
-    const kicker = `${SECTION[section] ?? section} · ${poi.title}`;
-    const heroW = Math.min(2 * X - 3, poi.kind === "construction" ? 6 : 10);
-    const heroH = (heroW * 768) / 2048;
-    const heroY = Math.min(s.h - heroH / 2 - 0.5, 1.75 + heroH / 2);
-    if (poi.kind === "construction") {
-      out.push({
-        tex: whiteboardTexture([entry.heading, [entry.subheading, entry.dates, entry.meta].filter(Boolean).join(" · "), ...entry.bullets], poi.color),
-        w: heroW,
-        h: heroW / 2,
-        pos: [-4, 2.1, zb],
-        rot: 0,
-        frame: true,
-        glow: 0.08,
-      });
-    } else {
-      out.push({ tex: heroTexture(entry, kicker, poi.color, section !== "projects"), w: heroW, h: heroH, pos: [0, heroY, zb], rot: 0, glow: 0.35 });
-    }
-    // Bullets: alternate left and right walls, spread between the back and the front.
-    const bullets = poi.kind === "construction" ? [] : entry.bullets;
-    const perSide = Math.ceil(bullets.length / 2);
-    const bw = 2.3;
-    const bh = (bw * 704) / 1024;
-    bullets.forEach((b, i) => {
-      const side = i % 2 ? 1 : -1;
-      const k = Math.floor(i / 2);
-      const span = zf - zb - 5;
-      const z = zb + 2 + (perSide === 1 ? span / 2 : (k * span) / Math.max(1, perSide - 1));
-      out.push({ tex: boardTexture(i + 1, b, poi.color), w: bw, h: bh, pos: [side * (X - 0.01), 2.1, z], rot: side > 0 ? -Math.PI / 2 : Math.PI / 2, frame: true });
-    });
-    if (section === "projects" && entry.meta) {
-      const items = entry.meta.split(" · ");
-      out.push({ tex: chipsTexture("Built with", items, poi.color), w: heroW, h: heroW / 8, pos: [0, heroY - heroH / 2 - heroW / 16 - 0.08, zb], rot: 0, glow: 0.3 });
-    }
-    return out;
-  }, [poi, entry, s]);
 }
 
 /** The trading floor's ticker: the project's own lines, scrolling along an LED strip on game time. */
@@ -458,63 +481,90 @@ function Ticker({ entry, color, X, y, z }: { entry: Entry; color: string; X: num
     tex.offset.x = (live.t * 0.025) % 1;
   });
   return (
-    <mesh position={[0, y, z + 0.04]}>
+    <mesh position={[0, y, z + 0.07]}>
       <planeGeometry args={[w, 0.55]} />
       <meshBasicMaterial map={tex} toneMapped={false} />
     </mesh>
   );
 }
 
-// ---------- the lab's robot arm and the showroom's keyboards ----------
+// ---------- the lab's robot arms and the showroom's keyboards ----------
 
-export function RobotArm({ color, x, z, y = DESK_TOP, size = 1.6 }: { color: string; x: number; z: number; y?: number; size?: number }) {
-  const j = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
-  const mats = useMemo(
+/** A desktop arm built from servo blocks and brackets, reaching about on game time. */
+export function RobotArm({ color, x, z, y, size, phase = 0 }: { color: string; x: number; z: number; y: number; size: number; phase?: number }) {
+  const j = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
+  const claw = useRef<THREE.Group>(null);
+  const { mats, geo } = useMemo(
     () => ({
-      white: new THREE.MeshStandardMaterial({ color: "#eceae4", roughness: 0.35 }),
-      accent: new THREE.MeshStandardMaterial({ color, roughness: 0.4 }),
-      dark: new THREE.MeshStandardMaterial({ color: "#1f2023", roughness: 0.5, metalness: 0.4 }),
+      mats: {
+        shell: new THREE.MeshStandardMaterial({ color: "#eceae4", roughness: 0.38 }),
+        accent: new THREE.MeshStandardMaterial({ color, roughness: 0.4 }),
+        dark: new THREE.MeshStandardMaterial({ color: "#1f2023", roughness: 0.5, metalness: 0.4 }),
+        steel: new THREE.MeshStandardMaterial({ color: "#b9bdc2", roughness: 0.3, metalness: 0.9 }),
+      },
+      geo: {
+        foot: new RoundedBoxGeometry(0.2, 0.05, 0.24, 2, 0.012),
+        servo: new RoundedBoxGeometry(0.075, 0.06, 0.09, 2, 0.008),
+        disc: new THREE.CylinderGeometry(0.028, 0.028, 0.012, 20),
+        plate: new RoundedBoxGeometry(0.012, 0.27, 0.05, 2, 0.005),
+        spine: new RoundedBoxGeometry(0.055, 0.17, 0.02, 2, 0.006),
+        plate2: new RoundedBoxGeometry(0.011, 0.23, 0.042, 2, 0.005),
+        jaw: new RoundedBoxGeometry(0.016, 0.1, 0.045, 2, 0.006),
+        ring: new THREE.CylinderGeometry(0.062, 0.07, 0.05, 28),
+        cable: new THREE.TorusGeometry(0.07, 0.005, 6, 16, Math.PI),
+      },
     }),
     [color],
   );
   useFrame(() => {
-    const t = live.t;
-    if (j[0].current) j[0].current.rotation.y = Math.sin(t * 0.5) * 1.1;
-    if (j[1].current) j[1].current.rotation.z = -0.4 + Math.sin(t * 0.8) * 0.35;
-    if (j[2].current) j[2].current.rotation.z = 1.1 + Math.sin(t * 0.8 + 1) * 0.4;
-    if (j[3].current) j[3].current.rotation.z = 0.5 + Math.sin(t * 1.3) * 0.3;
+    // Down to the work, close, lift, turn away, let go, and back: one round every nine seconds.
+    const t = (live.t / 9 + phase) % 1;
+    const s = THREE.MathUtils.smoothstep;
+    const down = s(t, 0.08, 0.22) * (1 - s(t, 0.3, 0.42)) + s(t, 0.55, 0.68) * (1 - s(t, 0.76, 0.9));
+    const turn = s(t, 0.4, 0.56) * (1 - s(t, 0.88, 1));
+    const shut = s(t, 0.22, 0.28) * (1 - s(t, 0.69, 0.75));
+    if (j[0].current) j[0].current.rotation.y = -0.35 + turn * 1.5;
+    if (j[1].current) j[1].current.rotation.z = -0.35 - down * 0.4;
+    if (j[2].current) j[2].current.rotation.z = -1.35 - down * 0.28;
+    if (j[3].current) j[3].current.rotation.z = -1.15 + down * 0.5;
+    if (j[4].current) j[4].current.rotation.y = turn * 0.8;
+    if (claw.current) claw.current.rotation.z = 0.5 - shut * 0.42;
   });
-  const link = (len: number, r: number, m: THREE.Material) => (
-    <mesh position-y={len / 2} material={m} castShadow>
-      <boxGeometry args={[r, len, r]} />
-    </mesh>
+  const servo = (m = mats.dark) => (
+    <>
+      <mesh geometry={geo.servo} material={m} />
+      {[-1, 1].map((s) => (
+        <mesh key={s} geometry={geo.disc} material={mats.steel} rotation-x={Math.PI / 2} position-z={s * 0.05} />
+      ))}
+    </>
   );
   return (
     <group position={[x, y, z]} scale={size}>
-      <mesh position-y={0.04} material={mats.dark} castShadow>
-        <cylinderGeometry args={[0.12, 0.14, 0.08, 24]} />
-      </mesh>
-      <group ref={j[0]} position-y={0.08}>
-        <mesh position-y={0.05} material={mats.accent} castShadow>
-          <cylinderGeometry args={[0.08, 0.09, 0.1, 20]} />
-        </mesh>
-        <group ref={j[1]} position-y={0.1}>
-          {link(0.32, 0.07, mats.white)}
-          <group ref={j[2]} position-y={0.32}>
-            <mesh material={mats.dark} rotation-x={Math.PI / 2}>
-              <cylinderGeometry args={[0.05, 0.05, 0.1, 16]} />
-            </mesh>
-            {link(0.28, 0.06, mats.white)}
-            <group ref={j[3]} position-y={0.28}>
-              <mesh material={mats.accent} rotation-x={Math.PI / 2}>
-                <cylinderGeometry args={[0.04, 0.04, 0.09, 16]} />
-              </mesh>
-              {link(0.1, 0.05, mats.dark)}
-              {[-1, 1].map((s) => (
-                <mesh key={s} position={[s * 0.025, 0.14, 0]} material={mats.dark}>
-                  <boxGeometry args={[0.012, 0.07, 0.03]} />
-                </mesh>
-              ))}
+      <mesh geometry={geo.foot} material={mats.dark} position-y={0.025} />
+      <mesh geometry={geo.ring} material={mats.accent} position-y={0.075} />
+      <group ref={j[0]} position-y={0.13}>
+        {servo()}
+        <group ref={j[1]}>
+          {[-1, 1].map((s) => (
+            <mesh key={s} geometry={geo.plate} material={mats.shell} position={[0, 0.125, s * 0.064]} rotation-y={Math.PI / 2} />
+          ))}
+          <mesh geometry={geo.spine} material={mats.accent} position={[-0.004, 0.125, 0]} />
+          <mesh geometry={geo.cable} material={mats.dark} position={[-0.03, 0.19, 0.03]} rotation-z={Math.PI / 2} />
+          <group ref={j[2]} position-y={0.25}>
+            {servo()}
+            {[-1, 1].map((s) => (
+              <mesh key={s} geometry={geo.plate2} material={mats.shell} position={[0, 0.115, s * 0.064]} rotation-y={Math.PI / 2} />
+            ))}
+            <mesh geometry={geo.spine} material={mats.dark} position={[0, 0.105, 0]} />
+            <group ref={j[3]} position-y={0.22}>
+              {servo(mats.accent)}
+              <group ref={j[4]} position-y={0.055}>
+                <mesh geometry={geo.servo} material={mats.dark} scale={[0.9, 0.9, 0.7]} />
+                <mesh geometry={geo.jaw} material={mats.shell} position={[-0.026, 0.07, 0]} />
+                <group ref={claw} position={[0.03, 0.025, 0]} rotation-z={-0.4}>
+                  <mesh geometry={geo.jaw} material={mats.accent} position-y={0.05} />
+                </group>
+              </group>
             </group>
           </group>
         </group>
@@ -523,169 +573,93 @@ export function RobotArm({ color, x, z, y = DESK_TOP, size = 1.6 }: { color: str
   );
 }
 
-/** An oversized display keyboard on a plinth, turning slowly. */
-function Keyboard({ color, x, z, phase }: { color: string; x: number; z: number; phase: number }) {
+/** Rows of a 65 % board, in key widths. */
+const ROWS = [[...Array(13).fill(1), 2], [1.5, ...Array(12).fill(1), 1.5], [1.75, ...Array(11).fill(1), 2.25], [2.25, ...Array(10).fill(1), 1.75, 1], [1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25]];
+
+/** An oversized keyboard turning on its plinth; `apart` floats it into case, plate, switches and caps. */
+function Keyboard({ color, x, z, look, apart }: { color: string; x: number; z: number; look: number; apart: boolean }) {
   const spin = useRef<THREE.Group>(null);
-  const keys = useRef<THREE.InstancedMesh>(null);
-  const mats = useMemo(
-    () => ({
-      plinth: new THREE.MeshStandardMaterial({ color: "#efece6", roughness: 0.3 }),
-      case: new THREE.MeshStandardMaterial({ color: "#2a2b2f", roughness: 0.35, metalness: 0.5 }),
-      key: new THREE.MeshStandardMaterial({ color: "#f4f1ea", roughness: 0.5 }),
-      accent: new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
-    }),
-    [color],
-  );
-  const keyGeo = useMemo(() => new THREE.BoxGeometry(0.085, 0.05, 0.085), []);
-  const layout = useMemo(() => {
-    const out: [number, number, boolean][] = [];
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 14; c++) out.push([-0.65 + c * 0.1 + (r % 2) * 0.03, -0.2 + r * 0.1, (r + c * 3 + phase) % 7 === 0]);
-    return out;
-  }, [phase]);
-  useLayoutEffect(() => {
-    const m = keys.current;
-    if (!m) return;
-    const mx = new THREE.Matrix4();
-    layout.forEach(([kx, kz, acc], i) => {
-      mx.makeTranslation(kx, 0.06, kz);
-      m.setMatrixAt(i, mx);
-      m.setColorAt(i, acc ? new THREE.Color(color) : new THREE.Color("#f4f1ea"));
+  const layers = [useRef<THREE.Group>(null), useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
+  const caps = useRef<THREE.InstancedMesh>(null);
+  const switches = useRef<THREE.InstancedMesh>(null);
+  const keys = useMemo(() => {
+    const u = 0.1;
+    return ROWS.flatMap((row, r) => {
+      let at = -7.5 * u;
+      return row.map((w, i) => {
+        const k = { x: at + (w * u) / 2, z: (r - 2) * u, w, accent: w > 1 ? r !== 4 || i !== 3 : (r * 5 + i + look) % 11 === 0 };
+        at += w * u;
+        return k;
+      });
     });
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [layout, color]);
+  }, [look]);
+  const { mats, geo } = useMemo(() => {
+    const cases = ["#2b2c30", "#d9d5cb", "#3d5a55"];
+    return {
+      mats: {
+        case: new THREE.MeshStandardMaterial({ color: cases[look % 3], roughness: 0.32, metalness: 0.6 }),
+        plate: new THREE.MeshStandardMaterial({ color: "#c9a24d", roughness: 0.3, metalness: 0.9 }),
+        board: new THREE.MeshStandardMaterial({ color: "#1d4a39", roughness: 0.6 }),
+        switch: new THREE.MeshStandardMaterial({ color: "#b4483a", roughness: 0.5 }),
+        cap: new THREE.MeshStandardMaterial({ roughness: 0.55 }),
+      },
+      geo: {
+        case: new RoundedBoxGeometry(1.6, 0.09, 0.6, 3, 0.03),
+        plate: new RoundedBoxGeometry(1.52, 0.012, 0.52, 2, 0.005),
+        board: new RoundedBoxGeometry(1.5, 0.014, 0.5, 2, 0.005),
+        cap: keycap(1, 1),
+        switch: new THREE.BoxGeometry(0.055, 0.04, 0.055),
+      },
+    };
+  }, [look]);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    const base = new THREE.Color(["#f4f1ea", "#34363b", "#efe6d2"][look % 3]);
+    const accent = new THREE.Color(look % 3 === 1 ? "#d9683c" : color);
+    keys.forEach((k, i) => {
+      caps.current?.setMatrixAt(i, m.makeScale(k.w * 0.1 - 0.008, 0.055, 0.092).setPosition(k.x, 0, k.z));
+      caps.current?.setColorAt(i, k.accent ? accent : base);
+      switches.current?.setMatrixAt(i, m.makeTranslation(k.x, 0.02, k.z));
+    });
+    for (const r of [caps, switches]) if (r.current) r.current.instanceMatrix.needsUpdate = true;
+    if (caps.current?.instanceColor) caps.current.instanceColor.needsUpdate = true;
+  }, [keys, color, look]);
   useFrame(() => {
-    if (spin.current) spin.current.rotation.y = live.t * 0.25 + phase;
+    if (spin.current) spin.current.rotation.y = 0.3 * Math.sin(live.t * 0.22 + look * 2) + (look - 1) * -0.25;
+    const open = apart ? 0.75 + 0.25 * Math.sin(live.t * 0.6) : 0;
+    layers.forEach((l, i) => l.current && (l.current.position.y = [0.052, 0.066, 0.078][i] + open * [0.16, 0.3, 0.46][i]));
   });
   return (
-    <group position={[x, FLOOR_Y, z]}>
-      <mesh position-y={0.45} material={mats.plinth} castShadow receiveShadow>
-        <cylinderGeometry args={[1.1, 1.1, 0.9, 40]} />
-      </mesh>
-      <group ref={spin} position-y={1.05} rotation-x={0} scale={1.4}>
-        <mesh position-y={0.02} material={mats.case} castShadow>
-          <boxGeometry args={[1.48, 0.06, 0.56]} />
-        </mesh>
-        <instancedMesh ref={keys} args={[keyGeo, mats.key, layout.length]} castShadow />
+    <group position={[x, FLOOR_Y + (apart ? 1.0 : 1.12), z]}>
+      <group ref={spin}>
+        <group rotation-x={0.38} scale={1.05}>
+          <mesh geometry={geo.case} material={mats.case} />
+          <group ref={layers[0]}>
+            <mesh geometry={geo.board} material={mats.board} />
+          </group>
+          <group ref={layers[1]}>
+            <mesh geometry={geo.plate} material={mats.plate} />
+            {apart && <instancedMesh ref={switches} args={[geo.switch, mats.switch, keys.length]} frustumCulled={false} />}
+          </group>
+          <group ref={layers[2]}>
+            <instancedMesh ref={caps} args={[geo.cap, mats.cap, keys.length]} frustumCulled={false} />
+          </group>
+        </group>
       </group>
-      <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[1.05, 0.5, 1.05]} position={[0, 0.5, 0]} />
-      </RigidBody>
     </group>
   );
 }
 
-// ---------- layouts ----------
-
-const P = (x: number, z: number, rot = 0, s?: number): Placement => ({ x, z, rot, s, y: FLOOR_Y });
-const deskWithChair = (L: Layout, x: number, z: number, screens: number[] = [0]) => {
-  (L.props.Desk ??= []).push(P(x, z));
-  (L.props.Chair ??= []).push(P(x, z + 0.75, Math.PI));
-  for (const dx of screens) L.monitors.push({ x: x + dx, z: z - 0.2, rot: 0 });
-};
-const push = (L: Layout, name: Name, ...ps: Placement[]) => (L.props[name] ??= []).push(...ps);
-
-function layoutFor(poi: Poi): Layout {
-  const s = shellOf(poi);
-  const { X, zb, zf } = roomOf(s);
-  const L: Layout = { props: {}, monitors: [] };
-  const corners = () => push(L, "PottedPlant", P(-X + 0.6, zf - 0.6), P(X - 0.6, zf - 0.6), P(-X + 0.6, zb + 0.6), P(X - 0.6, zb + 0.6));
-  switch (poi.kind) {
-    case "tower": {
-      push(L, "Sofa", P(-X + 0.6, 4.6, Math.PI / 2));
-      push(L, "CoffeeTable", P(-X + 2, 4.6));
-      push(L, "Armchair", P(X - 0.7, 5.4, -Math.PI / 2), P(X - 0.7, 3.8, -Math.PI / 2));
-      for (const x of [-4.6, 4.6]) for (const z of [-2.2, -5.2]) deskWithChair(L, x, z, [-0.36, 0.36]);
-      corners();
-      break;
-    }
-    case "hq": {
-      for (const x of [-7.6, -5.4, 5.4, 7.6]) for (const z of [-1.6, -4.8]) deskWithChair(L, x, z, [-0.36, 0.36]);
-      push(L, "Sofa", P(-X + 0.6, 6.4, Math.PI / 2));
-      push(L, "CoffeeTable", P(-X + 2, 6.4));
-      push(L, "Armchair", P(-X + 3.3, 6.4, -Math.PI / 2));
-      push(L, "Table", P(6.8, 6.2, Math.PI / 2));
-      push(L, "Chair", P(5.95, 5.7, Math.PI / 2), P(5.95, 6.7, Math.PI / 2), P(7.65, 5.7, -Math.PI / 2), P(7.65, 6.7, -Math.PI / 2));
-      L.monitors.push({ x: 6.8, z: 6.2, rot: Math.PI });
-      push(L, "Bookshelf", P(-X + 1.3, zb + 0.32), P(X - 1.3, zb + 0.32));
-      push(L, "PottedPlant", P(-X + 0.6, zf - 0.6), P(X - 0.6, zf - 0.6));
-      break;
-    }
-    case "campus": {
-      for (let c = 0; c < 9; c++) for (const z of [-3.4, -1.4, 0.6, 2.6]) {
-        const x = -6 + c * 1.5;
-        push(L, "SchoolDesk", P(x, z));
-        push(L, "SchoolChair", P(x, z + 0.5, Math.PI));
-      }
-      push(L, "Desk", P(0, zb + 2.2, Math.PI));
-      push(L, "Chair", P(0, zb + 1.3));
-      L.monitors.push({ x: 0.5, z: zb + 2.35, rot: Math.PI });
-      push(L, "Bookshelf", P(X - 0.32, -5.6, -Math.PI / 2), P(X - 0.32, -4.1, -Math.PI / 2), P(X - 0.32, 4.6, -Math.PI / 2), P(X - 0.32, 6.1, -Math.PI / 2));
-      push(L, "Sofa", P(-X + 0.6, 6.6, Math.PI / 2));
-      push(L, "PottedPlant", P(-X + 0.6, zb + 0.6), P(X - 0.6, zf - 0.6));
-      break;
-    }
-    case "exchange": {
-      for (const z of [-5.4, -2.2, 1]) for (const x of [-8.2, -6.2, -4.2, 4.2, 6.2, 8.2]) {
-        push(L, "Desk", P(x, z));
-        push(L, "Chair", P(x, z + 0.8, Math.PI));
-        for (const dx of [-0.62, 0, 0.62]) L.monitors.push({ x: x + dx, z: z - 0.25, rot: dx * -0.35 });
-      }
-      push(L, "Armchair", P(-X + 0.7, 6.2, Math.PI / 2), P(-X + 0.7, 7.4, Math.PI / 2), P(X - 0.7, 6.2, -Math.PI / 2), P(X - 0.7, 7.4, -Math.PI / 2));
-      push(L, "PottedPlant", P(-X + 0.6, zf - 0.6), P(X - 0.6, zf - 0.6));
-      break;
-    }
-    case "lab": {
-      push(L, "Table", P(0, -3.4));
-      push(L, "Table", P(-X + 1, -2, Math.PI / 2), P(-X + 1, 1.2, Math.PI / 2), P(X - 1, -2, -Math.PI / 2));
-      push(L, "Microscope", { x: -X + 1, z: -2.4, rot: Math.PI / 2, y: DESK_TOP - 0.01 }, { x: -X + 1, z: 1.4, rot: Math.PI / 2, y: DESK_TOP - 0.01 });
-      push(L, "Stool", P(-X + 2.1, -2.4), P(-X + 2.1, 1.4), P(X - 2.1, -1.6), P(0.6, -2.2));
-      L.monitors.push({ x: X - 1, z: -2.4, rot: -Math.PI / 2 }, { x: X - 1, z: -1.6, rot: -Math.PI / 2 }, { x: 0.7, z: -3.6, rot: 0.3 });
-      push(L, "ToolCart", P(X - 1, 1.6, -Math.PI / 2), P(-2.4, -3.4, Math.PI / 2));
-      push(L, "Shelves", P(-6.2, zb + 0.4), P(6.2, zb + 0.4));
-      push(L, "Cabinet", P(-X + 0.3, 4.6, Math.PI / 2), P(X - 0.3, 4.6, -Math.PI / 2));
-      push(L, "PottedPlant", P(-X + 0.6, zf - 0.6), P(X - 0.6, zf - 0.6));
-      break;
-    }
-    case "showroom": {
-      push(L, "Armchair", P(-X + 0.8, 4.4, Math.PI / 2), P(-X + 0.8, 5.6, Math.PI / 2), P(X - 0.8, 4.4, -Math.PI / 2), P(X - 0.8, 5.6, -Math.PI / 2));
-      push(L, "CoffeeTable", P(-X + 2, 5), P(X - 2, 5));
-      corners();
-      break;
-    }
-    case "construction": {
-      push(L, "Table", P(3, 0.8));
-      push(L, "Chair", P(2.4, 1.6, Math.PI), P(3.6, 1.6, Math.PI), P(3, 0, 0));
-      push(L, "Shelves", P(4.2, zb + 0.45));
-      push(L, "Cabinet", P(X - 0.3, -0.6, -Math.PI / 2), P(X - 0.3, 0.6, -Math.PI / 2));
-      push(L, "ToolCart", P(X - 0.9, 3.8, -Math.PI / 2));
-      deskWithChair(L, -6.6, -3.4, [0]);
-      break;
-    }
-    default: {
-      // A meeting hall: a long table, a screen at each seat, shelves and a corner to wait in.
-      push(L, "Table", P(-1.03, -3), P(1.03, -3));
-      for (const x of [-1.6, -0.5, 0.5, 1.6]) {
-        push(L, "Chair", P(x, -3.85), P(x, -2.15, Math.PI));
-        L.monitors.push({ x, z: -3.4, rot: 0 }, { x, z: -2.6, rot: Math.PI });
-      }
-      push(L, "Bookshelf", P(-X + 1.3, zb + 0.32), P(X - 1.3, zb + 0.32));
-      push(L, "Sofa", P(-X + 0.6, 5.2, Math.PI / 2));
-      push(L, "CoffeeTable", P(-X + 2, 5.2));
-      push(L, "PottedPlant", P(X - 0.6, zf - 0.6), P(-X + 0.6, zb + 1.6));
-    }
-  }
-  return L;
-}
+// ---------- seats ----------
 
 /** Chairs, armchairs, stools and sofas you (and passers-by) can sit on, in world coordinates. */
-const SEATS: Partial<Record<Name, number[]>> = { Chair: [0], Armchair: [0], SchoolChair: [0], Stool: [0], Sofa: [-0.45, 0.45] };
-function useSeats(poi: Poi, layout: Layout) {
+const SEATS: Partial<Record<Name, number[]>> = { TaskChair: [0], Armchair: [0], LoungeChair: [0], SchoolChair: [0], Stool: [0], Sofa: [-0.45, 0.45] };
+function useSeats(poi: Poi, kit: RoomKit) {
   useEffect(() => {
     const [px, , pz] = poi.position;
     const out: Seat[] = [];
     for (const [name, spots] of Object.entries(SEATS) as [Name, number[]][]) {
-      (layout.props[name] ?? []).forEach((pl, i) => {
+      (kit.props[name] ?? []).forEach((pl, i) => {
         const c = Math.cos(pl.rot);
         const s = Math.sin(pl.rot);
         spots.forEach((lx, k) => out.push({ id: `room:${poi.id}:${name}:${i}:${k}`, x: px + pl.x + lx * c, y: FLOOR_Y, z: pz + pl.z - lx * s, yaw: pl.rot }));
@@ -694,33 +668,67 @@ function useSeats(poi: Poi, layout: Layout) {
     const owner = `room:${poi.id}`;
     registerSeats(owner, out);
     return () => unregisterSeats(owner);
-  }, [poi, layout]);
+  }, [poi, kit]);
 }
 
 // ---------- the room, assembled ----------
 
 /** Everything inside a landmark. Mounted only while the player is near, so one room is in memory at a time. */
 export function Interior({ poi }: { poi: Poi }) {
-  const s = shellOf(poi);
   const entry = useMemo(() => resolveRef(poi.ref)!, [poi.ref]);
-  const layout = useMemo(() => layoutFor(poi), [poi]);
-  useSeats(poi, layout);
-  const walls = useWalls(poi, entry, s);
-  const screen = useMemo(() => screenTexture(entry.heading, entry.subheading, poi.color), [entry, poi.color]);
-  const { X, zb } = roomOf(s);
+  const room = useMemo(() => buildRoom(poi, entry), [poi, entry]);
+  const { kit } = room;
+  const group = useRef<THREE.Group>(null);
+  useSeats(poi, kit);
+  const tex = useMemo(
+    () => ({ sheet: screensTexture(entry.heading, poi.color), name: screenTexture(entry.heading, entry.subheading, poi.color), phone: room.keyboards.length ? phoneTexture(entry.heading, poi.color) : null }),
+    [entry, poi.color, room],
+  );
+  useEffect(() => () => [tex.sheet, tex.name, tex.phone].forEach((t) => t?.dispose()), [tex]);
+  const small = useMemo(() => kit.screens.filter((s) => s.cell < 4), [kit]);
+  // For the light bake and playtests: the room as built, and the lamps in it.
+  useEffect(() => {
+    if (BAKING) Object.assign(window, { __room: { id: poi.id, group: group.current, lamps: kit.lamps, lamp: room.lamp, atlas: lightAtlas(shellOf(poi)) } });
+  }, [poi, kit, room]);
+  const s = shellOf(poi);
+  // From the guided tour's distance you only see through the door: leave the furniture out.
+  const touring = useGame((g) => g.tour !== null);
+  // And from the street only through the door, from in front of it.
+  const contents = useRef<THREE.Group>(null);
+  useFrame(({ camera }) => {
+    if (!contents.current || BAKING) return;
+    const dz = camera.position.z - (poi.position[2] + s.d / 2);
+    contents.current.visible = live.room ? live.room === poi.id : dz > -1 && dz < 32 && Math.abs(camera.position.x - poi.position[0] - s.doorX) < 6 + dz * 1.5;
+  });
   return (
-    <group>
-      <Room poi={poi} />
-      <Furniture layout={layout} />
-      <Monitors list={layout.monitors} screen={screen} />
-      <Books shelves={layout.props.Bookshelf ?? []} />
-      <Reception poi={poi} x={s.desk[0]} z={s.desk[1]} screen={screen} />
-      {walls.map((p, i) => (
-        <WallPlane key={i} p={p} />
-      ))}
-      {poi.kind === "exchange" && <Ticker entry={entry} color={poi.color} X={X} y={s.h - 0.7} z={zb} />}
-      {poi.kind === "lab" && <RobotArm color={poi.color} x={0} z={-3.4} />}
-      {poi.kind === "showroom" && [-6, 0, 6].map((x, i) => <Keyboard key={x} color={poi.color} x={x} z={-2.6} phase={i * 2.1} />)}
+    <group ref={group}>
+      {/* Each waits for its own files, so the room itself is only worked out once. */}
+      <Suspense fallback={null}>
+        <Surfaces poi={poi} room={room} />
+      </Suspense>
+      <group ref={contents}>
+        {!touring && (
+          <Suspense fallback={null}>
+            <BuiltIns poi={poi} kit={kit} room={room} color={poi.color} />
+            <Furniture kit={kit} />
+            <Screens list={small} sheet={tex.sheet} />
+            <Books shelves={kit.props.Bookshelf ?? []} />
+            {kit.screens.filter((x) => x.cell >= 4).map((x, i) => (
+              <BigScreen key={i} s={x} tex={x.cell === 5 && tex.phone ? tex.phone : tex.name} />
+            ))}
+            {room.arms.map(([x, z, y, size], i) => (
+              <RobotArm key={i} color={poi.color} x={x} z={z} y={FLOOR_Y + y} size={size} phase={i * 0.37} />
+            ))}
+            {room.keyboards.map(([x, z, apart], i) => (
+              <Keyboard key={i} color={poi.color} x={x} z={z} look={i} apart={apart} />
+            ))}
+          </Suspense>
+        )}
+        {room.walls.map((p, i) => (
+          <WallPlane key={i} p={p} />
+        ))}
+        {room.ticker && <Ticker entry={entry} color={poi.color} X={kit.X} y={s.h - 0.7} z={kit.zb} />}
+      </group>
     </group>
   );
 }
@@ -732,6 +740,11 @@ export function Interior({ poi }: { poi: Poi }) {
  * player is in or walking up to. The count never changes, so no shader recompiles on the way in.
  */
 export function InteriorLights() {
+  // Fetch the furniture once the city is up, so the first room you walk into is already there.
+  const fetchNow = useGame((g) => g.ready && !g.tour);
+  useEffect(() => {
+    if (fetchNow) useGLTF.preload("/models/interior.glb");
+  }, [fetchNow]);
   const n = Math.max(1, Math.min(2, budget.realLights - 1));
   const refs = useRef<(THREE.PointLight | null)[]>([]);
   useFrame(() => {

@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, createContext, useContext, useMemo, useState } from "react";
+import Outdoors from "./Outdoors";
 import { buildingGeometry, groundGrime, useFacadeTextures, useSurface } from "./City";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
@@ -391,7 +392,9 @@ export default function Pois() {
   const props = useMemo(plazaProps, []);
   return (
     <>
-      <Props placements={props} />
+      <Outdoors>
+        <Props placements={props} />
+      </Outdoors>
       <RigidBody type="fixed" colliders={false}>
         {(["Bench", "Planter", "PostLamp"] as const).flatMap((name) =>
           (props[name] ?? []).map((pl, i) => {

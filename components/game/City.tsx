@@ -18,6 +18,7 @@ import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
 import StreetLights from "./StreetLights";
 import Shopfronts, { SHOP_DEPTH, SHOP_H, SHOP_KINDS, type Shop } from "./Shopfronts";
+import Outdoors from "./Outdoors";
 import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
 /* ---------- Deterministic chunk layout ---------- */
@@ -644,14 +645,16 @@ export default function City() {
 
   return (
     <>
-      <Props placements={placements} />
-      <Trees />
-      <Landscape far={land.far} />
-      <Shopfronts shops={shops} />
+      <Outdoors>
+        <Props placements={placements} />
+        <Trees />
+        <Landscape far={land.far} />
+        <Shopfronts shops={shops} />
+        {list.map((c) => (
+          <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
+        ))}
+      </Outdoors>
       <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
-      {list.map((c) => (
-        <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
-      ))}
       {/* Something to stand on, two chunks out: walls and props only carry colliders one chunk out, but a car you
           left behind still needs its road. The sea bed is terrain like the rest. */}
       {floors.map(([cx, cz]) => (isUrban(cx, cz) ? <CityFloor key={`${cx},${cz}`} cx={cx} cz={cz} /> : <WildFloor key={`${cx},${cz}`} cx={cx} cz={cz} />))}
