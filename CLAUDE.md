@@ -1,6 +1,6 @@
 # Portfolio game
 
-Bhargava's personal site as a walkable open-world city: every building is a job, project or role.
+Bhargava's personal site as a walkable island with a town on it: the landmarks are jobs, projects and roles.
 `/` is the game, `/resume` is the same content as a plain page. Live: production deploys from `main` on Vercel.
 
 ## Rules that outrank the task
@@ -36,6 +36,10 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `content/profile.json`, `content/world.json` | What is said, and where each site stands (`ref` joins them) |
 | `lib/store.ts` | zustand state: overlay, travel, visited, nearby, camera |
 | `components/game/shared.ts` | `live` (player pos, yaw, game clock), chunk constants, interactables |
+| `components/game/layout.ts` | The island plan: letter map of zones, `groundY` (terrain), `floorY` (what you stand on), streets, bridges, country roads, `PLACES` on the map |
+| `components/game/wilds.ts`, `Terrain.tsx`, `Trees.tsx` | What stands on open land; ground, water, bridges and pier; trees near and far |
+| `components/game/roads.ts`, `Traffic.tsx`, `Pedestrians.tsx` | Junctions, turns, traffic lights and walking routes; the vehicles and people that follow them |
+| `components/game/vehicles.ts`, `Cars.tsx`, `Bikes.tsx`, `rideModel.ts` | Specs and parking spots; driving, riding; turning a `rides.glb` vehicle into few draw calls |
 | `components/game/City.tsx` | Seeded 48 m chunks; all within `viewRadius` render, only the 3×3 near the player get colliders |
 | `components/game/Pois.tsx`, `Home.tsx` | Hand-built sites and the house; they reserve their chunk |
 | `components/game/sites.ts`, `Interior.tsx`, `Door.tsx`, `signage.ts` | Each landmark's room: shell, doorway, colliders, furniture, walls drawn from the profile; doors (`doors` map in `shared.ts`) |
@@ -47,14 +51,14 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
 | `components/game/Shopfronts.tsx`, `RoadMarkings.tsx` | Ground-floor shops on street walls (generic trades only), road paint and crossings |
-| `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; `anims.glb` (Mixamo) and `moves.glb` (Mesh2Motion) drive every body |
-| `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
+| `components/game/Human.tsx` | Skinned Mixamo bodies; `anims.glb` (Mixamo) and `moves.glb` (Mesh2Motion) drive every body |
+| `components/game/Props.tsx` | Instanced props from the prop GLBs |
 | `components/game/Tour.tsx`, `tourCamera.ts`, `lib/tour.ts`, `lib/pace.ts` | Guided tour: card and timer, camera per building, stops in resume order, reading-time maths (both fast paths must stay under 2 min) |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |
 | `components/game/atmosphere.ts`, `Lighting.tsx`, `Weather.tsx` | Clock and weather state; shader sky, sun/moon light and env map; rain, wet ground, thunder. `?tod=14.5&weather=rain`, `scripts/sky-shots.cjs` |
 | `components/game/Sky3D.tsx`, `Effects.tsx` | Desktop sky: atmosphere and volumetric clouds as a post pass; steps down to the dome when slow. `?sky=dome\|low\|medium\|high` |
 | `components/game/Grass.tsx` | Blades of grass on the lawns near the player (desktop); paving and houses are holes listed there |
-| `components/game/StreetMap.tsx` | Minimap and city map, drawn from the same seeded layout as `City.tsx` |
+| `components/game/StreetMap.tsx` | Minimap and island map, drawn from `layout.ts`; `placeNames` keeps the labels off each other |
 | `app/globals.css` | The one UI look (rules in its header): no gradients, pills or glass; one amber accent |
 | `blender/*.py` | Every art asset, rebuilt headless; see the blender-asset skill |
 
@@ -90,6 +94,13 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 - A stale `next start` keeps serving the old build. `scripts/playtest.cjs` starts and stops its own; if you
   start one by hand, kill it before the next build.
 - TypeScript is pinned to 5.x on purpose.
+
+- **Heights:** city blocks are at y = 0, open land is not. Anything placed or moved outside the blocks needs `groundY`
+  or `floorY`; water is wherever the ground is under `WATER`.
+- **A spot light's target lives in the world, not in the car**, unless it is added to the light: use `aimLamp`.
+- **Headless runs draw in software**, seconds a frame. Skip the draw calls while you walk or drive (stub
+  `window.__three.gl.render`) and draw only the frames you look at. `__fly([x,y,z,tx,ty,tz])` places the camera,
+  `__fly()` lets go; `__enterCar(id)`, `__placeCar(x, z, yaw)` and `__exitCar()` test vehicles.
 
 ## Tools on Bhargava's machine
 

@@ -1,7 +1,9 @@
 # Portfolio game
 
-A personal site you can walk around: a small open city where every building is a job, project or role,
+A personal site you can walk around: an island with a town on it, where the landmarks are jobs, projects and roles,
 plus two ways to take in the whole resume in under two minutes without playing.
+
+![The island](docs/island.jpg)
 
 - `/` the city (React Three Fiber, Rapier physics). WASD, Shift to run, Space to jump, mouse to look, E to read.
 - `/resume` the resume as a static page: one highlight per entry, the full bullets a click away. It also ships inside `/` for search engines.
@@ -24,10 +26,14 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
 
 ## How the city works
 
-- The city is a grid of 48 m chunks (`components/game/City.tsx`). Each chunk's buildings come from a
-  seeded random generator, so every visitor sees the same city and nothing is stored.
-- Only chunks within `viewRadius` render, and only the 3×3 around the player get colliders. This is the
-  groundwork for streaming real assets (glTF with LODs) per chunk later.
+- The world is one island, about 700 m across, with open sea on every side. Its plan is a small letter map in
+  `components/game/layout.ts` (downtown, midtown, old town, houses, harbour, park, river, lake, beach, hills,
+  farmland), and the same file gives the height of the ground anywhere, the streets, the bridges and the country roads.
+- It is built in 48 m chunks. City blocks (`City.tsx`) come from a seeded random generator and open land from
+  `wilds.ts`, so every visitor sees the same island and nothing is stored. Near chunks draw in full, the rest of the
+  land and the woods as one coarse mesh and simplified trees (`Terrain.tsx`, `Trees.tsx`). Only the 3×3 chunks round
+  the player get walls to bump into; the ground is solid two chunks out.
+- You can swim. Drive into deep water and the car floods, then comes back where the ground was last dry.
 - Hand-built sites (`Pois.tsx`) and the house (`Home.tsx`) reserve their chunk; procedural buildings
   stay out of it. The blocks round the house are a residential street (`Neighborhood.tsx`): three
   neighbour designs, instanced and tinted per lot, with driveways, hedges and back-yard trees.
@@ -43,7 +49,12 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
   driven by the same clock and weather. If the frame rate stays under 34 it drops to cheaper clouds, then
   to the painted dome that phones use. `?sky=dome|low|medium|high` fixes one.
 - Lawns near you grow real blades (`Grass.tsx`), desktop only; they bend in the wind and under your feet.
-- Cars (`Traffic.tsx`) are kinematic bodies on the central 8×8 roads; they push you, they don't run you over.
+- Traffic (`Traffic.tsx`) follows the street network in `roads.ts`: cars, vans, trucks, buses, bicycles and motorcycles
+  turn corners, queue, and stop at lights that change. People (`Pedestrians.tsx`) use the pavements and crossings, the
+  pier, the beach and the park paths.
+- Fourteen kinds of vehicle to take: six older cars, a 4x4, pickup, van, box truck and city bus
+  (`Cars.tsx`), and a bicycle, scooter and motorcycle (`Bikes.tsx`). Specs and parking spots are in `vehicles.ts`.
+- The map and minimap (`StreetMap.tsx`) are drawn from the same layout; a click on a site or a named place takes you there.
 
 ## Develop
 
@@ -95,6 +106,14 @@ git clone --depth 1 https://github.com/Mesh2Motion/mesh2motion-app .cache/mesh2m
 .bpy/bin/python -I blender/moves.py    # public/models/people/moves.glb: calls, texting, dancing...
 ```
 
+The island's props and the newer vehicles are modelled in code; the boulders and the buoy are scans:
+
+```bash
+python3 scripts/fetch-polyhaven.py models 1k boulder_01 namaqualand_boulder_05 ocean_buoy
+.bpy/bin/python -I blender/wild.py     # public/models/wild.glb: palms, boats, barn, lighthouse... (compress as its header says)
+.bpy/bin/python -I blender/rides.py    # public/models/rides.glb: 4x4, pickup, van, truck, bus, bicycle, scooter, motorcycle
+```
+
 - **Interiors.** Every landmark's ground floor is a room (`components/game/Interior.tsx`, shells in
   `sites.ts`): the outer block is drawn with its doorway discarded in the shader, the walls, ceiling and
   furniture get real colliders, and the doors (`Door.tsx`) slide or swing open. What the walls say is
@@ -128,6 +147,7 @@ and these rows from the build scripts.
 | Facade layout, windows, trims, the house and the neighbours' houses, the closet's clothes, procedural props (`public/models/home.glb`, `props.glb`) | Made by the scripts in `blender/`; the house's furniture is Poly Haven models placed, decimated and baked by `blender/house.py` | Ours |
 | People and their clips: idle, walk, run, sprint, sit down / sit / stand up, drive, get in and out of a car, knocked down, get up, flinch, flee, wave, talk, jump (`public/models/people/*.glb`) | Adobe Mixamo characters Ch01, Ch23, Ch31, Ch33, Ch42 and clips, converted by `blender/people.py` | Mixamo terms: free to use in projects, raw files not redistributed (none are in this repo) |
 | The player (`public/models/people/player.glb`) | Mixamo Ch42, re-skinned by `blender/player.py` with Bhargava's head shape, face and colouring from photos Bhargava supplied (the photos are not in this repo; face points found with Google's MediaPipe Face Landmarker, Apache 2.0, a build-time tool that is not shipped); hair is our own (`blender/hair.py`) | Mixamo terms, as above; the likeness is Bhargava's, used at Bhargava's request |
+| Palms, boats, beach and farm props, barn, lighthouse (`public/models/wild.glb`); 4x4, pickup, van, box truck, bus, bicycle, scooter, motorcycle (`rides.glb`) | Made by `blender/wild.py` and `blender/rides.py`; made-up names, no real makes | Ours |
 | Phone call, folded arms, stretch, texting walk and dance (`public/models/people/moves.glb`) | [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) clips, moved onto our people's skeleton by `blender/moves.py` | CC0 |
 | Atmosphere and volumetric clouds on desktop (`Sky3D.tsx`) | [three-geospatial](https://github.com/takram-design-engineering/three-geospatial) by Takram, npm packages | MIT |
 | Blue noise for the clouds (`public/textures/bluenoise.bin`) | Made by `scripts/blue-noise.py` | Ours |
@@ -141,6 +161,14 @@ and these rows from the build scripts.
 | Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: plaza | [Concrete Pavers 02](https://polyhaven.com/a/concrete_pavers_02) by Amal Kumar, Poly Haven | CC0 |
+| Ground: sand | [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01) by Rob Tuytel, Poly Haven | CC0 |
+| Ground: rock | [Rock Face 03](https://polyhaven.com/a/rock_face_03) by Dario Barresi, Rico Cilliers, Poly Haven | CC0 |
+| Ground: soil | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
+| Ground: path | [Gravel Floor 02](https://polyhaven.com/a/gravel_floor_02) by Jenelle van Heerden, Dimitrios Savva, Poly Haven | CC0 |
+| Ground: planks | [Wood Planks Dirt](https://polyhaven.com/a/wood_planks_dirt) by Rob Tuytel, Poly Haven | CC0 |
+| Island: BoulderA | [Boulder 01](https://polyhaven.com/a/boulder_01) by Rico Cilliers, Poly Haven | CC0 |
+| Island: BoulderB | [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05) by Jenelle van Heerden, Dario Barresi, Poly Haven | CC0 |
+| Island: Buoy | [Ocean Buoy](https://polyhaven.com/a/ocean_buoy) by Mateusz Sadek, Poly Haven | CC0 |
 | Facade: brick; Interior: brick | [Red Brick 03](https://polyhaven.com/a/red_brick_03) by Rob Tuytel, Poly Haven | CC0 |
 | Facade: concrete | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
 | Facade: stucco; Interior: plaster | [Beige Wall 001](https://polyhaven.com/a/beige_wall_001) by Dimitrios Savva, Rico Cilliers, Poly Haven | CC0 |
