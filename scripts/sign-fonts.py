@@ -30,6 +30,7 @@ FACES = {
     "mr-dafoe": 400, "grand-hotel": 400, "playball": 400, "sacramento": 400, "lobster": 400,
     "space-mono": 700, "rubik-mono-one": 400, "big-shoulders-display": 800, "fascinate": 400,
     "fraunces": 600, "tilt-neon": 400, "libre-baskerville": 700,
+    "bangers": 400,
 }
 
 

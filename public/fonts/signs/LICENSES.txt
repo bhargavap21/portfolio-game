@@ -61,6 +61,7 @@ fascinate: OFL-1.1. Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (A
 fraunces: OFL-1.1. Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)
 tilt-neon: OFL-1.1. Copyright 2019 The Tilt Project Authors (https://github.com/googlefonts/Tilt-Fonts)
 libre-baskerville: OFL-1.1. Copyright 2012 The Libre Baskerville Project Authors (https://github.com/impallari/Libre-Baskerville)
+bangers: OFL-1.1. Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
 
 ================================================================================
 Apache-2.0
