@@ -239,6 +239,26 @@ a:hover { text-decoration-color: var(--amber); }
 .wardrobe-name small { color: var(--dust); font-size: .82rem; }
 .wardrobe-foot { color: var(--dust); margin: 14px 0 0; }
 
+/* A shop's menu, beside the counter you are standing at. */
+.shop {
+  position: fixed; right: 22px; bottom: 50%; transform: translateY(50%); z-index: 60; width: min(340px, 92vw);
+  background: var(--panel); border: 1px solid var(--rule); border-top: 3px solid var(--amber); padding: 12px 16px 14px;
+}
+.shop h2 { margin: 0 0 10px; padding-left: 10px; border-left: 6px solid; font-size: 1.6rem; line-height: 1; }
+.shop-list { list-style: none; margin: 0; padding: 0; }
+.shop-item {
+  width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; text-align: left;
+  padding: 11px 6px; background: transparent; color: var(--bone); border: 0; border-top: 1px solid var(--rule); cursor: pointer; font: inherit;
+}
+.shop-item:hover:not(:disabled) { background: var(--ink-2); }
+.shop-item:disabled { opacity: .45; cursor: default; }
+.shop-name b { display: block; font-weight: 700; }
+.shop-name small, .shop-foot { color: var(--dust); font-size: .82rem; }
+.shop-price { font: 600 .95rem var(--mono); }
+.shop-foot { margin: 10px 0 0; }
+.shop-foot b { color: var(--bone); }
+@media (max-width: 720px) { .shop { right: 50%; bottom: 12px; transform: translateX(50%); } }
+
 /* Intro: left-aligned title card over a flat scrim. */
 .intro { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; background: rgba(12,12,11,.84); overflow: auto; }
 .intro-card { width: min(640px, 90vw); margin: 0 0 0 clamp(20px, 9vw, 140px); padding: 32px 0; }

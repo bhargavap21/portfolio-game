@@ -11,6 +11,8 @@ export const live = {
   t: 0,
   /** Ground speed in m/s, for people who notice you running at them. */
   speed: 0,
+  /** Until this game time you walk and run a little faster (something you ate or drank). */
+  boost: 0,
 };
 
 /**
@@ -102,7 +104,7 @@ export const reservedChunks = new Set<string>([
 ]);
 
 // Handy in the browser console, and for automated playtests.
-if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd, __threats: threats, __doors: doors });
+if (typeof window !== "undefined") Object.assign(window, { __game: live, __crowd: crowd, __threats: threats, __doors: doors, __interactables: interactables });
 
 /**
  * Device budget, read once. Phones and tablets (a coarse pointer, or `?touch`) and `?q=low` get the

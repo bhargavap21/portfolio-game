@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, createContext, useContext, useMemo, useState } from "react";
 import { buildingGeometry, groundGrime, useFacadeTextures, useSurface } from "./City";
+import { shopRoomAt } from "./buildings/rooms";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
@@ -348,7 +349,7 @@ function Site({ poi }: { poi: Poi }) {
   useFrame(() => {
     const d = Math.hypot(live.pos.x - x, live.pos.z - z);
     // Far away the floating label guides you; close up the lit sign over the door does.
-    const show = d < 90 && d > 30;
+    const show = d < 90 && d > 30 && !shopRoomAt(live.pos.x, live.pos.z);
     if (show !== labelVisible) setLabelVisible(show);
     // The room is furnished only while you are close enough to see into it.
     const n = d < (near ? 70 : 55);

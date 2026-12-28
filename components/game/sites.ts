@@ -1,4 +1,5 @@
 import { world, type Poi } from "@/lib/content";
+import { shopRoomAt } from "./buildings/rooms";
 
 /**
  * The ground floor of every landmark is a real room you walk into. A shell describes it in the
@@ -64,7 +65,7 @@ if (typeof window !== "undefined")
   Object.assign(window, { __sites: Object.fromEntries(world.pois.map((p) => [p.id, { out: entranceOf(p), desk: deskPoint(p) }])) });
 
 /**
- * The landmark room the point is in, if any, as world bounds (inner wall faces and the ceiling).
+ * The landmark room or shop the point is in, if any, as world bounds (inner wall faces and the ceiling).
  * Player uses it to keep the camera inside while you are, so it never looks back in through the door.
  */
 export function roomAt(x: number, z: number) {
@@ -77,5 +78,5 @@ export function roomAt(x: number, z: number) {
       return { x0: p.position[0] - X, x1: p.position[0] + X, z0: p.position[2] - s.d / 2 + WALL, z1: p.position[2] + s.d / 2 - WALL, y1: s.h };
     }
   }
-  return null;
+  return shopRoomAt(x, z);
 }

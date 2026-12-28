@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { profile, resolveRef, world } from "@/lib/content";
+import { useShopping } from "./buildings/shopping";
 import { useGame } from "@/lib/store";
 import { READ_TIME, TOUR_TIME } from "@/lib/tour";
 import Resume from "@/components/Resume";
@@ -197,7 +198,7 @@ export const SHORTCUTS: [string, string][] = [
   ["Shift", "Run"],
   ["Space", "Jump"],
   ["Mouse / ← →", "Look around"],
-  ["E", "Read at a reception desk, open a door, or talk to someone nearby"],
+  ["E", "Read at a reception desk, open a door, buy at a shop counter, sit, or talk to someone nearby"],
   ["M", "City map, click a site to travel there"],
   ["J", "Journal: every site, visited or not"],
   ["R", "Read the resume"],
@@ -376,6 +377,7 @@ function Pause() {
 }
 
 export default function Hud() {
+  const shopping = useShopping((s) => s.shop !== null);
   const started = useGame((s) => s.started);
   const nearby = useGame((s) => s.nearby);
   const nearNpc = useGame((s) => s.nearNpc);
@@ -427,11 +429,15 @@ export default function Hud() {
         </div>
       )}
       <DriveHud />
-      {!driving && nearby && !openRef && !overlay && (
+      {!driving && nearby && !openRef && !overlay && !shopping && (
         <div className="hud-prompt" role="status">
           {nearby.action === "door" ? (
             <>
               Press <Key k="E" /> to open or shut <b>{nearby.title}</b>
+            </>
+          ) : nearby.action === "shop" ? (
+            <>
+              Press <Key k="E" /> to buy something at <b>{nearby.title}</b>
             </>
           ) : nearby.ref === "wardrobe" ? (
             <>
