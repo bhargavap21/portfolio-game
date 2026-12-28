@@ -1,5 +1,7 @@
 # Portfolio game
 
+Read [CLAUDE.md](CLAUDE.md) first: its rules, code map and pitfalls apply to every agent, and it wins where the two differ.
+
 Build an original browser-based city where exploring landmarks reveals entries from the résumé. Preserve working navigation, interactions, and the direct résumé route as the city evolves.
 
 ## 3D art and rendering
@@ -16,7 +18,7 @@ Build an original browser-based city where exploring landmarks reveals entries f
 
 Use the installed `world-taste` skill when building or reviewing the 3D city. The portfolio is an original, playable neighborhood where a visitor can walk from home, enter a car and discover résumé landmarks.
 
-- Use Rainy City Afternoon as the visual target. Frame the first exterior reference from pedestrian eye level at the home driveway. Keep the parked car, front door and route onto the street readable. Aim for realism 9/10, density 7/10 and street life 7/10.
+- Use Rainy City Afternoon as the reference mood; the game itself runs a full day in every weather (`?tod=14.5&weather=rain` sets both). Frame the first exterior reference from pedestrian eye level at the home driveway. Keep the parked car, front door and route onto the street readable. Aim for realism 9/10, density 7/10 and street life 7/10.
 - Collect real overcast street and campus photographs for the viewpoints being changed. Credit them in the development references. Compare the shape of reflections, surface roughness, shadow softness and the separation between the foreground and distant buildings. Damp asphalt, painted metal and cloth should respond differently to the same sky.
-- Capture repeatable views from the driveway, the car chase camera and the campus entrance when those areas change. Check that the bench reads as a seat, the gate shows where it swings and the exit from the parked car stays clear. Review moving characters and steering at reduced playback speed when changing animation.
+- Capture repeatable views from the driveway, the car chase camera and the campus entrance when those areas change. Check that the bench reads as a seat, the campus passage gate shows where it swings and the exit from the parked car stays clear. Review moving characters and steering at reduced playback speed when changing animation.
 - Use the same route, viewport and render scale before and after visual changes. Report FPS, 95th-percentile frame time and draw calls against the 60 FPS target. Preserve chunk culling and material batching when adding street detail.
