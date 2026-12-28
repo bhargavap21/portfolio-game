@@ -95,6 +95,9 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 - **With the volumetric sky on, the dome is hidden and scene fog is pushed away** (`skyMode` in `Lighting.tsx`);
   the haze is drawn in `Sky3D.tsx`. Anything that relies on `scene.fog` needs both paths.
 - **Paving laid on a lawn needs a hole in `Grass.tsx`**, or grass grows through it.
+- **One NaN pixel turns the screen white.** Bloom spreads it into a big straight-edged rectangle. The usual source is a
+  zero normal: two corners of a polygon in the same place. `Quads.flat` and the guard on bloom in `Effects.tsx` handle
+  it; geometry built elsewhere must not store a normal of length 0. Software rendering may not show it: test on a real GPU.
 - **Don't recolour or re-key shared materials per instance**: props and facades share them city-wide.
 - **The house plan lives twice**: `blender/house.py` (what you see) and `components/game/house.ts`
   (what you collide with). Move a wall in one, move it in the other.
