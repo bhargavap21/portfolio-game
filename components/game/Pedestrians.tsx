@@ -1,20 +1,23 @@
 "use client";
 import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { mulberry32 } from "@/lib/rng";
 import { useGame } from "@/lib/store";
 import Character, { lookFor, type CharacterHandle, type Look } from "./Character";
 import Human, { HUMANS, seatStep, type HumanHandle, type Variant } from "./Human";
 import { bumpLine } from "./npcTalk";
-import { BLOCK, CHUNK, crowd, live, threats } from "./shared";
+import { CHUNK, crowd, live, movers, standing, threats } from "./shared";
+import { floorY } from "./layout";
+import { STROLLS, lightsAt, onStroll, signalled, type Spot, type Stroll } from "./roads";
 import { occupied, seatsNear, type Seat } from "./seats";
 
-const SPAN = 8 * CHUNK; // they walk the same central 8 x 8 blocks as the traffic
-const INSET = BLOCK / 2 - 0.8; // on the paving, inside the lamps and street trees
+/** Someone further from you than this turns up on another walk nearer by, this far away. */
+const FAR = 105;
+const RING = [38, 95];
 
-type Walker = { axis: "x" | "z"; line: number; dir: 1 | -1; speed: number; phase: number; look: Look; human?: string; variant?: Variant; texting: boolean };
+type Walker = { speed: number; look: Look; human?: string; variant?: Variant; texting: boolean };
 
 // What people wear. Colours are sRGB; recolouring keeps each garment's own folds and seams.
 const TOPS = [
@@ -53,6 +56,80 @@ const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Ma
 
 type Mode = "walk" | "flee" | "down" | "getup" | "back" | "tosit" | "sit" | "standup";
 
+/* ---------- Where they walk ---------- */
+
+const spot: Spot = { x: 0, z: 0, tx: 0, tz: 0 };
+/** You have just crossed the map in one jump: until then, people may appear in plain sight. */
+const arrived = { until: 0, x: 0, z: 0 };
+/** How many people are on each walk, so they spread out. */
+const walkedBy = new Map<Stroll, number>();
+/** Give someone a walk near you, starting out of sight (or anywhere near, the first time). */
+function newWalk(eye: THREE.Vector3, view: THREE.Vector3 | null): { route: Stroll; dist: number } | null {
+  for (let k = 0; k < 8; k++) {
+    const route = STROLLS[Math.floor(Math.random() * STROLLS.length)];
+    if (Math.hypot(route.x - live.pos.x, route.z - live.pos.z) > RING[1] + 90) continue;
+    // Popular walks more often than their share; nobody trails round after someone else.
+    if (Math.random() * 8 > route.weight + 2 || (walkedBy.get(route) ?? 0) >= Math.max(2, route.weight)) continue;
+    const dist = Math.random() * route.len;
+    onStroll(route, dist, spot);
+    const d = Math.hypot(spot.x - live.pos.x, spot.z - live.pos.z);
+    if (d > RING[1] || d < (view ? RING[0] : 5)) continue;
+    const ex = spot.x - eye.x;
+    const ez = spot.z - eye.z;
+    if (view && d < 75 && (ex * view.x + ez * view.z) / (Math.hypot(ex, ez) || 1) > 0.35) continue;
+    if (crowd.some((c) => c && Math.hypot(c.x - spot.x, c.z - spot.z) < 3)) continue;
+    return { route, dist };
+  }
+  return null;
+}
+
+/** At the kerb of a street they are about to cross: is it time? By the lights where there are some, else when nothing is coming. */
+function mustWait(x: number, z: number, tx: number, tz: number) {
+  const along = Math.abs(tx) > Math.abs(tz) ? "x" : "z";
+  if (Math.min(Math.abs(tx), Math.abs(tz)) > 0.1) return false; // not on a pavement grid
+  const p = along === "x" ? x : z;
+  const s = Math.sign(along === "x" ? tx : tz);
+  const c = Math.round(p / CHUNK);
+  const out = (p - c * CHUNK) * s;
+  if (out < 19.3 || out > 20.2) return false;
+  const side = Math.round((along === "x" ? z : x) / CHUNK);
+  const j = (along === "x" ? z : x) > side * CHUNK ? side : side - 1;
+  const i = s > 0 ? c : c - 1;
+  if (along === "x" ? signalled(i, j) : signalled(j, i)) return lightsAt(along, live.t) !== "go";
+  const mx = x + tx * 4;
+  const mz = z + tz * 4;
+  return movers.some((m) => {
+    if (!m.on) return false;
+    const dx = mx - m.x;
+    const dz = mz - m.z;
+    const v = Math.hypot(m.vx, m.vz);
+    const ahead = v > 1 ? (dx * m.vx + dz * m.vz) / v : -1;
+    return ahead > 0 && ahead < 8 + v * 2.5 && Math.abs(dx * m.vz - dz * m.vx) / v < 5;
+  });
+}
+
+/** Something parked across the pavement ahead: how far to step aside (metres to the right), or 0. */
+function sidestep(x: number, z: number, tx: number, tz: number, now: number) {
+  let best = 0;
+  for (const c of standing.values()) {
+    const dx = c.x - x;
+    const dz = c.z - z;
+    if (Math.abs(dx) + Math.abs(dz) > 9) continue;
+    const [s, k] = [Math.sin(c.yaw), Math.cos(c.yaw)];
+    // Its extent along and across the way they are walking.
+    const al = Math.abs(s * tx + k * tz) * c.hl + Math.abs(k * tx - s * tz) * c.hw;
+    const ac = Math.abs(k * tx - s * tz) * c.hl + Math.abs(s * tx + k * tz) * c.hw;
+    const ahead = dx * tx + dz * tz;
+    const side = dz * tx - dx * tz; // to their right
+    if (ahead < -al - 0.4 || ahead > al + 2.4 || Math.abs(side) > ac + 0.4) continue;
+    const right = side + ac + 0.55;
+    const left = side - ac - 0.55;
+    const go = Math.abs(right - now) < Math.abs(left - now) ? right : left;
+    if (Math.abs(go) < 2.6 && Math.abs(go) > Math.abs(best)) best = go;
+  }
+  return best;
+}
+
 /** Things people stop to do on the pavement, for a few seconds at a time. */
 const PAUSES = ["PhoneTalk", "PhoneTalk", "FoldArms", "Stretch", "Dance"];
 /** One in six walks along texting, at the pace that clip was made for. */
@@ -85,7 +162,11 @@ function Person({ w, i }: { w: Walker; i: number }) {
   const rig = useRef<CharacterHandle>(null);
   const human = useRef<HumanHandle>(null);
   const st = useRef({
-    dist: w.phase,
+    route: null as Stroll | null,
+    dist: 0,
+    /** Metres to the right of their line, going round something parked. */
+    aside: 0,
+    y: 0,
     speed: w.speed,
     yaw: 0,
     lastBump: -99,
@@ -108,7 +189,7 @@ function Person({ w, i }: { w: Walker; i: number }) {
     busy: null as string | null,
   });
   const said = useGame((s) => (s.talk?.npc === i ? s.talk.text : null));
-  const pathYaw = w.axis === "z" ? (w.dir > 0 ? 0 : Math.PI) : w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  const { camera } = useThree();
 
   useFrame((_, frame) => {
     const g = group.current;
@@ -138,12 +219,30 @@ function Person({ w, i }: { w: Walker; i: number }) {
       return;
     }
 
+    // Left behind (or not out yet): turn up on a walk near you.
+    const gone = !s.route || (s.mode === "walk" && !talking && Math.hypot(live.pos.x - g.position.x, live.pos.z - g.position.z) > FAR);
+    if (gone) {
+      const to = newWalk(camera.position, s.route && live.t > arrived.until ? camera.getWorldDirection(new THREE.Vector3()) : null);
+      if (to) {
+        if (s.route) walkedBy.set(s.route, (walkedBy.get(s.route) ?? 1) - 1);
+        walkedBy.set(to.route, (walkedBy.get(to.route) ?? 0) + 1);
+        Object.assign(s, to, { ox: 0, oz: 0, aside: 0, nextSeat: live.t + 2 });
+        onStroll(to.route, to.dist, spot);
+        g.position.set(spot.x, (s.y = floorY(spot.x, spot.z)), spot.z);
+        s.yaw = Math.atan2(spot.tx, spot.tz);
+      } else if (!s.route) {
+        g.visible = false;
+        return;
+      }
+    }
+    const path = onStroll(s.route!, s.dist, spot);
+    const { tx: fx, tz: fz } = path;
+    const pathYaw = Math.atan2(fx, fz);
+
     // Where the player is relative to this person and their path.
     const dx = live.pos.x - g.position.x;
     const dz = live.pos.z - g.position.z;
     const dp = Math.hypot(dx, dz);
-    const fx = w.axis === "x" ? w.dir : 0;
-    const fz = w.axis === "z" ? w.dir : 0;
     const ahead = dx * fx + dz * fz;
     const side = Math.abs(dx * fz - dz * fx);
     const blocked = ahead > 0 && ahead < 1.6 && side < 0.75; // you're standing in their way: they wait
@@ -206,7 +305,7 @@ function Person({ w, i }: { w: Walker; i: number }) {
         h.phone(busy === "PhoneTalk" || busy === "TextWalk");
         s.busy = busy;
       }
-      const want = talking || blocked || pausing ? 0 : w.speed;
+      const want = talking || blocked || pausing || mustWait(path.x, path.z, fx, fz) ? 0 : w.speed;
       s.speed += (want - s.speed) * Math.min(1, dt * 4);
       s.dist += s.speed * dt;
       const sent = sendTo.get(i);
@@ -332,9 +431,13 @@ function Person({ w, i }: { w: Walker; i: number }) {
       }
     }
 
-    const along = ((((s.dist % SPAN) + SPAN) % SPAN) - SPAN / 2) * w.dir;
-    if (w.axis === "z") g.position.set(w.line + s.ox, 0.11, along + s.oz);
-    else g.position.set(along + s.ox, 0.11, w.line + s.oz);
+    const at = onStroll(s.route!, s.dist, spot);
+    if (s.mode === "walk" && dp < 60) s.aside += THREE.MathUtils.clamp(sidestep(at.x, at.z, at.tx, at.tz, s.aside) - s.aside, -0.9 * dt, 0.9 * dt);
+    g.position.x = at.x - at.tz * s.aside + s.ox;
+    g.position.z = at.z + at.tx * s.aside + s.oz;
+    const floor = s.mode === "sit" && s.seat ? s.seat.y : floorY(g.position.x, g.position.z);
+    s.y += (floor - s.y) * Math.min(1, dt * 12);
+    g.position.y = s.y;
 
     // Face you while talking, travel while fleeing or walking back, otherwise the path.
     const toPlayer = Math.atan2(dx, dz);
@@ -358,7 +461,7 @@ function Person({ w, i }: { w: Walker; i: number }) {
   });
 
   return (
-    <group ref={group} rotation-y={pathYaw}>
+    <group ref={group}>
       {w.human ? (
         <Suspense fallback={null}>
           <Human ref={human} id={w.human} variant={w.variant} />
@@ -380,16 +483,10 @@ export default function Pedestrians({ count = 28 }: { count?: number }) {
   const walkers = useMemo(() => {
     const r = mulberry32(2024);
     return Array.from({ length: count }, (): Walker => {
-      const block = Math.floor(r() * 8) - 4; // which block's edge
-      const side = r() < 0.5 ? -1 : 1;
       const human = HUMANS.length ? HUMANS[Math.floor(r() * HUMANS.length)] : undefined;
       return {
-        axis: r() < 0.5 ? "x" : "z",
-        line: block * CHUNK + side * INSET,
-        dir: r() < 0.5 ? 1 : -1,
         speed: 1.1 + r() * 0.6,
         texting: false,
-        phase: r() * SPAN,
         look: lookFor(r),
         human,
         variant: human ? variantFor(r) : undefined,
@@ -399,6 +496,9 @@ export default function Pedestrians({ count = 28 }: { count?: number }) {
 
   // A line ends on its own after a few seconds.
   useFrame(() => {
+    if (Math.hypot(live.pos.x - arrived.x, live.pos.z - arrived.z) > 60) arrived.until = live.t + 0.6;
+    arrived.x = live.pos.x;
+    arrived.z = live.pos.z;
     const t = useGame.getState().talk;
     if (t && live.t > t.until) useGame.getState().say(null);
   });

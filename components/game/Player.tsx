@@ -6,9 +6,9 @@ import { useKeyboardControls } from "@react-three/drei";
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
-import { currentSpec, drive } from "./vehicles";
+import { currentBike, currentSpec, drive } from "./vehicles";
 import { freeSeatNear, occupied, sitting } from "./seats";
-import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch } from "./shared";
+import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, heldCamera, interactables, live, touch } from "./shared";
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
 import { EDGE, WATER, floorY, groundY } from "./layout";
@@ -69,7 +69,6 @@ export default function Player() {
   const { rapier, world: physics } = useRapier();
   const { camera, gl, scene } = useThree();
   const yaw = useRef(0);
-  const fly = useRef<number[] | null>(null);
   const swim = useRef(0);
   const wasDriving = useRef(false);
   // After standing up, the capsule is set down clear of the seat a little ahead of where the clip
@@ -92,7 +91,7 @@ export default function Player() {
       },
       __scene: scene,
       // Hold the camera anywhere, looking at a point: [x, y, z, tx, ty, tz], or nothing to let go.
-      __fly: (at?: number[]) => (fly.current = at ?? null),
+      __fly: (at?: number[]) => (live.fly = at ?? null),
     });
   }, [scene]);
 
@@ -165,16 +164,23 @@ export default function Player() {
         b.setEnabled(false);
         if (useGame.getState().nearby) useGame.getState().setNearby(null);
         // Sat behind the wheel, if this build has the pose; otherwise ride along hidden.
-        if (!human.current?.play("Drive", { loop: true, fade: 0.01 }) && model.current) model.current.visible = false;
-        human.current?.tuckShins(true);
+        if (currentBike()) {
+          if (!human.current && model.current) model.current.visible = false;
+          human.current?.helmet(currentBike()!.engine ? "#1b1d21" : null);
+        } else {
+          if (!human.current?.play("Drive", { loop: true, fade: 0.01 }) && model.current) model.current.visible = false;
+          human.current?.tuckShins(true);
+        }
       }
+      const riding = currentBike();
       // In the driver's seat, following the car as drawn (its tilt too), so the head stays under the roof.
       const m = model.current;
       if (m?.visible && m.parent && drive.model) {
         drive.model.updateWorldMatrix(true, false);
         m.parent.updateWorldMatrix(true, false);
         const local = m.parent.matrixWorld.clone().invert().multiply(drive.model.matrixWorld);
-        m.position.set(...currentSpec().seat).applyMatrix4(local);
+        if (riding) human.current?.ride(drive.rider);
+        m.position.set(...(riding ? ([0, 0, 0] as [number, number, number]) : currentSpec().seat)).applyMatrix4(local);
         m.quaternion.setFromRotationMatrix(local);
         human.current?.update(dt, 0);
       }
@@ -199,6 +205,8 @@ export default function Player() {
       }
       human.current?.release(0.2);
       human.current?.tuckShins(false);
+      human.current?.ride(null);
+      human.current?.helmet(null);
       const persp = camera as THREE.PerspectiveCamera;
       persp.fov = 60;
       persp.updateProjectionMatrix();
@@ -405,10 +413,8 @@ export default function Player() {
       want.z = THREE.MathUtils.clamp(want.z, room.z0 + 0.35, room.z1 - 0.35);
       want.y = Math.min(want.y, room.y1 - 0.3);
     }
-    if (fly.current) {
-      const f = fly.current;
-      camera.position.set(f[0], f[1], f[2]);
-      camera.lookAt(f[3], f[4], f[5]);
+    if (heldCamera(camera)) {
+      // A playtest is holding it.
     } else if (tour) {
       // On the tour the camera looks at the building, not at you.
       tourCamera(camera as THREE.PerspectiveCamera, tour.stop, dt, state.size);
@@ -457,7 +463,7 @@ export default function Player() {
     if (g.nearNpc !== npc) g.setNearNpc(npc);
 
     // HUD position at ~12 Hz.
-    if (state.clock.elapsedTime - lastHud.current > 0.08) {
+    if (Math.abs(state.clock.elapsedTime - lastHud.current) > 0.08) { // the clock starts again from 0 after a pause
       lastHud.current = state.clock.elapsedTime;
       g.setPlayer({ x: p.x, z: p.z, yaw: yaw.current, heading: model.current?.rotation.y ?? 0 });
     }

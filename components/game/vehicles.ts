@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { world } from "@/lib/content";
+import { floorY } from "./layout";
 
 /**
  * A drivable car: where its model is, where its wheels sit, and how it drives.
@@ -41,14 +42,14 @@ type Measured = { wheels: [number, number, number][]; radius: number; half: [num
 
 type Handling = Omit<CarSpec, "id" | "name" | "file" | "node" | "wheelNodes" | "wheels" | "radius" | "half" | "boxY" | "seat" | "paint">;
 
-function car(id: string, name: string, m: Measured, h: Handling): CarSpec {
+function car(id: string, name: string, m: Measured, h: Handling, file = "/models/cars.glb"): CarSpec {
   // Chassis box: from just above the hubs to below the roof line (the cabin is narrower than the body).
   const bottom = m.radius + 0.08;
   const top = m.height * 0.8;
   return {
     id,
     name,
-    file: "/models/cars.glb",
+    file,
     node: `car_${id}`,
     wheelNodes: ["FL", "FR", "RL", "RR"].map((k) => `${id}_Wheel_${k}`),
     wheels: m.wheels,
@@ -106,13 +107,98 @@ export const SPECS: Record<string, CarSpec> = {
   ),
 };
 
+// Made by blender/rides.py, which sets these measurements.
+const RIDES = "/models/rides.glb";
+const four = (track: number, front: number, rear: number, r: number): Measured["wheels"] => [[track, r, front], [-track, r, front], [track, r, rear], [-track, r, rear]];
+Object.assign(SPECS, {
+  // A family 4x4: tall, sure-footed, all four wheels driven.
+  moraine: car(
+    "moraine",
+    "Moraine 4x4",
+    { wheels: four(0.8, 1.42, -1.38, 0.37), radius: 0.37, half: [0.95, 0.72, 2.34], height: 1.8, seat: [0.4, 0.2, -0.02] },
+    { mass: 1900, torque: 430, peakRpm: 3200, redline: 5600, gears: [3.6, 2.1, 1.45, 1.1, 0.86], final: 3.5, drive: "awd", grip: 1.3, maxSteer: 0.58 },
+    RIDES,
+  ),
+  // A working pickup, light at the back when there's nothing in the bed.
+  stockman: car(
+    "stockman",
+    "Stockman pickup",
+    { wheels: four(0.8, 1.72, -1.62, 0.39), radius: 0.39, half: [0.96, 0.75, 2.7], height: 1.83, seat: [0.4, 0.26, 0.02] },
+    { mass: 1800, torque: 460, peakRpm: 3000, redline: 5200, gears: [3.4, 2.0, 1.35, 1.0], final: 3.5, drive: "rwd", grip: 1.2, maxSteer: 0.56 },
+    RIDES,
+  ),
+  // The delivery van that is always in a hurry.
+  tern: car(
+    "tern",
+    "Tern van",
+    { wheels: four(0.84, 1.72, -1.55, 0.35), radius: 0.35, half: [0.99, 1.0, 2.62], height: 2.36, seat: [0.45, 0.34, 0.75] },
+    { mass: 1900, torque: 350, peakRpm: 2800, redline: 4800, gears: [3.9, 2.2, 1.4, 1.0, 0.8], final: 3.9, drive: "fwd", grip: 1.15, maxSteer: 0.6 },
+    RIDES,
+  ),
+  // A box truck: slow to start, slower to stop.
+  dray: car(
+    "dray",
+    "Dray box truck",
+    { wheels: four(0.93, 2.35, -1.95, 0.44), radius: 0.44, half: [1.12, 1.3, 3.35], height: 3.0, seat: [0.5, 0.68, 2.12] },
+    { mass: 4500, torque: 900, peakRpm: 2200, redline: 3600, gears: [5.2, 3.0, 1.9, 1.35, 1.0], final: 4.6, drive: "rwd", grip: 1.0, maxSteer: 0.6 },
+    RIDES,
+  ),
+  // The city bus. Mind the corners.
+  citybus: car(
+    "citybus",
+    "City bus",
+    { wheels: four(1.06, 3.35, -2.75, 0.48), radius: 0.48, half: [1.25, 1.35, 5.2], height: 3.0, seat: [0.7, 0.53, 3.87] },
+    { mass: 9000, torque: 1700, peakRpm: 1900, redline: 3000, gears: [4.6, 2.7, 1.7, 1.2, 0.9], final: 5.4, drive: "rwd", grip: 0.95, maxSteer: 0.66 },
+    RIDES,
+  ),
+} satisfies Record<string, CarSpec>);
+
 export const CAR_IDS = Object.keys(SPECS);
 
-/** One parked, drivable car in the world. */
+/* ---------- Two wheels ---------- */
+
+/** Bicycles, scooters and motorcycles (Bikes.tsx). Points are [x, y, z] in the bike's own space, which faces +z. */
+export type BikeSpec = {
+  id: string;
+  name: string;
+  /** Node in rides.glb; its parts are `<id>_Steer`, `<id>_Wheel_F`, `<id>_Wheel_R` and, on a bicycle, `<id>_Crank`. */
+  node: string;
+  radius: number;
+  wheelbase: number;
+  /** Half length and handlebar height, for its collider. */
+  long: number;
+  /** Where the rider's hips go, their left hand and their left foot (on a bicycle the pedal, measured from the cranks). */
+  hips: [number, number, number];
+  hand: [number, number, number];
+  foot: [number, number, number];
+  /** How far the rider leans forward, radians. */
+  stoop: number;
+  /** m/s, and with the boost key held. */
+  top: number;
+  sprint: number;
+  accel: number;
+  brake: number;
+  /** The furthest it leans into a corner, radians. */
+  lean: number;
+  /** Pitch of the engine's note against a car's; 0 for no engine. */
+  engine: number;
+  paint: string;
+};
+const bike = (b: Omit<BikeSpec, "node" | "paint">): BikeSpec => ({ ...b, node: `ride_${b.id}`, paint: `Paint_${b.id}` });
+export const BIKES: Record<string, BikeSpec> = {
+  // A town bicycle with a basket. You'd be surprised how quick it is downhill.
+  bicycle: bike({ id: "bicycle", name: "Town bicycle", radius: 0.345, wheelbase: 1.06, long: 0.85, hips: [0, 1.02, -0.27], hand: [0.29, 1.05, 0.215], foot: [0.12, 0.02, 0.165], stoop: 0.2, top: 7, sprint: 10.5, accel: 2.6, brake: 7, lean: 0.5, engine: 0 }),
+  pico: bike({ id: "pico", name: "Pico 125 scooter", radius: 0.225, wheelbase: 1.26, long: 0.9, hips: [0, 0.87, -0.32], hand: [0.29, 1.02, 0.325], foot: [0.12, 0.31, 0.22], stoop: 0.06, top: 21, sprint: 26, accel: 4.6, brake: 8, lean: 0.62, engine: 1.7 }),
+  wren: bike({ id: "wren", name: "Wren 650 motorcycle", radius: 0.315, wheelbase: 1.46, long: 1.08, hips: [0, 0.95, -0.3], hand: [0.34, 1.12, 0.355], foot: [0.2, 0.37, -0.1], stoop: 0.36, top: 44, sprint: 56, accel: 9.5, brake: 10.5, lean: 0.82, engine: 1.25 }),
+};
+export const BIKE_IDS = Object.keys(BIKES);
+
+/** One parked, drivable car or bike in the world. */
 export type ParkedCar = { id: string; spec: string; color: string; x: number; z: number; heading: number };
 
 export const TAXI = "#e9b10f";
-const SITE_CARS = ["doutrive", "lasley", "canyon", "bokaroo", "kiri", "phoenix"];
+const SITE_CARS = ["doutrive", "moraine", "canyon", "stockman", "kiri", "bokaroo", "lasley", "tern", "phoenix", "moraine"];
+const SITE_BIKES = ["bicycle", "wren", "pico"];
 export const PAINTS = ["#b01e23", "#1d4f91", "#e8e4dc", "#16181c", "#2f6b3a", "#d98e1c", "#5b6670", "#6a2c70", "#c9b28a", "#0f7c8c"];
 
 /**
@@ -134,7 +220,24 @@ export const PARKED: ParkedCar[] = [
       heading: 0,
     };
   }),
+  // A bike to take from every other site, and by the front path at home.
+  { id: "home-bicycle", spec: "bicycle", color: "#1f6f63", x: 3.4, z: 14.6, heading: 0.5 },
+  { id: "home-wren", spec: "wren", color: "#17345c", x: 11.4, z: 14.4, heading: 0.12 },
+  ...world.pois.filter((_, i) => i % 2 === 0).map((p, i) => ({ id: `bike-${p.id}`, spec: SITE_BIKES[i % 3], color: PAINTS[(i * 3 + 1) % PAINTS.length], x: p.position[0] - 12.4, z: p.position[2] + 16.8, heading: 0.35 })),
+  // Out on the island, where you'd be glad of one: the pier, the park gate, the marina, the farm, the docks, the lighthouse.
+  { id: "pier-bicycle", spec: "bicycle", color: "#b0482f", x: 21.4, z: 175.2, heading: 1.2 },
+  { id: "pier-pico", spec: "pico", color: "#d8c9a4", x: 32.2, z: 175.4, heading: -1.1 },
+  { id: "park-bicycle", spec: "bicycle", color: "#2d4f8f", x: -27.2, z: -206.6, heading: 0.6 },
+  { id: "park-bicycle-2", spec: "bicycle", color: "#c9a227", x: -21, z: -82.2, heading: -0.5 },
+  { id: "marina-pico", spec: "pico", color: "#7fa8a0", x: 221.6, z: 24, heading: 2.6 },
+  { id: "farm-stockman", spec: "stockman", color: "#7d8a6a", x: -247, z: 104, heading: 0.9 },
+  { id: "dock-dray", spec: "dray", color: "#2a5d8c", x: 239, z: -121, heading: 0 },
+  { id: "dock-bus", spec: "citybus", color: "#d9dbd6", x: 251, z: -74, heading: Math.PI },
+  { id: "light-moraine", spec: "moraine", color: "#7a2f22", x: 277.4, z: 200, heading: -2.2 },
 ];
+
+/** Where a parked one stands: on whatever the ground is there. */
+export const parkY = (c: ParkedCar) => floorY(c.x, c.z);
 
 /** Live driving state, read by the HUD, the camera and the sound every frame (not React state). */
 export const drive = {
@@ -158,6 +261,15 @@ export const drive = {
   yaw: 0,
   /** The driven car's model, as drawn this frame; the driver is pinned to it. */
   model: null as THREE.Object3D | null,
+  /** On a bike: where the rider's hips, hands and feet go this frame (see Human's `ride`). */
+  rider: null as RidePose | null,
+};
+/** Points a rider holds on to: each is a place in some part of the bike, so hands turn with the bars. Left one first. */
+export type RidePose = {
+  hips: { node: THREE.Object3D; at: THREE.Vector3 };
+  hands: { node: THREE.Object3D; at: THREE.Vector3 }[];
+  feet: { node: THREE.Object3D; at: THREE.Vector3 }[];
+  stoop: number;
 };
 export const CAM_NAMES = ["Chase", "Far chase", "Hood", "Bumper"];
 
@@ -178,5 +290,11 @@ export const carTouch = { steer: 0, gas: 0, brake: 0, handbrake: false, boost: f
 /** The spec of the car being driven (the first car's when on foot). */
 export function currentSpec(): CarSpec {
   const car = PARKED.find((c) => c.id === drive.id);
-  return SPECS[car?.spec ?? CAR_IDS[0]];
+  return SPECS[car?.spec ?? CAR_IDS[0]] ?? SPECS[CAR_IDS[0]];
 }
+/** The bike with this parked id, or null if it is a car (or nothing). */
+export const bikeOf = (id: string | null): BikeSpec | null => BIKES[PARKED.find((c) => c.id === id)?.spec ?? ""] ?? null;
+/** The bike being ridden, or null in a car or on foot. */
+export const currentBike = () => bikeOf(drive.id);
+/** What the prompt calls a parked one. */
+export const nameOf = (id: string) => bikeOf(id)?.name ?? SPECS[PARKED.find((c) => c.id === id)?.spec ?? ""]?.name ?? "";

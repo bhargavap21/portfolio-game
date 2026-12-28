@@ -1,6 +1,6 @@
 import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
-import { CAPE, MARINA, WATER, cover, fbm, groundY, nearRoad, pathGap, zoneOf } from "./layout";
+import { CAPE, MARINA, PIER, WATER, cover, fbm, groundY, nearRoad, pathGap, zoneOf } from "./layout";
 import type { ChunkData } from "./City";
 import type { Placement, PropName } from "./Props";
 
@@ -94,7 +94,7 @@ export function wildData(cx: number, cz: number): ChunkData {
       const x = ox - 20 + k * 9.6 + (r() - 0.5) * 3;
       const z = 178.6 + (r() - 0.5) * 2.5;
       const s = 0.85 + r() * 0.4;
-      if (cz === 4 && zone !== "c" && clear(x, z, 0.5, cx, cz)) tree(x, z, s, "Palm");
+      if (cz === 4 && zone !== "c" && Math.abs(x - PIER.x) > 5 && clear(x, z, 0.5, cx, cz)) tree(x, z, s, "Palm");
     }
   }
   if (zone === "B") {

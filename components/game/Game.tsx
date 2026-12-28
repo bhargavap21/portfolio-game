@@ -188,7 +188,7 @@ export default function Game() {
               <ContactBooth />
               <Cars />
               <Pois />
-              <Traffic />
+              <Traffic count={budget.traffic} />
               <Pedestrians count={budget.crowd} />
               <Player />
             </Physics>

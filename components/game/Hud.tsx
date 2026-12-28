@@ -10,7 +10,8 @@ import DriveHud from "./DriveHud";
 import Tour, { startTour } from "./Tour";
 import credits from "./credits.json";
 import StreetMap, { doorOf, siteNo } from "./StreetMap";
-import { CHUNK } from "./shared";
+import { bikeOf, nameOf } from "./vehicles";
+import { ISLAND } from "./islandChart";
 import { cycleWeather, skipTime } from "./atmosphere";
 
 /** A key cap: the letter in mono, drawn as an outline. */
@@ -198,13 +199,13 @@ export const SHORTCUTS: [string, string][] = [
   ["Space", "Jump"],
   ["Mouse / ← →", "Look around"],
   ["E", "Read at a reception desk, open a door, or talk to someone nearby"],
-  ["M", "City map, click a site to travel there"],
+  ["M", "Island map: click a site or a place to travel there"],
   ["J", "Journal: every site, visited or not"],
   ["R", "Read the resume"],
   ["C", "Camera: close or wide"],
   ["T", "Fast-forward to dawn, midday, sunset or night (a day lasts 24 minutes)"],
   ["Y", "Weather: clear, cloudy, overcast, rain, storm, fog, or auto"],
-  ["F", "Get in or out of a car (driving keys show while you drive)"],
+  ["F", "Get in a car or on a bike, and off again (its keys show while you drive)"],
   ["I", "Credits: where every asset comes from"],
   ["H", "This help"],
   ["Esc", "Close, or pause"],
@@ -319,10 +320,9 @@ function Journal() {
 function BigMap() {
   const p = useGame((s) => s.player);
   const visited = useGame((s) => s.visited);
-  const span = 4 * CHUNK + 24; // the whole city: every site with a block to spare
   return (
-    <Overlay title="City map" wide>
-      <StreetMap className="bigmap" cx={0} cz={0} span={span} px={600} player={p} visited={visited} full label="City map" />
+    <Overlay title="Island map" wide>
+      <StreetMap className="bigmap" cx={ISLAND.x} cz={ISLAND.z} span={ISLAND.span} px={680} player={p} visited={visited} full label="Island map" />
       <div className="map-legend">
         <span>
           <i className="lg-site" /> Site, unread
@@ -333,7 +333,7 @@ function BigMap() {
         <span>
           <i className="lg-you" /> You
         </span>
-        <span className="map-legend-note">Click a site or Home to travel there. North is up.</span>
+        <span className="map-legend-note">Click a site, a place or Home to travel there. North is up.</span>
       </div>
     </Overlay>
   );
@@ -345,7 +345,7 @@ function Pause() {
     { label: "Continue", k: "Esc", act: () => set(null) },
     { label: "Read the resume", k: "R", act: () => useGame.getState().open("resume") },
     { label: "Guided tour", act: startTour },
-    { label: "City map", k: "M", act: () => set("map") },
+    { label: "Island map", k: "M", act: () => set("map") },
     { label: "Journal", k: "J", act: () => set("journal") },
     { label: "Controls", k: "H", act: () => set("help") },
     { label: "Credits", k: "I", act: () => set("credits") },
@@ -423,7 +423,7 @@ export default function Hud() {
       {tour && <Tour />}
       {!driving && nearCar && !nearby && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="F" /> to drive
+          Press <Key k="F" /> to {bikeOf(nearCar) ? "ride" : "drive"} the <b>{nameOf(nearCar)}</b>
         </div>
       )}
       <DriveHud />

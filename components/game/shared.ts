@@ -12,7 +12,18 @@ export const live = {
   t: 0,
   /** Ground speed in m/s, for people who notice you running at them. */
   speed: 0,
+  /** A camera held still for playtest screenshots (window.__fly): [x, y, z, tx, ty, tz]. */
+  fly: null as number[] | null,
 };
+
+/** Hold the camera where the playtest asked, if it did. */
+export function heldCamera(camera: THREE.Camera) {
+  const f = live.fly;
+  if (!f) return false;
+  camera.position.set(f[0], f[1], f[2]);
+  camera.lookAt(f[3], f[4], f[5]);
+  return true;
+}
 
 /**
  * Moving things people should get out of the way of: a car being driven, for now. Whatever moves
@@ -24,6 +35,12 @@ export const threats = new Map<string, Threat>();
 
 /** Where each pedestrian is right now, written by Pedestrians every frame; read by Player to find who is near. */
 export const crowd: { x: number; z: number; on: boolean }[] = [];
+
+/** Traffic on the move, written by Traffic every frame: people look before they step off the kerb. */
+export const movers: { x: number; z: number; vx: number; vz: number; on: boolean }[] = [];
+
+/** Cars and bikes standing about, by id, wherever they were left: centre, heading, half width and half length. */
+export const standing = new Map<string, { x: number; y: number; z: number; yaw: number; hw: number; hl: number }>();
 
 /** Touch joysticks write here; Player reads it like the keyboard. */
 export const touch = {
@@ -118,7 +135,8 @@ export const budget = {
   dpr: (MOBILE ? [1, 1.25] : [1, 1.75]) as [number, number],
   shadowSize: MOBILE ? 1024 : 2048,
   viewRadiusCut: MOBILE ? 1 : 0,
-  crowd: MOBILE ? 12 : 28,
+  crowd: MOBILE ? 12 : 30,
+  traffic: MOBILE ? 11 : 24,
   realLights: MOBILE ? 2 : 6,
   /** Raindrops drawn around the camera in a downpour. */
   rain: MOBILE ? 2500 : 8000,

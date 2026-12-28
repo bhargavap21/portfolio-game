@@ -9,6 +9,7 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks, residentialChunks } from "./shared";
 import { bridgeY, bridgeZ, isUrban, roadX, roadZ, zoneOf, type Zone } from "./layout";
+import { signalled } from "./roads";
 import { wildData, type TreeKind } from "./wilds";
 import Landscape, { WildChunk, WildFloor, setLoaded, streetSides, useTerrainMaterials } from "./Terrain";
 import Trees from "./Trees";
@@ -189,7 +190,11 @@ export function chunkData(cx: number, cz: number): ChunkData {
   // One manhole in this chunk's +x road.
   put("Manhole", { x: ox + CHUNK / 2 + (r() - 0.5) * 4, z: oz + (r() - 0.5) * (BLOCK - 6), rot: r() * 6.28, y: 0.005 });
   put("Hydrant", { x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: Math.PI / 2 });
-  put("TrafficLight", { x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
+  // Lights at each corner for the traffic coming up to it: one kind for each axis, as they take turns.
+  if (signalled(cx, cz)) put("TrafficLight", { x: ox + edge, z: oz + edge, rot: 0 });
+  if (signalled(cx - 1, cz - 1)) put("TrafficLight", { x: ox - edge, z: oz - edge, rot: Math.PI });
+  if (signalled(cx - 1, cz)) put("TrafficLightX", { x: ox - edge, z: oz + edge, rot: -Math.PI / 2 });
+  if (signalled(cx, cz - 1)) put("TrafficLightX", { x: ox + edge, z: oz - edge, rot: Math.PI / 2 });
 
   // Facades: air conditioners, fire escapes, shutters, lamps, and rubbish at the foot of the wall.
   // The two walls that face the street get shops on most buildings, from their own random stream so the
@@ -563,7 +568,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
           {(data.props.StreetLamp ?? []).map((p, i) => (
             <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, 2.9, p.z]} />
           ))}
-          {(data.props.TrafficLight ?? []).map((p, i) => (
+          {[...(data.props.TrafficLight ?? []), ...(data.props.TrafficLightX ?? [])].map((p, i) => (
             <CuboidCollider key={`tl${i}`} args={[0.14, 2.6, 0.14]} position={[p.x, 2.6, p.z]} />
           ))}
           {(Object.keys(data.props) as PropName[])

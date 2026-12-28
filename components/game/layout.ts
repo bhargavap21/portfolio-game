@@ -48,6 +48,16 @@ export const DISTRICTS: Partial<Record<Zone, string>> = {
   D: "Downtown", M: "Midtown", O: "Old Town", R: "Homesteads", H: "Harbour", P: "Meadow Park", V: "Riverside", B: "South Beach", "^": "North Hills", c: "Lake Country", L: "Lake Country", "~": "The Sound", g: "Old Town",
 };
 
+/** Places worth a trip that aren't sites: named on the city map, and a click takes you there. */
+export const PLACES: { name: string; x: number; z: number; /** Which way you arrive facing (0 = looking south). */ yaw: number }[] = [
+  { name: "South Beach", x: 26.5, z: 178, yaw: Math.PI },
+  { name: "Meadow Park", x: -24, z: -205, yaw: Math.PI },
+  { name: "The lake", x: -262, z: 60, yaw: Math.PI / 2 },
+  { name: "North Hills", x: -160, z: -318, yaw: Math.PI },
+  { name: "The marina", x: 221.5, z: 30, yaw: -Math.PI / 2 },
+  { name: "Lighthouse", x: 274, z: 199, yaw: -Math.PI / 2 },
+];
+
 /** Every chunk on the map, for things built once for the whole city. */
 export const ALL_CHUNKS: [number, number][] = [];
 for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) ALL_CHUNKS.push([i, j]);
@@ -382,6 +392,11 @@ export function floorY(x: number, z: number) {
   for (const b of BRIDGES) if (Math.abs(x - b.x) < b.len / 2 + 0.5 && Math.abs(z - b.z) < 6) return bridgeY(x);
   const r = nearRoad(x, z);
   const g = groundY(x, z);
+  // The pavement across the street from the last block.
+  const [px, pz] = [CHUNK / 2 - Math.abs(x - cx * CHUNK), CHUNK / 2 - Math.abs(z - cz * CHUNK)];
+  const byX = px < 6.1 && roadX(x > cx * CHUNK ? cx : cx - 1, cz);
+  const byZ = pz < 6.1 && roadZ(cx, z > cz * CHUNK ? cz : cz - 1);
+  if ((byX || byZ) && !(r && r.gap < 0)) return (byX && px < 3.5) || (byZ && pz < 3.5) ? Math.max(g, 0) : Math.max(g, 0.08);
   return r && r.gap < 0.6 ? Math.max(r.y, g) : g;
 }
 /** Bridges arch a little: 0 at the banks, this high in the middle. */

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useGame } from "@/lib/store";
-import { CAM_NAMES, carTouch, currentSpec, drive } from "./vehicles";
+import { CAM_NAMES, bikeOf, carTouch, currentSpec, drive } from "./vehicles";
 import { exitCar } from "./Cars";
 
 /**
@@ -10,6 +10,8 @@ import { exitCar } from "./Cars";
  */
 export default function DriveHud() {
   const driving = useGame((s) => s.driving);
+  const bike = bikeOf(driving);
+  const pedals = bike?.engine === 0; // a bicycle has no engine to read
   const speed = useRef<HTMLSpanElement>(null);
   const unit = useRef<HTMLSpanElement>(null);
   const gear = useRef<HTMLSpanElement>(null);
@@ -21,7 +23,8 @@ export default function DriveHud() {
   useEffect(() => {
     if (!driving) return;
     let raf = 0;
-    const spec = currentSpec();
+    const two = bikeOf(driving);
+    const spec = two ? { name: two.name, redline: 9000 } : currentSpec();
     const tick = () => {
       const kmh = Math.abs(drive.speed) * 3.6;
       if (speed.current) speed.current.textContent = String(Math.round(kmh));
@@ -37,7 +40,7 @@ export default function DriveHud() {
         boost.current.classList.toggle("on", drive.boosting);
       }
       if (status.current)
-        status.current.textContent = `${spec.name} · ${drive.auto ? "Auto" : "Manual"} · ${CAM_NAMES[drive.cam]} · Lights ${drive.lights ? "on" : "off"}${drive.handbrake ? " · Handbrake" : ""}`;
+        status.current.textContent = `${spec.name}${two ? "" : drive.auto ? " · Auto" : " · Manual"} · ${two && drive.cam > 1 ? "Rider" : CAM_NAMES[drive.cam]} · Lights ${drive.lights ? "on" : "off"}${drive.handbrake ? (two ? " · Skidding" : " · Handbrake") : ""}`;
       if (drift.current) drift.current.style.opacity = drive.drifting ? "1" : "0";
       raf = requestAnimationFrame(tick);
     };
@@ -48,24 +51,30 @@ export default function DriveHud() {
   if (!driving) return null;
   return (
     <>
-      <div className="dash">
+      <div className={`dash ${pedals ? "dash-pedals" : ""}`}>
         <div className="dash-speed">
           <span ref={speed}>0</span>
           <small ref={unit}>km/h</small>
         </div>
-        <div className="dash-gear">
-          <span ref={gear}>N</span>
-        </div>
-        <div className="dash-bars">
-          <div className="dash-bar">
-            <div ref={revs} className="dash-revs" />
-            <i className="dash-redline" />
+        {!pedals && (
+          <div className="dash-gear">
+            <span ref={gear}>N</span>
           </div>
-          <label>RPM</label>
+        )}
+        <div className="dash-bars">
+          {!pedals && (
+            <>
+              <div className="dash-bar">
+                <div ref={revs} className="dash-revs" />
+                <i className="dash-redline" />
+              </div>
+              <label>RPM</label>
+            </>
+          )}
           <div className="dash-bar">
             <div ref={boost} className="dash-boost" />
           </div>
-          <label>Boost</label>
+          <label>{pedals ? "Legs" : "Boost"}</label>
         </div>
         <div ref={status} className="dash-status" />
       </div>
@@ -74,18 +83,26 @@ export default function DriveHud() {
       </div>
       <div className="drive-help">
         <span className="key">W</span>
-        <span className="key">S</span> gas / brake · <span className="key">A</span>
-        <span className="key">D</span> steer · <span className="key">Space</span> handbrake · <span className="key">Shift</span> boost ·{" "}
-        <span className="key">C</span> camera · <span className="key">L</span> lights · <span className="key">G</span> horn ·{" "}
-        <span className="key">V</span> look back · <span className="key">X</span> auto/manual · <span className="key">Q</span>
-        <span className="key">E</span> gears · <span className="key">R</span> reset · <span className="key">F</span> get out
+        <span className="key">S</span> {pedals ? "pedal" : "gas"} / brake · <span className="key">A</span>
+        <span className="key">D</span> steer · <span className="key">Space</span> {bike ? "skid" : "handbrake"} · <span className="key">Shift</span>{" "}
+        {pedals ? "sprint" : "boost"} · <span className="key">C</span> camera · <span className="key">L</span> lights · <span className="key">G</span>{" "}
+        {pedals ? "bell" : "horn"} · <span className="key">V</span> look back ·{" "}
+        {!bike && (
+          <>
+            <span className="key">X</span> auto/manual · <span className="key">Q</span>
+            <span className="key">E</span> gears ·{" "}
+          </>
+        )}
+        <span className="key">R</span> reset · <span className="key">F</span> get {bike ? "off" : "out"}
       </div>
     </>
   );
 }
 
-/** Phone controls in a car: the stick steers, pedals and buttons on the right. */
+/** Phone controls in a car or on a bike: the stick steers, pedals and buttons on the right. */
 export function TouchDrive() {
+  const bike = bikeOf(useGame((s) => s.driving));
+  const pedals = bike?.engine === 0;
   const hold = (k: "gas" | "brake" | "handbrake" | "boost", v: boolean) => () => {
     if (k === "gas" || k === "brake") carTouch[k] = v ? 1 : 0;
     else carTouch[k] = v;
@@ -104,10 +121,10 @@ export function TouchDrive() {
   return (
     <div className="touch-drive">
       <div className="touch-pedals">
-        {btn("Boost", "boost")}
-        {btn("Drift", "handbrake")}
+        {btn(pedals ? "Sprint" : "Boost", "boost")}
+        {btn(bike ? "Skid" : "Drift", "handbrake")}
         {btn("Brake", "brake", "pedal")}
-        {btn("Gas", "gas", "pedal primary")}
+        {btn(pedals ? "Pedal" : "Gas", "gas", "pedal primary")}
       </div>
       <div className="touch-drive-top">
         <button className="touch-btn" onClick={() => (drive.cam = (drive.cam + 1) % 4)}>
