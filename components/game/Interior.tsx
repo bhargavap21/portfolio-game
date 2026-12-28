@@ -448,8 +448,9 @@ const FRAME = new THREE.MeshStandardMaterial({ color: "#1c1b19", roughness: 0.4,
 
 function WallPlane({ p }: { p: Plane }) {
   const mat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: p.tex, roughness: 0.55, emissive: "#ffffff", emissiveMap: p.tex, emissiveIntensity: p.glow ?? 0.18 }),
-    [p.tex, p.glow],
+    // The room's lamps are bright enough to burn a white sheet out, words and all: paper takes little of them.
+    () => new THREE.MeshStandardMaterial({ map: p.tex, color: p.paper ? "#4a4a4a" : "#ffffff", roughness: p.paper ? 1 : 0.55, emissive: "#ffffff", emissiveMap: p.tex, emissiveIntensity: p.glow ?? 0.18 }),
+    [p.tex, p.glow, p.paper],
   );
   useEffect(
     () => () => {
@@ -653,7 +654,9 @@ function Keyboard({ color, x, z, look, apart }: { color: string; x: number; z: n
 // ---------- seats ----------
 
 /** Chairs, armchairs, stools and sofas you (and passers-by) can sit on, in world coordinates. */
-const SEATS: Partial<Record<Name, number[]>> = { TaskChair: [0], Armchair: [0], LoungeChair: [0], SchoolChair: [0], Stool: [0], Sofa: [-0.45, 0.45] };
+const SEATS: Partial<Record<Name, number[]>> = { TaskChair: [0], Armchair: [0], LoungeChair: [0], SchoolChair: [0], Stool: [0], BarStool: [0], Wheelchair: [0], Sofa: [-0.45, 0.45] };
+/** Seats higher than a chair's 0.43 m: how high they are. Your feet are on the rung. */
+const HIGH: Partial<Record<Name, number>> = { BarStool: 0.7, Stool: 0.88 };
 function useSeats(poi: Poi, kit: RoomKit) {
   useEffect(() => {
     const [px, , pz] = poi.position;
@@ -662,7 +665,9 @@ function useSeats(poi: Poi, kit: RoomKit) {
       (kit.props[name] ?? []).forEach((pl, i) => {
         const c = Math.cos(pl.rot);
         const s = Math.sin(pl.rot);
-        spots.forEach((lx, k) => out.push({ id: `room:${poi.id}:${name}:${i}:${k}`, x: px + pl.x + lx * c, y: FLOOR_Y, z: pz + pl.z - lx * s, yaw: pl.rot }));
+        const high = HIGH[name];
+        const lift = high && high * (pl.s ?? 1) - 0.43;
+        spots.forEach((lx, k) => out.push({ id: `room:${poi.id}:${name}:${i}:${k}`, x: px + pl.x + lx * c, y: FLOOR_Y, z: pz + pl.z - lx * s, yaw: pl.rot, lift }));
       });
     }
     const owner = `room:${poi.id}`;

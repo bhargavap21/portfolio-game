@@ -5,10 +5,10 @@ import { CHUNK, chunkOf, live } from "./shared";
 
 /**
  * Places a person can sit. `yaw` is the way a seated person faces (0 = +z), `y` the floor under
- * the seat. Street and plaza benches come from the city's own layout; anything else (an
+ * the seat, `lift` how much higher than a chair it is (a bar stool, a bed). Street and plaza benches come from the city's own layout; anything else (an
  * interior's chairs) registers its seats here, and the player and the crowd can use them.
  */
-export type Seat = { id: string; x: number; y: number; z: number; yaw: number };
+export type Seat = { id: string; x: number; y: number; z: number; yaw: number; lift?: number };
 
 const registered = new Map<string, Seat[]>();
 export function registerSeats(owner: string, seats: Seat[]) {
@@ -66,9 +66,9 @@ export function seatsNear(x: number, z: number, r: number): Seat[] {
     .map((e) => e.s);
 }
 
-/** The free seat nearest to the player within reach, if any. */
-export function freeSeatNear(x: number, z: number, r: number): Seat | null {
-  return seatsNear(x, z, r).find((s) => !occupied.has(s.id)) ?? null;
+/** The free seats within reach of someone standing at `y` (their feet), nearest first: none from another floor. */
+export function freeSeatsNear(x: number, y: number, z: number, r: number): Seat[] {
+  return seatsNear(x, z, r).filter((s) => !occupied.has(s.id) && Math.abs(s.y - y) < 1.4);
 }
 
 /** The player's sitting state; Player.tsx acts on a request at its next frame. */

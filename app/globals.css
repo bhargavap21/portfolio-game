@@ -163,8 +163,12 @@ a:hover { text-decoration-color: var(--amber); }
 .hud-links .hud-resume:hover { background: #fff; }
 .hud-links .key { margin-right: 0; }
 
+.hud-prompts {
+  position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
 .hud-prompt {
-  position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); white-space: nowrap;
+  white-space: nowrap;
   background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--amber);
   padding: 10px 16px; font-size: .92rem; max-width: calc(100vw - 32px);
 }
@@ -350,7 +354,7 @@ a:hover { text-decoration-color: var(--amber); }
 .is-touch .hud-links > a, .is-touch .hud-links .tod { display: none; }
 
 /* Guided tour: a caption card over the building, with one bar per stop. */
-.on-tour > .hud-prompt, .on-tour > .hud-help, .on-tour > .minimap, .on-tour > .hud-visited, .on-tour .tod { display: none; }
+.on-tour > .hud-prompts, .on-tour > .hud-help, .on-tour > .minimap, .on-tour > .hud-visited, .on-tour .tod { display: none; }
 .tour {
   position: absolute; left: 22px; bottom: 22px; width: min(560px, calc(100vw - 44px)); padding: 14px 22px 18px;
   background: var(--panel); border: 1px solid var(--rule); border-top: 3px solid var(--amber);

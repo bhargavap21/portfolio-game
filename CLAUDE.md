@@ -49,6 +49,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Neighborhood.tsx` | Neighbour houses, driveways and hedges on the residential blocks round the house |
 | `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
+| `components/game/interact.ts`, `seats.ts` | `actionFor`: the one thing E, the touch button and the prompt do right now; the places you can sit (`lift` for stools and beds) |
 | `components/game/LandmarkEntrance.tsx`, `CampusPassage.tsx` | Glazing, stone base and cornice round each landmark; the covered walk beside the campus hall and its gate |
 | `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
 | `components/game/RoadMarkings.tsx` | Road paint and crossings |
@@ -79,6 +80,9 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
   New per-frame code needs nothing extra; new timers or `setInterval`s must check the store.
 - **Pointer-lock spikes.** Browsers emit one enormous `movementX` now and then. `Player` drops them; keep
   that guard when touching mouse look, or the camera flips and WASD "teleports" the player.
+- **One prompt, one action.** What E does is decided only in `interact.ts`; `Player` picks the nearest thing in
+  sight. Don't add a second check in `Hud`, `Game` or `TouchControls`, or they drift apart (E once opened a page
+  while the screen said "stand up"). Test with a walking key held: people press E on the move.
 - **Skinned meshes** need `SkeletonUtils.clone` (a plain clone shares the skeleton) and
   `frustumCulled = false`. Bone names are prefix-stripped by `blender/people.py` so any clip fits any body.
 - **Mesh compression moves a prop's size and height into its node transform** (positions are stored in -1..1).

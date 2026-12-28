@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { profile, resolveRef, world } from "@/lib/content";
-import { useShopping } from "./buildings/shopping";
+import { useAction } from "./interact";
 import { useGame } from "@/lib/store";
 import { READ_TIME, TOUR_TIME } from "@/lib/tour";
 import Resume from "@/components/Resume";
@@ -383,10 +383,8 @@ function Pause() {
 }
 
 export default function Hud() {
-  const shopping = useShopping((s) => s.shop !== null);
+  const action = useAction();
   const started = useGame((s) => s.started);
-  const nearby = useGame((s) => s.nearby);
-  const nearNpc = useGame((s) => s.nearNpc);
   const talking = useGame((s) => s.talk != null && s.talk.npc === s.nearNpc);
   const openRef = useGame((s) => s.openRef);
   const visited = useGame((s) => s.visited);
@@ -395,8 +393,6 @@ export default function Hud() {
   const weather = useGame((s) => s.weather);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
-  const nearSeat = useGame((s) => s.nearSeat);
-  const seated = useGame((s) => s.seated);
   const tour = useGame((s) => s.tour !== null);
   const total = world.pois.length;
   const seen = visited.filter((v) => v !== "home" && v !== "contact" && v !== "closet").length;
@@ -429,48 +425,22 @@ export default function Hud() {
         </button>
       </nav>
       {tour && <Tour />}
-      {!driving && nearCar && !nearby && !openRef && !overlay && (
-        <div className="hud-prompt" role="status">
-          <Press k="F" /> to {bikeOf(nearCar) ? "ride" : "drive"} the <b>{nameOf(nearCar)}</b>
-        </div>
-      )}
-      <DriveHud />
-      {!driving && nearby && !openRef && !overlay && !shopping && (
-        <div className="hud-prompt" role="status">
-          {nearby.action === "door" ? (
-            <>
-              <Press k="E" /> to open or shut <b>{nearby.title}</b>
-            </>
-          ) : nearby.action === "shop" ? (
-            <>
-              <Press k="E" /> to buy something at <b>{nearby.title}</b>
-            </>
-          ) : nearby.ref === "wardrobe" ? (
-            <>
-              <Press k="E" /> to open <b>{nearby.title}</b> and change outfit
-            </>
-          ) : (
-            <>
-              <Press k="E" /> to read <b>{nearby.title}</b>
-            </>
+      {/* One under the other when there are two: a car's F and whatever E does. */}
+      {!openRef && !overlay && (
+        <div className="hud-prompts">
+          {action && !(talking && action.button === "Talk") && (
+            <div className="hud-prompt" role="status">
+              <Press k="E" /> {action.does} {action.name && <b>{action.name}</b>} {action.then}
+            </div>
+          )}
+          {!driving && nearCar && (
+            <div className="hud-prompt" role="status">
+              <Press k="F" /> to {bikeOf(nearCar) ? "ride" : "drive"} the <b>{nameOf(nearCar)}</b>
+            </div>
           )}
         </div>
       )}
-      {!driving && !nearby && nearNpc != null && !talking && !openRef && !overlay && (
-        <div className="hud-prompt" role="status">
-          <Press k="E" /> to talk
-        </div>
-      )}
-      {!driving && !nearby && nearNpc == null && nearSeat && !seated && !openRef && !overlay && (
-        <div className="hud-prompt" role="status">
-          <Press k="E" /> to sit
-        </div>
-      )}
-      {seated && !openRef && !overlay && (
-        <div className="hud-prompt" role="status">
-          <Press k="E" /> or move to stand up
-        </div>
-      )}
+      <DriveHud />
       <div className="hud-help" hidden={!!driving}>
         <span>
           <Key k="WASD" /> move

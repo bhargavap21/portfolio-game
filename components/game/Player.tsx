@@ -7,13 +7,14 @@ import { CapsuleCollider, RigidBody, useAfterPhysicsStep, useRapier, type Rapier
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { currentBike, currentSpec, drive } from "./vehicles";
-import { freeSeatNear, occupied, sitting } from "./seats";
+import { freeSeatsNear, occupied, sitting, type Seat } from "./seats";
 import { CHUNK, CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, heldCamera, interactables, live, touch } from "./shared";
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
 import { EDGE, WATER, floorY, groundY, isUrban } from "./layout";
 import { roomAt, seesStreet, showStreet } from "./sites";
 import { shopRoomAt } from "./buildings/rooms";
+import { useShopping } from "./buildings/shopping";
 import { leaveTour, tourCamera } from "./tourCamera";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import { LANDING } from "./jumpMotion";
@@ -86,6 +87,10 @@ export default function Player() {
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
+  // You sat down or opened a shop's menu with a walking key still down: it does nothing until you let go,
+  // or it would get you straight up again.
+  const letGo = useRef(false);
+  const wasShopping = useRef(false);
   /** In the air since a jump or a drop, for how long, and how much of the landing is left. */
   const air = useRef({ up: false, time: 0, landing: 0 });
   /** Ground speed after collisions, so legs stop when a wall stops you. */
@@ -156,10 +161,31 @@ export default function Player() {
       lockPointer(el);
     };
     const onUp = () => (dragging = false);
+    // A page or a menu lets go of the mouse. When it closes, take it back, or looking round is dead until you click.
+    const busy = () => {
+      const s = useGame.getState();
+      return s.openRef !== null || s.overlay !== null || s.wardrobe || useShopping.getState().shop !== null;
+    };
+    let had = false;
+    let locked = false;
+    const onLock = () => {
+      const now = document.pointerLockElement === el;
+      had = now || (locked && busy());
+      locked = now;
+    };
+    const onChange = () => {
+      if (!had || locked || busy()) return;
+      had = false;
+      lockPointer(el);
+    };
+    document.addEventListener("pointerlockchange", onLock);
+    const offs = [useGame.subscribe(onChange), useShopping.subscribe(onChange)];
     el.addEventListener("mousedown", onDown);
     window.addEventListener("mouseup", onUp);
     window.addEventListener("mousemove", onMove);
     return () => {
+      document.removeEventListener("pointerlockchange", onLock);
+      offs.forEach((off) => off());
       el.removeEventListener("mousedown", onDown);
       window.removeEventListener("mouseup", onUp);
       window.removeEventListener("mousemove", onMove);
@@ -169,6 +195,52 @@ export default function Player() {
   const head = new THREE.Vector3();
   const want = new THREE.Vector3();
   const dir = new THREE.Vector3();
+
+  /** Out of the seat at once, for when something else moves you: travel, or getting into a car. */
+  const dropSeat = (b: RapierRigidBody) => {
+    if (!sitting.seat) return;
+    occupied.delete(sitting.seat.id);
+    sitting.seat = null;
+    sitting.rising = 0;
+    slide.current = { x: 0, z: 0 };
+    model.current?.position.set(0, -0.9, 0);
+    b.setEnabled(true);
+    human.current?.release(0.1);
+    useGame.getState().setSeated(false);
+  };
+
+  /** Nothing solid at head height between you and (x, z): what is behind a wall is out of reach. */
+  const inSight = (p: { x: number; y: number; z: number }, x: number, z: number) => {
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d < 0.5) return true;
+    const ray = new rapier.Ray({ x: p.x, y: p.y + 0.65, z: p.z }, { x: (x - p.x) / d, y: 0, z: (z - p.z) / d });
+    return !physics.castRay(ray, d - 0.1, true, rapier.QueryFilterFlags.ONLY_FIXED);
+  };
+
+  /**
+   * Where to stand on getting up: the nearest clear floor, in front if there is room. Most seats face a
+   * desk or a table, and set down inside one the physics pushes you out through its top.
+   */
+  const standAt = (seat: Seat, step: number) => {
+    const y = seat.y + 0.95;
+    const body = new rapier.Capsule(0.5, 0.42);
+    const level = { x: 0, y: 0, z: 0, w: 1 };
+    let best = { x: seat.x + Math.sin(seat.yaw) * step, z: seat.z + Math.cos(seat.yaw) * step };
+    let least = Infinity;
+    for (let r = 0.8; r < 2; r += 0.15)
+      for (let k = -12; k <= 12; k++) {
+        const cost = r + Math.abs(k) * 0.05;
+        if (cost >= least) continue;
+        const a = seat.yaw + (k * Math.PI) / 12;
+        const at = { x: seat.x + Math.sin(a) * r, y, z: seat.z + Math.cos(a) * r };
+        if (physics.intersectionWithShape(at, level, body)) continue;
+        if (!inSight({ x: seat.x, y, z: seat.z }, at.x, at.z)) continue;
+        if (!physics.castRay(new rapier.Ray(at, { x: 0, y: -1, z: 0 }), 1.4, true)) continue; // no floor
+        best = at;
+        least = cost;
+      }
+    return best;
+  };
 
   useFrame((state, dt) => {
     const b = body.current;
@@ -180,16 +252,7 @@ export default function Player() {
     const canMove = started && !openRef && !overlay && !wardrobe && !tour;
     const placed = !!teleport;
     if (teleport) {
-      if (sitting.seat) {
-        occupied.delete(sitting.seat.id);
-        sitting.seat = null;
-        sitting.rising = 0;
-        slide.current = { x: 0, z: 0 };
-        model.current?.position.set(0, -0.9, 0);
-        b.setEnabled(true);
-        human.current?.release(0.1);
-        useGame.getState().setSeated(false);
-      }
+      dropSeat(b);
       b.setTranslation({ x: teleport.x, y: teleport.y ?? 2, z: teleport.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
       drift.current = { x: 0, z: 0 };
@@ -204,6 +267,7 @@ export default function Player() {
     if (inCar) {
       if (!wasDriving.current) {
         wasDriving.current = true;
+        dropSeat(b);
         b.setEnabled(false);
         const { half } = currentSpec();
         ride.current = currentBike() ? { id: inCar, w: 0.4, l: 1.1 } : { id: inCar, w: half[0], l: half[2] };
@@ -259,6 +323,12 @@ export default function Player() {
       persp.updateProjectionMatrix();
     }
 
+    const pushing = keys.forward || keys.back || keys.left || keys.right || keys.jump || (touch.active && Math.hypot(touch.mx, touch.my) > 0.3);
+    const shopping = useShopping.getState().shop !== null;
+    if (shopping && !wasShopping.current) letGo.current = true;
+    wasShopping.current = shopping;
+    if (!pushing) letGo.current = false;
+
     // Sitting down on a bench or chair: the capsule steps out of the world, the body sits on the seat.
     const g0 = useGame.getState();
     if (sitting.request) {
@@ -269,8 +339,9 @@ export default function Player() {
         sitting.seat = seat;
         sitting.since = live.t;
         sitting.stand = false;
+        letGo.current = pushing;
         b.setEnabled(false);
-        b.setTranslation({ x: seat.x, y: seat.y + 0.9, z: seat.z }, true);
+        b.setTranslation({ x: seat.x, y: seat.y + (seat.lift ?? 0) + 0.9, z: seat.z }, true);
         b.setLinvel({ x: 0, y: 0, z: 0 }, true);
         facing.current = seat.yaw;
         if (model.current) model.current.rotation.y = seat.yaw;
@@ -282,7 +353,7 @@ export default function Player() {
     }
     const seat = sitting.seat;
     if (seat) {
-      const wantsUp = sitting.stand || (canMove && live.t - sitting.since > 0.5 && (keys.forward || keys.back || keys.left || keys.right || keys.jump || (touch.active && Math.hypot(touch.mx, touch.my) > 0.3)));
+      const wantsUp = sitting.stand || (canMove && live.t - sitting.since > 0.5 && pushing && !letGo.current);
       if (wantsUp && !sitting.rising) {
         // Stand up: the clip steps off the seat, then the capsule takes over where it ends.
         sitting.stand = false;
@@ -294,10 +365,10 @@ export default function Player() {
         sitting.rising = 0;
         occupied.delete(seat.id);
         const step = seatStep("StandUp");
-        const clear = Math.max(step, 0.8);
+        const to = standAt(seat, step);
         b.setEnabled(true);
-        b.setTranslation({ x: seat.x + Math.sin(seat.yaw) * clear, y: seat.y + 1.0, z: seat.z + Math.cos(seat.yaw) * clear }, true);
-        if (step) slide.current = { x: -Math.sin(seat.yaw) * (clear - step), z: -Math.cos(seat.yaw) * (clear - step) };
+        b.setTranslation({ x: to.x, y: seat.y + 0.95, z: to.z }, true);
+        if (step) slide.current = { x: seat.x + Math.sin(seat.yaw) * step - to.x, z: seat.z + Math.cos(seat.yaw) * step - to.z };
         b.setLinvel({ x: 0, y: 0, z: 0 }, true);
         human.current?.release(0.01);
         g0.setSeated(false);
@@ -325,7 +396,7 @@ export default function Player() {
     let ix = 0;
     let iz = 0;
     let analog = 1;
-    if (canMove && !seated) {
+    if (canMove && !seated && !letGo.current) {
       ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       iz = (keys.back ? 1 : 0) - (keys.forward ? 1 : 0);
       if (touch.active && !ix && !iz) {
@@ -502,46 +573,26 @@ export default function Player() {
     live.room = room && "id" in room ? room.id : null;
     showStreet(!!tour || seesStreet(camera));
 
-    // Nearest thing to interact with.
-    let best = null as (typeof interactables)[number] | null;
-    let bestD = INTERACT_RADIUS;
-    for (const it of interactables) {
-      if (it.y !== undefined && Math.abs(p.y - 0.9 - it.y) > 1.4) continue; // another floor
-      const d = Math.hypot(it.x - p.x, it.z - p.z);
-      if (d < bestD) {
-        bestD = d;
-        best = it;
-      }
+    // The nearest thing E could be for: something to read, open or buy, a free seat, or someone to talk to.
+    // Whatever is behind a wall is skipped, and from a seat there is only getting up.
+    type Near = { d: number; x: number; z: number; it?: (typeof interactables)[number]; seat?: string; npc?: number };
+    const inReach: Near[] = [];
+    if (!seated && !wardrobe) {
+      const feet = p.y - 0.9;
+      const add = (x: number, z: number, r: number, what: Partial<Near>) => {
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (d < r) inReach.push({ d, x, z, ...what });
+      };
+      for (const it of interactables) if (it.y === undefined || Math.abs(feet - it.y) < 1.4) add(it.x, it.z, INTERACT_RADIUS, { it });
+      crowd.forEach((c, i) => c.on && add(c.x, c.z, TALK_RADIUS, { npc: i }));
+      if (human.current?.has("Sit")) for (const s of freeSeatsNear(p.x, feet, p.z, SIT_RADIUS)) add(s.x, s.z, SIT_RADIUS, { seat: s.id });
+      inReach.sort((a, b) => a.d - b.d);
     }
-    // At a table you sit down, even with the till in reach; once seated, the same key stands you up.
-    if (best?.action === "shop") {
-      const chair = seated ? null : freeSeatNear(p.x, p.z, SIT_RADIUS);
-      if (seated || (chair && Math.hypot(chair.x - p.x, chair.z - p.z) < bestD)) best = null;
-    }
+    // A shut door is itself the wall in the way.
+    const near = inReach.find((n) => n.it?.action === "door" || inSight(p, n.x, n.z));
     const g = useGame.getState();
-    if (g.nearby?.id !== best?.id) g.setNearby(best);
-    // Otherwise, the nearest pedestrian you could talk to.
-    let npc: number | null = null;
-    if (!best) {
-      let nd = TALK_RADIUS;
-      crowd.forEach((c, i) => {
-        const d = c.on ? Math.hypot(c.x - p.x, c.z - p.z) : Infinity;
-        if (d < nd) {
-          nd = d;
-          npc = i;
-        }
-      });
-    }
-    // A free seat in reach, when it's nearer than anyone to talk to.
-    let seatId: string | null = null;
-    if (!best && !seated && human.current?.has("Sit")) {
-      const near = freeSeatNear(p.x, p.z, SIT_RADIUS);
-      const npcD = npc != null ? Math.hypot(crowd[npc].x - p.x, crowd[npc].z - p.z) : Infinity;
-      if (near && Math.hypot(near.x - p.x, near.z - p.z) < npcD) {
-        seatId = near.id;
-        npc = null;
-      }
-    }
+    const [it, npc, seatId] = [near?.it ?? null, near?.npc ?? null, near?.seat ?? null];
+    if (g.nearby !== it) g.setNearby(it);
     if (g.nearSeat !== seatId) g.setNearSeat(seatId);
     if (g.nearNpc !== npc) g.setNearNpc(npc);
 

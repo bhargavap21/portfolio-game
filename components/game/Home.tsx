@@ -9,9 +9,10 @@ import { useGame } from "@/lib/store";
 import { CLOSET, DESK, cameraSkip, live } from "./shared";
 import { drive } from "./vehicles";
 import Marker from "./Marker";
+import { registerSeats, unregisterSeats } from "./seats";
 import { useSurface } from "./City";
 import { registerLamp } from "./Lighting";
-import { GARAGE_DOOR, GROUND, H, STAIR_ANGLE, STAIR_BLOCKS, STAIR_RUN, UPPER, UPSTAIRS_Y, inGarage, inHouse, type Box } from "./house";
+import { GARAGE_DOOR, GROUND, H, SEATS, STAIR_ANGLE, STAIR_BLOCKS, STAIR_RUN, UPPER, UPSTAIRS_Y, inGarage, inHouse, type Box } from "./house";
 
 export const HOME_GLB = "/models/home.glb";
 
@@ -90,6 +91,10 @@ export default function Home() {
   const lastT = useRef(0);
 
   useEffect(() => () => void cameraSkip.clear(), []);
+  useEffect(() => {
+    registerSeats("home", SEATS.map(([id, x, y, z, yaw, lift]) => ({ id: `home:${id}`, x, y, z, yaw, lift })));
+    return () => unregisterSeats("home");
+  }, []);
 
   useFrame(({ camera }) => {
     const dt = Math.min(0.1, Math.max(0, live.t - lastT.current));
