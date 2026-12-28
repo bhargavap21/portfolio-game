@@ -6,11 +6,14 @@ import { chunkData } from "./City";
 import { BLOCK, CHUNK, interactables } from "./shared";
 import { entranceOf, poiById } from "./sites";
 import { H } from "./house";
+import { ALL_CHUNKS, BRIDGES, COUNTRY_ROADS, PATHS, PIER, PLACES, isUrban, roadX, roadZ } from "./layout";
+import { CHART, islandChart } from "./islandChart";
 
 /**
- * The city drawn as a street atlas, from the same seeded layout City.tsx builds: asphalt, kerbed blocks,
- * every building's footprint, parks, lane lines, the house and the numbered sites. The SVG works in
- * metres (its viewBox is the area shown), so the minimap and the city map are one drawing at two scales.
+ * The island drawn as a street atlas, from the same layout the game builds: the lie of the land underneath
+ * (islandChart.ts), then streets, bridges and country roads, kerbed blocks with every building's footprint,
+ * the house and the numbered sites. The SVG works in metres (its viewBox is the area shown), so the minimap
+ * and the city map are one drawing at two scales.
  */
 
 /** Site numbers, in the order world.json lists them: the same number on the map, the journal and a panel. */
@@ -34,6 +37,8 @@ const C = {
   ink: "#0f0f0e",
   dim: "#8a867b",
   amber: "#e0a43a",
+  sea: "#132128",
+  path: "#7d745c",
 };
 
 /** Avenues run north-south, streets east-west; the map names both so a route can be read off it. */
@@ -64,6 +69,117 @@ const Chunk = memo(function Chunk({ cx, cz }: { cx: number; cz: number }) {
   );
 });
 
+/** Every street as one straight run: from the first junction it meets to the last. */
+type Run = { axis: "x" | "z"; at: number; from: number; to: number };
+const RUNS: Run[] = [];
+for (const axis of ["x", "z"] as const) {
+  for (let line = -9; line <= 8; line++) {
+    let start: number | null = null;
+    for (let k = -9; k <= 9; k++) {
+      const on = k < 9 && (axis === "x" ? roadX(line, k) : roadZ(k, line));
+      if (on && start === null) start = k;
+      if (!on && start !== null) {
+        RUNS.push({ axis, at: (line + 0.5) * CHUNK, from: (start - 0.5) * CHUNK - 5, to: (k - 0.5) * CHUNK + 5 });
+        start = null;
+      }
+    }
+  }
+}
+/** Each avenue and street is named once, at the end of its longest run. */
+const NAMED = RUNS.filter((r) => r.to - r.from > 3 * CHUNK && !RUNS.some((o) => o !== r && o.axis === r.axis && o.at === r.at && o.to - o.from > r.to - r.from));
+const line = (pts: { x: number; z: number }[], closed = false) => pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.z.toFixed(1)}`).join("") + (closed ? "Z" : "");
+const COUNTRY = COUNTRY_ROADS.map((r) => ({ d: line(r.points.filter((_, i, a) => i % 3 === 0 || i === a.length - 1)), w: 2 * r.half }));
+const WALKS = PATHS.map((p) => line(p.points.filter((_, i, a) => i % 3 === 0 || i === a.length - 1), p.closed));
+
+/** Everything that never changes, drawn once. */
+const Ground = memo(function Ground({ full }: { full: boolean }) {
+  return (
+    <>
+      <image href={islandChart()} x={CHART.x} y={CHART.z} width={CHART.size} height={CHART.size} preserveAspectRatio="none" />
+      <g fill="none" stroke={C.path} strokeWidth={2.2}>
+        {WALKS.map((d, i) => (
+          <path key={i} d={d} />
+        ))}
+      </g>
+      <g fill="none" stroke={C.asphalt} strokeLinecap="round" strokeLinejoin="round">
+        {COUNTRY.map((r, i) => (
+          <path key={i} d={r.d} strokeWidth={r.w + (full ? 1.5 : 0)} />
+        ))}
+      </g>
+      <g fill={C.asphalt}>
+        {RUNS.map((r, i) => (r.axis === "x" ? <rect key={i} x={r.at - 5} y={r.from} width={10} height={r.to - r.from} /> : <rect key={i} x={r.from} y={r.at - 5} width={r.to - r.from} height={10} />))}
+        {BRIDGES.map((b) => (
+          <g key={b.j}>
+            <rect x={b.x - CHUNK / 2 - 1} y={b.z - 5} width={CHUNK + 2} height={10} />
+            <path d={`M${b.x - b.len / 2} ${b.z - 5.4} h${b.len} M${b.x - b.len / 2} ${b.z + 5.4} h${b.len}`} stroke={C.dim} strokeWidth={1} />
+          </g>
+        ))}
+        <path d={`M${PIER.x - PIER.half} ${PIER.z0} V${PIER.z1} H${PIER.x - 7.5} v10 h15 v-10 H${PIER.x + PIER.half} V${PIER.z0} Z`} fill={C.path} />
+      </g>
+      {ALL_CHUNKS.filter(([i, j]) => isUrban(i, j)).map(([i, j]) => (
+        <Chunk key={`${i},${j}`} cx={i} cz={j} />
+      ))}
+      {/* Centre lines. */}
+      <g stroke={C.lane} strokeWidth={0.5} strokeDasharray="3 3" fill="none">
+        {RUNS.map((r, i) => (r.axis === "x" ? <line key={i} x1={r.at} x2={r.at} y1={r.from} y2={r.to} /> : <line key={i} y1={r.at} y2={r.at} x1={r.from} x2={r.to} />))}
+        {COUNTRY.map((r, i) => (
+          <path key={`c${i}`} d={r.d} />
+        ))}
+      </g>
+    </>
+  );
+});
+
+/* Site names on the city map: over or under the marker, on one line or two, whichever way fewest write over each other. */
+type NamePlace = { above: boolean; lines: string[] };
+let names: Map<string, NamePlace> | null = null;
+
+/** A name split at the space (or the bracket) nearest its middle. */
+function halves(title: string) {
+  const cuts = [...title].flatMap((c, i) => (c === " " ? [i] : []));
+  const bracket = title.indexOf(" (");
+  const cut = bracket > 0 ? bracket : cuts.sort((a, b) => Math.abs(a - title.length / 2) - Math.abs(b - title.length / 2))[0];
+  return cut === undefined ? [title] : [title.slice(0, cut), title.slice(cut + 1)];
+}
+
+/** `m` is metres per screen pixel; the sizes below are in pixels, matching how the names are drawn. */
+function placeNames(m: number) {
+  if (names) return names;
+  type Box = [x: number, y: number, halfW: number, halfH: number];
+  const over = (a: Box, b: Box) => Math.max(0, a[2] + b[2] - Math.abs(a[0] - b[0])) * Math.max(0, a[3] + b[3] - Math.abs(a[1] - b[1]));
+  const at = (x: number, z: number) => [x / m, z / m];
+  const fixed: Box[] = [
+    ...world.pois.map((p): Box => [...(at(p.position[0], p.position[2]) as [number, number]), 12, 12]),
+    ...PLACES.map((p): Box => [p.x / m, p.z / m + 6, p.name.length * 3.2 + 2, 12]),
+    [0, 6, 16, 18],
+  ];
+  const options = world.pois.map((p) => {
+    const [x, y] = at(p.position[0], p.position[2]);
+    const one = [p.title];
+    const two = halves(p.title);
+    return [one, two].flatMap((lines, i) =>
+      [false, true].map((above) => {
+        const box: Box = [x, y + (above ? -1 : 1) * (19 + (lines.length - 1) * 6), Math.max(...lines.map((l) => l.length)) * 3.2 + 2, lines.length * 6];
+        // All else equal: one line, underneath.
+        return { above, lines, box, cost: fixed.reduce((sum, f) => sum + over(box, f), 0) + i * 4 + (above ? 2 : 0) };
+      }),
+    );
+  });
+  // Take turns moving to the best place given where the others are, until nobody moves.
+  const pick = options.map(() => 0);
+  for (let pass = 0, moved = true; moved && pass < 20; pass++) {
+    moved = false;
+    options.forEach((o, i) => {
+      const cost = (k: number) => o[k].cost + options.reduce((sum, other, j) => (j === i ? sum : sum + over(o[k].box, other[pick[j]].box)), 0);
+      const best = o.map((_, k) => k).reduce((a, b) => (cost(b) < cost(a) ? b : a), pick[i]);
+      if (best !== pick[i]) moved = true;
+      pick[i] = best;
+    });
+  }
+  names = new Map(world.pois.map((p, i) => [p.id, options[i][pick[i]]]));
+  return names;
+}
+
 type Props = {
   /** Centre of the view, in world metres. */
   cx: number;
@@ -82,17 +198,6 @@ type Props = {
 
 export default function StreetMap({ cx, cz, span, px, player, visited, full = false, className, label }: Props) {
   const m = (2 * span) / px; // metres per screen pixel
-  const k0x = Math.floor((cx - span) / CHUNK) - 1;
-  const k1x = Math.ceil((cx + span) / CHUNK) + 1;
-  const k0z = Math.floor((cz - span) / CHUNK) - 1;
-  const k1z = Math.ceil((cz + span) / CHUNK) + 1;
-  const chunks: [number, number][] = [];
-  for (let i = k0x; i <= k1x; i++) for (let j = k0z; j <= k1z; j++) chunks.push([i, j]);
-  const roadsX: number[] = [];
-  for (let i = k0x; i < k1x; i++) roadsX.push((i + 0.5) * CHUNK);
-  const roadsZ: number[] = [];
-  for (let j = k0z; j < k1z; j++) roadsZ.push((j + 0.5) * CHUNK);
-
   // Sites outside the view sit on its edge, so the way to them is still shown.
   const pin = (x: number, z: number) => {
     const edge = span - 9 * m;
@@ -104,36 +209,39 @@ export default function StreetMap({ cx, cz, span, px, player, visited, full = fa
   const travel = (x: number, z: number) => full && useGame.getState().travel(x, z);
   const font = (size: number) => ({ fontSize: size * m });
 
-  return (
+  const marks = (
     <svg className={className} viewBox={`${cx - span} ${cz - span} ${2 * span} ${2 * span}`} role="img" aria-label={label}>
-      <rect x={cx - span} y={cz - span} width={2 * span} height={2 * span} fill={C.asphalt} />
-      {chunks.map(([i, j]) => (
-        <Chunk key={`${i},${j}`} cx={i} cz={j} />
-      ))}
-      {/* Centre lines on every road. */}
-      <g stroke={C.lane} strokeWidth={0.5} strokeDasharray="3 3">
-        {roadsX.map((x) => (
-          <line key={`x${x}`} x1={x} x2={x} y1={cz - span} y2={cz + span} />
-        ))}
-        {roadsZ.map((z) => (
-          <line key={`z${z}`} y1={z} y2={z} x1={cx - span} x2={cx + span} />
-        ))}
-      </g>
+      {full && <rect x={cx - span} y={cz - span} width={2 * span} height={2 * span} fill={C.sea} />}
+      {full && <Ground full />}
 
       {full && (
-        <g className="map-street" style={font(10)}>
-          {roadsX.map((x, i) => (
-            <text key={x} transform={`translate(${x + 1.6 * m} ${cz - span + 14 * m}) rotate(90)`}>
-              {avenueName(k0x + i)}
-            </text>
-          ))}
-          {roadsZ.map((z, j) => (
-            <text key={z} x={cx - span + 8 * m} y={z - 2.5 * m}>
-              {streetName(k0z + j)}
-            </text>
-          ))}
+        <g className="map-street" style={font(8)}>
+          {NAMED.map((r) =>
+            r.axis === "x" ? (
+              <text key={`x${r.at}`} transform={`translate(${r.at + 1.4 * m} ${r.from - 4 * m}) rotate(-90)`}>
+                {avenueName(Math.floor(r.at / CHUNK))}
+              </text>
+            ) : (
+              <text key={`z${r.at}`} x={r.to + 4 * m} y={r.at + 2.6 * m}>
+                {streetName(Math.floor(r.at / CHUNK))}
+              </text>
+            ),
+          )}
         </g>
       )}
+      {full &&
+        PLACES.map((p) => {
+          const go = () => useGame.getState().travel(p.x, p.z, undefined, p.yaw);
+          return (
+            <g key={p.name} className="map-place" onClick={go} role="button" tabIndex={0} aria-label={`Travel to ${p.name}`} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && go()}>
+              <rect x={p.x - 34 * m} y={p.z - 7 * m} width={68 * m} height={26 * m} fill="transparent" />
+              <circle cx={p.x} cy={p.z} r={4.5 * m} fill={C.ink} stroke={C.bone} strokeWidth={1.4 * m} />
+              <text className="map-site-name" x={p.x} y={p.z + 16 * m} textAnchor="middle" style={font(10.5)}>
+                {p.name}
+              </text>
+            </g>
+          );
+        })}
 
       {/* The house. */}
       {(() => {
@@ -168,6 +276,7 @@ export default function StreetMap({ cx, cz, span, px, player, visited, full = fa
         const done = visited.includes(poi.id);
         const s = (full ? 10 : p.off ? 3.5 : 7.5) * m;
         const door = doorOf(poi.id);
+        const name = full ? placeNames(m).get(poi.id)! : null;
         const go = () => travel(door.x, door.z + 3);
         return (
           <g
@@ -193,11 +302,11 @@ export default function StreetMap({ cx, cz, span, px, player, visited, full = fa
                 {siteNo(poi.id)}
               </text>
             )}
-            {full && (
-              <text className="map-site-name" x={p.x} y={p.y + s + 13 * m} textAnchor="middle" style={font(11)}>
-                {poi.title}
+            {name?.lines.map((l, i) => (
+              <text key={l} className="map-site-name" x={p.x} y={name.above ? p.y - s - (5 + 12 * (name.lines.length - 1 - i)) * m : p.y + s + (13 + 12 * i) * m} textAnchor="middle" style={font(11)}>
+                {l}
               </text>
-            )}
+            ))}
           </g>
         );
       })}
@@ -207,5 +316,16 @@ export default function StreetMap({ cx, cz, span, px, player, visited, full = fa
         <path d="M0 -8 L6 6 L0 2.5 L-6 6 Z" fill={C.amber} stroke={C.ink} strokeWidth={1.5} strokeLinejoin="round" />
       </g>
     </svg>
+  );
+  if (full) return marks;
+  // The minimap moves with you many times a second: the ground is drawn once, on a sheet that slides under the marks.
+  const size = CHART.size / m;
+  return (
+    <div className="minimap-view" style={{ background: C.sea }}>
+      <svg className="minimap-ground" viewBox={`${CHART.x} ${CHART.z} ${CHART.size} ${CHART.size}`} aria-hidden style={{ width: size, height: size, transform: `translate(${(CHART.x - cx + span) / m}px, ${(CHART.z - cz + span) / m}px)` }}>
+        <Ground full={false} />
+      </svg>
+      {marks}
+    </div>
   );
 }

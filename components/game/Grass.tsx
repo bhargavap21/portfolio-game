@@ -7,6 +7,7 @@ import { BLOCK, CHUNK, chunkOf, live } from "./shared";
 import { FRONT_YARD, chunkData } from "./City";
 import { DRIVE } from "./Neighborhood";
 import { H } from "./house";
+import { WATER, cover, groundY, isUrban, nearRoad, pathGap } from "./layout";
 
 /**
  * Real blades of grass on the lawns near you. They're planted on a fixed grid in the world, so a tuft is
@@ -56,8 +57,18 @@ function holesIn(cx: number, cz: number): Rect[] {
 }
 
 const EDGE = (BLOCK - 1) / 2 - 0.08;
-function onLawn(x: number, z: number): boolean {
+/** Ground height under a tuft at (x, z), or null where no grass grows. */
+function lawnY(x: number, z: number): number | null {
   const [cx, cz] = chunkOf(x, z);
+  if (!isUrban(cx, cz)) {
+    const y = groundY(x, z);
+    if (y < WATER + 1 || Math.abs(y) < 0.03 || pathGap(x, z) < 1.7 || (nearRoad(x, z)?.gap ?? 9) < 1.2) return null;
+    const c = cover(x, z, y, 1);
+    return c.sand + c.soil + c.rock > 0.25 ? null : y;
+  }
+  return onLawn(cx, cz, x, z) ? 0.108 : null;
+}
+function onLawn(cx: number, cz: number, x: number, z: number): boolean {
   if (Math.abs(x - cx * CHUNK) > EDGE || Math.abs(z - cz * CHUNK) > EDGE) return false;
   if (!chunkData(cx, cz).park) return false;
   return !holesIn(cx, cz).some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
@@ -100,7 +111,7 @@ function tuft(): THREE.BufferGeometry {
 
 export default function Grass() {
   const at = useRef({ x: 1e9, z: 1e9 });
-  const { mesh, spots, uniforms } = useMemo(() => {
+  const { mesh, spots, ground, uniforms } = useMemo(() => {
     const uniforms = { uT: { value: 0 }, uMe: { value: new THREE.Vector3() }, uReach: { value: REACH } };
     const base = tuft();
     const g = new THREE.InstancedBufferGeometry();
@@ -110,13 +121,16 @@ export default function Grass() {
     const spots = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
     spots.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute("spot", spots);
+    const ground = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
+    ground.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("ground", ground);
     g.instanceCount = 0;
     const m = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uniforms);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", `#include <common>
-          attribute vec2 lean; attribute vec4 spot;
+          attribute vec2 lean; attribute vec4 spot; attribute float ground;
           uniform float uT, uReach; uniform vec3 uMe;
           varying vec2 vBlade;`)
         .replace("#include <begin_vertex>", `
@@ -131,11 +145,11 @@ export default function Grass() {
           flat2 += vec2(0.8, 0.5) * position.y * position.y * h * (gust * 0.35 + sin(uT * 5.0 + spot.w * 40.0) * 0.06);
           // Trodden down under your feet.
           vec2 away = spot.xy - uMe.xz;
-          float tread = (1.0 - smoothstep(0.15, 0.55, length(away))) * (1.0 - smoothstep(0.3, 0.8, uMe.y));
+          float tread = (1.0 - smoothstep(0.15, 0.55, length(away))) * (1.0 - smoothstep(0.3, 0.8, uMe.y - 0.9 - ground));
           flat2 += normalize(away + 1e-4) * tread * position.y * h * 0.9;
           transformed.y *= 1.0 - tread * 0.75;
           transformed.xz = flat2 + spot.xy;
-          transformed.y += 0.108;
+          transformed.y += ground;
           vBlade = vec2(position.y, spot.w);`);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec2 vBlade;")
@@ -149,7 +163,7 @@ export default function Grass() {
     const mesh = new THREE.Mesh(g, m);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
-    return { mesh, spots, uniforms };
+    return { mesh, spots, ground, uniforms };
   }, []);
   useEffect(() => () => {
     mesh.geometry.dispose();
@@ -175,7 +189,9 @@ export default function Grass() {
         const d = Math.hypot(px - x, pz - z);
         // Thinner with distance: far blades are smaller than a pixel anyway.
         if (d > REACH || hash(i + 9, j - 7) < (d - 5) / REACH) continue;
-        if (!onLawn(px, pz)) continue;
+        const y = lawnY(px, pz);
+        if (y === null) continue;
+        (ground.array as Float32Array)[k] = y;
         out[k * 4] = px;
         out[k * 4 + 1] = pz;
         out[k * 4 + 2] = 0.05 + hash(i - 3, j + 5) * 0.065;
@@ -185,7 +201,7 @@ export default function Grass() {
     }
     (mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = k;
     mesh.visible = k > 0;
-    spots.needsUpdate = true;
+    spots.needsUpdate = ground.needsUpdate = true;
   });
   return <primitive object={mesh} />;
 }

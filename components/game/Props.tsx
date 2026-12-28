@@ -2,20 +2,23 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
-
+import { useFrame } from "@react-three/fiber";
 import street from "./street-props.json";
+import wild from "./wild-props.json";
 import { registerFoliage, registerLamp } from "./Lighting";
+import { lightsAt } from "./roads";
+import { live } from "./shared";
 
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
-export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
+export type Placement = { x: number; z: number; rot: number; s?: number; y?: number; /** Street lamps: how far the light reaches on the ground, and whether that ground slopes. */ pool?: number; slope?: boolean };
 /** Procedural props (blender/props.py) and Poly Haven scans (blender/street_props.py). */
-export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | keyof typeof street;
-export const STREET = street as Record<string, { w: number; h: number; d: number; wall: boolean }>;
+export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | "TrafficLightX" | keyof typeof street | keyof typeof wild;
+export const STREET = { ...street, ...wild } as unknown as Record<string, { w: number; h: number; d: number; wall: boolean }>;
 /** Plants from blender/greens.py. */
 const GREENS = new Set(["TreeB", "Conifer", "Bush", "Flowers"]);
-const fileOf = (name: string) => (GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
+const fileOf = (name: string) => (name in wild ? "/models/wild.glb" : GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
-export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean };
+export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean; name: string };
 
 /**
  * Flatten a prop's node into its meshes, each with its transform relative to the prop's root.
@@ -96,7 +99,7 @@ export function partsOf(root: THREE.Object3D): Part[] {
         );
       };
     }
-    out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow });
+    out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow, name: `${o.name} ${material.name}` });
   });
   return out;
 }
@@ -129,12 +132,37 @@ export function PartInstances({ part, placements, shadow = true }: { part: Part;
   );
 }
 
+/* ---------- Traffic lights ---------- */
+
+/** The three lamps of each axis, lit in turn. */
+const lamps: { axis: "x" | "z"; shows: "go" | "amber" | "stop"; mat: THREE.MeshStandardMaterial }[] = [];
+const LAMP_COLORS = { stop: "#ff1a0c", amber: "#ff9a12", go: "#1dff6e" };
+function wireLights(axis: "x" | "z", parts: Part[]) {
+  for (const p of parts) {
+    const shows = /red/.test(p.name) ? "stop" : /amber/.test(p.name) ? "amber" : /green/.test(p.name) ? "go" : null;
+    if (!shows) continue;
+    // The model shows its lamps on the +z side; ours hang over the lane that comes from -z.
+    p.local = new THREE.Matrix4().makeTranslation(0, 0, -0.32).multiply(p.local);
+    const mat = p.material as THREE.MeshStandardMaterial;
+    mat.color.set("#141414");
+    mat.emissive.set(LAMP_COLORS[shows]);
+    lamps.push({ axis, shows, mat });
+  }
+}
+function TrafficLamps() {
+  useFrame(() => {
+    for (const l of lamps) l.mat.emissiveIntensity = lightsAt(l.axis, live.t) === l.shows ? 3 : 0.05;
+  });
+  return null;
+}
+
 /** Every placement of every prop in a handful of instanced draw calls. */
 export default function Props({ placements }: { placements: Partial<Record<PropName, Placement[]>> }) {
   const proc = useGLTF("/models/props.glb").scene;
   const scans = useGLTF("/models/street.glb").scene;
   const trees = useGLTF("/models/trees.glb").scene;
   const greens = useGLTF("/models/greens.glb").scene;
+  const wilds = useGLTF("/models/wild.glb").scene;
   // Every planter has flowers in it, level with the soil.
   const all = useMemo(
     () => (placements.Planter ? { ...placements, Flowers: placements.Planter.map((p) => ({ ...p, y: 0.11 + STREET.Planter.h * 0.86 * (p.s ?? 1) })) } : placements),
@@ -142,19 +170,21 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
   );
   const parts = useMemo(() => {
     const cache = new Map<string, Part[]>();
-    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees, "/models/greens.glb": greens };
+    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees, "/models/greens.glb": greens, "/models/wild.glb": wilds };
     return (name: string) => {
       if (!cache.has(name)) {
         const file = fileOf(name);
         // gltf-transform flattens trees.glb, so the whole file is the tree.
-        const node = file === "/models/trees.glb" ? files[file] : files[file].getObjectByName(name);
+        const node = file === "/models/trees.glb" ? files[file] : files[file].getObjectByName(name === "TrafficLightX" ? "TrafficLight" : name);
         cache.set(name, node ? partsOf(node) : []);
+        if (name.startsWith("TrafficLight")) wireLights(name === "TrafficLightX" ? "x" : "z", cache.get(name)!);
       }
       return cache.get(name)!;
     };
-  }, [proc, scans, trees, greens]);
+  }, [proc, scans, trees, greens, wilds]);
   return (
     <>
+      <TrafficLamps />
       {(Object.keys(all) as PropName[]).flatMap((name) => {
         const list = all[name]!;
         if (!list.length) return [];
@@ -167,3 +197,4 @@ useGLTF.preload("/models/props.glb");
 useGLTF.preload("/models/street.glb");
 useGLTF.preload("/models/trees.glb");
 useGLTF.preload("/models/greens.glb");
+useGLTF.preload("/models/wild.glb");

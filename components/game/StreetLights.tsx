@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { live } from "./shared";
 import { mood } from "./Lighting";
+import { groundY } from "./layout";
 import type { Placement } from "./Props";
 
 /** Where the bulb of blender/props.py's StreetLamp sits, in the lamp's own frame. */
@@ -31,7 +32,7 @@ function poolTexture() {
 export const bulbOf = (p: Placement) => {
   const c = Math.cos(p.rot);
   const s = Math.sin(p.rot);
-  return new THREE.Vector3(p.x + BULB.x * c + BULB.z * s, BULB.y, p.z - BULB.x * s + BULB.z * c);
+  return new THREE.Vector3(p.x + BULB.x * c + BULB.z * s, (p.y ?? 0) + BULB.y, p.z - BULB.x * s + BULB.z * c);
 };
 
 /**
@@ -60,16 +61,27 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
     const m = pools.current;
     if (!m) return;
     const o = new THREE.Object3D();
+    const flat = new THREE.Vector3(0, 0, 1);
+    const up = new THREE.Vector3();
     bulbs.forEach((b, i) => {
-      o.position.set(b.x, 0.16, b.z);
-      o.rotation.set(-Math.PI / 2, 0, 0);
-      o.scale.setScalar(POOL_R * 2);
+      const r = lamps[i].pool ?? POOL_R;
+      const foot = b.y - BULB.y;
+      let y = Math.max(foot, 0) + 0.1;
+      up.set(0, 1, 0);
+      if (lamps[i].slope) {
+        // On open ground the pool lies along the slope under the bulb.
+        y = groundY(b.x, b.z) + 0.12;
+        up.set(groundY(b.x - 2, b.z) - groundY(b.x + 2, b.z), 4, groundY(b.x, b.z - 2) - groundY(b.x, b.z + 2)).normalize();
+      }
+      o.position.set(b.x, Math.max(y, lamps[i].slope ? -9 : 0.16), b.z);
+      o.quaternion.setFromUnitVectors(flat, up);
+      o.scale.setScalar(r * 2);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     });
     m.count = bulbs.length;
     m.instanceMatrix.needsUpdate = true;
-  }, [bulbs]);
+  }, [bulbs, lamps]);
 
   let last = -1;
   useFrame(() => {
@@ -90,7 +102,7 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
       if (!l) return;
       const n = near[j];
       l.visible = !!n && k > 0.01;
-      if (n) l.position.copy(bulbs[n.i]).setY(BULB.y - 0.3);
+      if (n) l.position.copy(bulbs[n.i]).setY(bulbs[n.i].y - 0.3);
       l.intensity = k * 30;
     });
   });

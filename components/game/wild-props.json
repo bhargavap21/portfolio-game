@@ -1,0 +1,103 @@
+{
+ "Parasol": {
+  "w": 2.72,
+  "h": 2.42,
+  "d": 2.72,
+  "wall": false,
+  "tris": 60
+ },
+ "Sunbed": {
+  "w": 0.65,
+  "h": 0.9,
+  "d": 1.87,
+  "wall": false,
+  "tris": 108
+ },
+ "LifeHut": {
+  "w": 3.2,
+  "h": 5.6,
+  "d": 6.09,
+  "wall": false,
+  "tris": 340
+ },
+ "HayBale": {
+  "w": 1.27,
+  "h": 1.39,
+  "d": 1.43,
+  "wall": false,
+  "tris": 1236
+ },
+ "ContainerRed": {
+  "w": 6.09,
+  "h": 2.59,
+  "d": 2.44,
+  "wall": false,
+  "tris": 672
+ },
+ "ContainerBlue": {
+  "w": 6.09,
+  "h": 2.59,
+  "d": 2.44,
+  "wall": false,
+  "tris": 672
+ },
+ "ContainerGreen": {
+  "w": 6.09,
+  "h": 2.59,
+  "d": 2.44,
+  "wall": false,
+  "tris": 672
+ },
+ "Sailboat": {
+  "w": 2.78,
+  "h": 11.2,
+  "d": 8.42,
+  "wall": false,
+  "tris": 1301
+ },
+ "Motorboat": {
+  "w": 2.43,
+  "h": 1.5,
+  "d": 6.75,
+  "wall": false,
+  "tris": 955
+ },
+ "Barn": {
+  "w": 14.39,
+  "h": 9.9,
+  "d": 14.0,
+  "wall": false,
+  "tris": 2726
+ },
+ "Lighthouse": {
+  "w": 14.0,
+  "h": 20.6,
+  "d": 8.8,
+  "wall": false,
+  "tris": 2394
+ },
+ "BoulderA": {
+  "w": 1.26,
+  "h": 1.0,
+  "d": 1.79,
+  "wall": false,
+  "tris": 700,
+  "source": "boulder_01"
+ },
+ "BoulderB": {
+  "w": 2.03,
+  "h": 0.79,
+  "d": 1.11,
+  "wall": false,
+  "tris": 700,
+  "source": "namaqualand_boulder_05"
+ },
+ "Buoy": {
+  "w": 1.06,
+  "h": 1.85,
+  "d": 0.95,
+  "wall": false,
+  "tris": 2500,
+  "source": "ocean_buoy"
+ }
+}

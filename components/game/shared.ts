@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { world, resolveRef } from "@/lib/content";
 import type { Interactable } from "@/lib/store";
 import { deskPoint } from "./sites";
+import { ALL_CHUNKS, zoneOf } from "./layout";
 
 /** Live player state, written every frame by Player and read by anything that streams or reacts. */
 export const live = {
@@ -13,7 +14,18 @@ export const live = {
   room: null as string | null,
   /** Ground speed in m/s, for people who notice you running at them. */
   speed: 0,
+  /** A camera held still for playtest screenshots (window.__fly): [x, y, z, tx, ty, tz]. */
+  fly: null as number[] | null,
 };
+
+/** Hold the camera where the playtest asked, if it did. */
+export function heldCamera(camera: THREE.Camera) {
+  const f = live.fly;
+  if (!f) return false;
+  camera.position.set(f[0], f[1], f[2]);
+  camera.lookAt(f[3], f[4], f[5]);
+  return true;
+}
 
 /** Scenery outside the buildings: Player hides it while you are in a room and can't see the way out. */
 export const outdoors = new Set<{ visible: boolean }>();
@@ -28,6 +40,12 @@ export const threats = new Map<string, Threat>();
 
 /** Where each pedestrian is right now, written by Pedestrians every frame; read by Player to find who is near. */
 export const crowd: { x: number; z: number; on: boolean }[] = [];
+
+/** Traffic on the move, written by Traffic every frame: people look before they step off the kerb. */
+export const movers: { x: number; z: number; vx: number; vz: number; on: boolean }[] = [];
+
+/** Cars and bikes standing about, by id, wherever they were left: centre, heading, half width and half length. */
+export const standing = new Map<string, { x: number; y: number; z: number; yaw: number; hw: number; hl: number }>();
 
 /** Touch joysticks write here; Player reads it like the keyboard. */
 export const touch = {
@@ -95,9 +113,9 @@ export const interactables: Interactable[] = [
 export type DoorState = { want: boolean; open: number; auto: boolean };
 export const doors = new Map<string, DoorState>();
 
-/** The blocks round the house are a residential street: houses and yards, no towers. */
+/** Residential streets (the blocks round the house, and two more suburbs): houses and yards, no towers. */
 export const residentialChunks = new Set<string>(
-  [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${i},${j}`)).filter((k) => k !== "0,0" && !world.pois.some((p) => chunkOf(p.position[0], p.position[2]).join(",") === k)),
+  ALL_CHUNKS.filter(([i, j]) => zoneOf(i, j) === "R").map(([i, j]) => `${i},${j}`).filter((k) => k !== "0,0" && !world.pois.some((p) => chunkOf(p.position[0], p.position[2]).join(",") === k)),
 );
 
 /** Chunks that hold a hand-placed site keep a park instead of procedural buildings. */
@@ -122,7 +140,8 @@ export const budget = {
   dpr: (MOBILE ? [1, 1.25] : [1, 1.75]) as [number, number],
   shadowSize: MOBILE ? 1024 : 2048,
   viewRadiusCut: MOBILE ? 1 : 0,
-  crowd: MOBILE ? 12 : 28,
+  crowd: MOBILE ? 12 : 30,
+  traffic: MOBILE ? 11 : 24,
   realLights: MOBILE ? 2 : 6,
   /** Raindrops drawn around the camera in a downpour. */
   rain: MOBILE ? 2500 : 8000,
