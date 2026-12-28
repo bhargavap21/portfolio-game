@@ -82,6 +82,25 @@ export const lum = (hex: string) => {
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 };
 
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+/** Two paints you would call the same colour from across the road. */
+const samePaint = (a: string, b: string) => {
+  const [p, q] = [rgb(a), rgb(b)];
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.16;
+};
+/** Contrast between two colours, 1 to 21, as the accessibility guidelines measure it. */
+const contrast = (a: string, b: string) => {
+  const l = (hex: string) => rgb(hex).reduce((s, v, i) => s + (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i], 0.05);
+  return Math.max(l(a), l(b)) / Math.min(l(a), l(b));
+};
+const INKS = ["#f3ead6", "#e7c873", "#ffffff", "#23211f", "#3d1210", "#14232d"];
+/** Lettering that reads on a paint: any ink with enough contrast, or the best there is. */
+const inksFor = (paint: string) => {
+  const by = INKS.map((c) => ({ c, k: contrast(c, paint) })).sort((a, b) => b.k - a.k);
+  const good = by.filter((e) => e.k >= 5.5);
+  return (good.length ? good : by.slice(0, 1)).map((e) => e.c);
+};
+
 export function openStores(units: ShopUnit[], seed = 1): Store[] {
   const r = mulberry32(seed);
   const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)];
@@ -141,13 +160,12 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
       name = own ?? `${sur} ${pick(TRADES[trade].endings)}`.replace(" &", " &");
     }
     // Try a few looks and keep the one least like any other shop, near ones above all.
-    for (let k = 0; k < 40 && bestScore > 0; k++) {
+    for (let k = 0; k < 90 && bestScore > 0; k++) {
       const paint = pick(PAINTS);
       const sign = pick(SIGNS);
-      const dark = lum(paint) < 0.52;
       const brand: Brand = chain
         ? chainBrands.get(chain.name)!
-        : { name, tag: pick(TRADES[trade].tags), trade, chain: false, paint, second: pick(SECONDS.filter((c) => Math.abs(lum(c) - lum(paint)) > 0.25)), ink: dark ? pick(["#f3ead6", "#e7c873", "#ffffff"]) : pick(["#23211f", "#5b1f1c", "#1f3340"]), sign, font: Math.floor(r() * FONTS), ...dress(trade) };
+        : { name, tag: pick(TRADES[trade].tags), trade, chain: false, paint, second: pick(SECONDS.filter((c) => Math.abs(lum(c) - lum(paint)) > 0.25)), ink: pick(inksFor(paint)), sign, font: Math.floor(r() * FONTS), ...dress(trade) };
       const store: Store = {
         ...u,
         brand,
@@ -161,10 +179,14 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
       let score = 0;
       for (const o of out) {
         const same = alike(store, o);
-        if (o.brand.name === brand.name) score += o.front === store.front && o.layout === store.layout ? 20 : 0;
-        else if (same >= ALIKE) score += 10;
+        if (o.brand.name === brand.name) score += (o.front === store.front && o.size === store.size ? 20 : 0) + (o.layout === store.layout ? 2 : 0);
+        else {
+          if (same >= ALIKE) score += 10;
+          if (twins(store, o)) score += 10;
+          if (o.brand.trade === trade && samePaint(o.brand.paint, brand.paint)) score += 1;
+        }
         const d = dist(o, u);
-        if (d < 75) score += (o.brand.paint === brand.paint ? 6 : 0) + (o.front === store.front ? 1 : 0) + (o.brand.sign === brand.sign ? 1 : 0) + (d < 16 && o.awning === store.awning && o.awning !== "none" ? 1 : 0);
+        if (d < 75) score += (samePaint(o.brand.paint, brand.paint) ? 4 : 0) + (o.front === store.front ? 1 : 0) + (o.brand.sign === brand.sign ? 1 : 0) + (d < 16 && o.awning === store.awning && o.awning !== "none" ? 1 : 0);
       }
       if (score < bestScore) {
         bestScore = score;
@@ -183,6 +205,8 @@ export function alike(a: Store, b: Store) {
     +(a.front === b.front) + +(a.awning === b.awning) + +(a.door === b.door && a.size === b.size) + +(a.brand.trade === b.brand.trade && a.display === b.display && a.layout === b.layout)
   );
 }
+/** The three things you see first: what it sells, its colour and how the front is built. Share all three and nothing else helps. */
+export const twins = (a: Store, b: Store) => a.brand.trade === b.brand.trade && a.front === b.front && samePaint(a.brand.paint, b.brand.paint);
 /** Two shops sharing this many look like the same shop. */
 export const ALIKE = 5;
 
@@ -200,9 +224,10 @@ export function audit(stores: Store[]) {
         else {
           chains[a.brand.name].nearest = Math.min(chains[a.brand.name].nearest, Math.round(d));
           if (d < CHAIN_GAP) matches.push(`chain too close, ${Math.round(d)} m: ${at(a)} / ${at(b)}`);
-          if (a.front === b.front && a.layout === b.layout && a.size === b.size) matches.push(`chain shops built the same: ${at(a)} / ${at(b)}`);
+          if (a.front === b.front && a.size === b.size) matches.push(`chain shops built the same: ${at(a)} / ${at(b)}`);
         }
       } else if (alike(a, b) >= ALIKE) matches.push(`look alike, ${alike(a, b)} of 8: ${at(a)} / ${at(b)}`);
+      else if (twins(a, b)) matches.push(`same trade, colour and front: ${at(a)} / ${at(b)}`);
       else if (a.brand.trade === b.brand.trade && d < TRADE_GAP) matches.push(`same trade next door: ${at(a)} / ${at(b)}`);
     }
   });

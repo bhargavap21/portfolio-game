@@ -25,11 +25,13 @@ export function updateGlass() {
   shop.uGain.value = (0.6 + 0.25 * on) * shared.uExp.value;
 }
 
+// `flat`: each pane's own numbers, never blended across it. Blending equal values still leaves rounding in
+// the last digits, and a hash of that is noise.
 const HEAD = /* glsl */ `
 varying vec2 vPane;
 varying vec3 vCam;
-varying vec4 vRect;
-varying vec4 vWin;
+flat varying vec4 vRect;
+flat varying vec4 vWin;
 `;
 
 /** Per instance: aRect = the pane in its room (x0, y0, w, h, metres), aWin = (frame kind, seed, room or shop row, unused). */
@@ -170,10 +172,10 @@ export function shopGlass(pics: THREE.Texture, cells: [number, number], height: 
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, shop);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aCell;\nvarying vec4 vCell;\nvarying vec3 vAt;\nvarying vec3 vEye;")
+      .replace("#include <common>", "#include <common>\nattribute vec4 aCell;\nflat varying vec4 vCell;\nvarying vec3 vAt;\nvarying vec3 vEye;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCell = aCell;\nvAt = position;\nvEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\n${COMMON}\nuniform sampler2D uPics;\nuniform float uGain;\nvarying vec4 vCell;\nvarying vec3 vAt;\nvarying vec3 vEye;`)
+      .replace("#include <common>", `#include <common>\n${COMMON}\nuniform sampler2D uPics;\nuniform float uGain;\nflat varying vec4 vCell;\nvarying vec3 vAt;\nvarying vec3 vEye;`)
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>

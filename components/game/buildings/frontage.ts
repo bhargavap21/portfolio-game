@@ -94,6 +94,11 @@ function make(s: Store) {
   const pier = { timber: 0.3, steel: 0.1, tiled: 0.36, plain: 0.16, bay: 0.28, roller: 0.24 }[kind];
   const back = -0.16;
 
+  // The sign: 0.52 m or 0.62 m tall and eight times as long, in the middle or, on some wide fronts, away from the door.
+  const signH = kind === "timber" || kind === "bay" ? 0.52 : 0.62;
+  const signW = Math.min(signH * 8, s.size - 2 * pier - 0.1);
+  const signShift = s.size === 9 && s.layout % 3 === 1 ? (s.door || 1) * -(S - pier - signW / 2 - 0.15) : 0;
+
   // ---------- piers ----------
   for (const q of [-1, 1]) {
     const [x0, x1] = q < 0 ? [-S, -S + pier] : [S - pier, S];
@@ -128,7 +133,9 @@ function make(s: Store) {
   } else if (kind === "steel") {
     m.ink(steel).box(-S, S, T - 0.06, T, back, 0.17);
     m.box(-S, S, head, head + 0.06, back, 0.17);
-    for (let x = -S + 0.5; x < S - 0.3; x += 1.1) m.box(x, x + 0.05, head + 0.06, T - 0.06, 0, 0.12);
+    // Ribs along the fascia, stopping either side of the sign.
+    const half = signW / 2;
+    for (let x = -S + 0.3; x < S - 0.2; x += 0.55) if (Math.abs(x + 0.025 - signShift) > half + 0.05) m.box(x, x + 0.05, head + 0.06, T - 0.06, 0, 0.12);
   } else if (kind === "roller") {
     m.ink("#8b9094").box(-S + pier, S - pier, head - 0.02, head + 0.17, 0, 0.26);
     m.ink("#6d7276").box(-S + pier, S - pier, head - 0.07, head - 0.02, 0.08, 0.2);
@@ -219,7 +226,8 @@ function make(s: Store) {
     if (s.awning === "flat") {
       m.ink(steel).box(x0, x1, y0, y1, from - 0.05, from + reach);
       m.ink(b.second).box(x0, x1, y0 - 0.015, y1 + 0.015, from + reach, from + reach + 0.02);
-      for (let x = x0 + 0.4; x < x1; x += (x1 - x0 - 0.8) / 2) {
+      // Its stays, at the ends, clear of the sign.
+      for (const x of [x0 + 0.03, x1 - 0.055]) {
         m.ink(steel);
         m.quad([x, y1, from + reach * 0.85], [x + 0.025, y1, from + reach * 0.85], [x + 0.025, T - 0.1, 0.06], [x, T - 0.1, 0.06]);
       }
@@ -260,11 +268,9 @@ function make(s: Store) {
 
   // ---------- lettering ----------
   const sg = { pos: [] as number[], uv: [] as number[] };
-  const signH = kind === "timber" || kind === "bay" ? 0.52 : 0.62;
   const yc = kind === "timber" || kind === "bay" ? (head + T - 0.13) / 2 : kind === "roller" ? (head + 0.17 + T) / 2 : (head + T) / 2;
-  const signW = Math.min(signH * 8, s.size - 2 * pier - 0.1);
   const hh = signW / 16;
-  const shift = s.size === 9 && s.layout % 3 === 1 ? (s.door || 1) * -(S - pier - signW / 2 - 0.15) : 0;
+  const shift = signShift;
   const boxed = b.sign === "lightbox" || b.sign === "board" || b.sign === "plate";
   const z = (kind === "plain" ? 0.14 : 0.05) + (boxed ? 0.12 : b.sign === "raised" ? 0.03 : 0.006);
   if (b.sign === "lightbox") m.ink(steel).box(shift - signW / 2, shift + signW / 2, yc - hh, yc + hh, 0.04, z - 0.004);
