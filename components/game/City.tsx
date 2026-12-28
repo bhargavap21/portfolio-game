@@ -12,13 +12,16 @@ import Props, { STREET, type Placement, type PropName } from "./Props";
 import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
 import StreetLights from "./StreetLights";
-import Shopfronts, { SHOP_DEPTH, SHOP_H, SHOP_KINDS, type Shop } from "./Shopfronts";
 import Outdoors from "./Outdoors";
+import Buildings, { BuildingColliders } from "./buildings/Buildings";
+import { planBuilding, seedAt, snap, type Face, type Plan } from "./buildings/plan";
+import { openStores, registerStores } from "./buildings/stores";
 import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
 /* ---------- Deterministic chunk layout ---------- */
 
-export type Building = { x: number; z: number; w: number; d: number; h: number; tone: number };
+/** A building's footprint and height (what the map draws) and its design (buildings/plan.ts). */
+export type Building = { x: number; z: number; w: number; d: number; h: number; plan: Plan };
 type Tree = { x: number; z: number; s: number };
 
 /** The street in front of each site and the house stays clear of trees, so the camera can see the way in. */
@@ -39,9 +42,11 @@ export const NEIGHBOUR_SIZE: Record<NeighbourKind, { w: number; d: number; shift
 /** Front yard depth, from the house front to the edge of the pavement. */
 export const FRONT_YARD = 6;
 
-export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; bushes: Placement[]; homes: Neighbour[]; shops: Shop[]; props: Partial<Record<PropName, Placement[]>> };
+export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; bushes: Placement[]; homes: Neighbour[]; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
+/** How far out from a block's middle its buildings' fronts stand. */
+const STREET_WALL = 17.4;
 
 export function chunkData(cx: number, cz: number): ChunkData {
   const key = `${cx},${cz}`;
@@ -68,10 +73,15 @@ export function chunkData(cx: number, cz: number): ChunkData {
           trees.push({ x: ox + (i - 0.5) * lot, z: oz + (j - 0.5) * lot, s: 0.8 + r() * 0.6 });
           continue;
         }
-        const w = 9 + r() * (lot - 12);
-        const d = 9 + r() * (lot - 12);
-        const h = (6 + r() * r() * 60) * heightScale + 4;
-        buildings.push({ x: ox + (i - 0.5) * lot, z: oz + (j - 0.5) * lot, w, d, h, tone: Math.floor(r() * TONES.length) });
+        const w = snap(9 + r() * (lot - 12));
+        const d = snap(9 + r() * (lot - 12));
+        const tall = (6 + r() * r() * 60) * heightScale + 4;
+        // Fronts line up along the pavement on the two sides that face a street.
+        const x = ox + (i ? 1 : -1) * (STREET_WALL - w / 2);
+        const z = oz + (j ? 1 : -1) * (STREET_WALL - d / 2);
+        const streets: Face[] = [i ? 0 : 1, j ? 2 : 3];
+        const plan = planBuilding({ x, z, w, d, h: tall, streets, seed: seedAt(x, z, world.seed) });
+        buildings.push({ x, z, w, d, h: plan.h, plan });
       }
     }
   } else if (residential) {
@@ -141,53 +151,8 @@ export function chunkData(cx: number, cz: number): ChunkData {
   put("Hydrant", { x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: Math.PI / 2 });
   put("TrafficLight", { x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
 
-  // Facades: air conditioners, fire escapes, shutters, lamps, and rubbish at the foot of the wall.
-  // The two walls that face the street get shops on most buildings, from their own random stream so the
-  // rest of the layout doesn't shift.
-  const shops: Shop[] = [];
-  const sr = mulberry32(hash2(cx, cz, world.seed + 101));
-  for (const b of buildings) {
-    const faces = [
-      { nx: 1, nz: 0, len: b.d, cx: b.x + b.w / 2, cz: b.z },
-      { nx: -1, nz: 0, len: b.d, cx: b.x - b.w / 2, cz: b.z },
-      { nx: 0, nz: 1, len: b.w, cx: b.x, cz: b.z + b.d / 2 },
-      { nx: 0, nz: -1, len: b.w, cx: b.x, cz: b.z - b.d / 2 },
-    ];
-    let escape = b.h > 15 && r() < 0.45;
-    for (const f of faces) {
-      const rot = Math.atan2(f.nx, f.nz);
-      const onStreet = f.nx * (b.x - ox) + f.nz * (b.z - oz) > 0;
-      const shopping = onStreet && sr() < 0.7;
-      if (shopping) {
-        const n = Math.max(1, Math.round((f.len - 0.6) / 4.2));
-        const w = (f.len - 0.6) / n;
-        for (let k = 0; k < n; k++) {
-          const t = (k + 0.5) * w - (f.len - 0.6) / 2;
-          shops.push({ x: f.cx - f.nz * t, z: f.cz + f.nx * t, rot, w, kind: Math.floor(sr() * SHOP_KINDS) });
-        }
-      }
-      const wall = (t: number, y: number, out = 0.01) => ({ x: f.cx - f.nz * t + f.nx * out, z: f.cz + f.nx * t + f.nz * out, rot, y });
-      const floors = Math.max(1, Math.floor((b.h - 5) / 3.5));
-      const nAc = Math.floor(r() * 4);
-      // Air conditioners sit under upstairs windows, above any shop sign.
-      for (let k = 0; k < nAc; k++) put(r() < 0.6 ? "ACUnit" : "ACUnitRust", wall((r() - 0.5) * (f.len - 2), 4.1 + Math.floor(r() * floors) * 3.5));
-      if (escape && f.len > 9 && !shopping) {
-        put("FireEscape", wall((r() - 0.5) * (f.len - 8), 0.12));
-        escape = false;
-        continue;
-      }
-      if (shopping) continue;
-      if (r() < 0.35 && f.len > 6) put(r() < 0.5 ? "RollerDoor" : "RollerDoorGraffiti", wall((r() - 0.5) * (f.len - 4), 0.1));
-      if (r() < 0.3) put("WallLamp", wall((r() - 0.5) * (f.len - 2), 2.6));
-      if (r() < 0.15) put("SecurityCam", wall(f.len / 2 - 0.4, 3.2));
-      if (r() < 0.35) {
-        const t = (r() - 0.5) * (f.len - 3);
-        put("TrashBag", wall(t, 0.11, 0.3));
-        if (r() < 0.6) put("TrashBag", wall(t + 0.55, 0.11, 0.35));
-        if (r() < 0.5) put(pick<PropName>(["Cardboard", "Crate", "Barrel", "Tyre"]), wall(t - 0.7, 0.11, 0.45));
-      }
-    }
-  }
+  // What each building has on its walls and at their feet: air conditioners, fire escapes, lamps, rubbish.
+  for (const b of buildings) for (const [k, list] of Object.entries(b.plan.props) as [PropName, Placement[]][]) for (const p of list) put(k, p);
   // Back lot between the four buildings: a burn barrel and junk, the city's hidden side.
   if (!park && r() < 0.5) {
     put("BarrelStove", { x: ox, z: oz, rot: r() * 6.28 });
@@ -216,9 +181,34 @@ export function chunkData(cx: number, cz: number): ChunkData {
       }
     }
   }
-  const data = { buildings, trees, bushes, park, homes, shops, props };
+  // No tree stands in front of a shop, hiding its sign and door, or close enough beside one to grow through its wall.
+  const shops = buildings.flatMap((b) => b.plan.shops);
+  const clear = trees.filter((t) => !shops.some((s) => {
+    const dx = t.x - s.x;
+    const dz = t.z - s.z;
+    const out = dx * Math.sin(s.rot) + dz * Math.cos(s.rot);
+    const along = Math.abs(dx * Math.cos(s.rot) - dz * Math.sin(s.rot)) - s.size / 2;
+    return (out > 0 && out < 9 && along < 0.4) || (out <= 0 && out > -9 && along < 2.6);
+  }));
+  const data = { buildings, trees: clear, bushes, park, homes, props };
   cache.set(key, data);
   return data;
+}
+
+/**
+ * Who has which shop is decided for a whole district at once (stores.ts), so no two are the same: the
+ * mapped city, 9 x 9 blocks round the start, is one, and each 9 x 9 beyond it is another.
+ */
+const DISTRICT = 9;
+const districts = new Set<string>();
+function openDistrict(cx: number, cz: number) {
+  const dx = Math.round(cx / DISTRICT);
+  const dz = Math.round(cz / DISTRICT);
+  if (districts.has(`${dx},${dz}`)) return;
+  districts.add(`${dx},${dz}`);
+  const units = [];
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (const b of chunkData(dx * DISTRICT + i, dz * DISTRICT + j).buildings) units.push(...b.plan.shops);
+  registerStores(openStores(units, hash2(dx, dz, world.seed + 303)));
 }
 
 /* ---------- Shared geometry and materials ---------- */
@@ -227,20 +217,6 @@ export function chunkData(cx: number, cz: number): ChunkData {
 export const STYLES = ["brick", "concrete", "stucco", "glass", "darkbrick", "redbrick"] as const;
 const FACADE_W = 12;
 const FACADE_H = 14;
-// Light tints so two brick towers side by side don't read as clones.
-const TONES = [
-  { style: 0, tint: "#ffffff" },
-  { style: 0, tint: "#eadfd6" },
-  { style: 1, tint: "#ffffff" },
-  { style: 1, tint: "#dfe4ea" },
-  { style: 2, tint: "#ffffff" },
-  { style: 2, tint: "#f6e2cf" },
-  { style: 3, tint: "#ffffff" },
-  { style: 4, tint: "#ffffff" },
-  { style: 5, tint: "#ffffff" },
-  { style: 5, tint: "#f0e4dc" },
-];
-
 export function useFacadeTextures() {
   const urls = STYLES.flatMap((s) => ["albedo", "normal", "rough", "emit"].map((k) => `/textures/facade/${s}_${k}.jpg`));
   const tex = useTexture(urls);
@@ -295,26 +271,8 @@ export function useSurface(kind: (typeof SURFACES)[number], w: number, d: number
 }
 
 function useMaterials() {
-  const facadeTex = useFacadeTextures();
   const ground = useGroundTextures();
   return useMemo(() => {
-    const facades = TONES.map(({ style, tint }) => {
-      const t = facadeTex[style];
-      return new THREE.MeshStandardMaterial({
-        color: tint,
-        ...t,
-        normalScale: new THREE.Vector2(1.2, 1.2),
-        roughness: 1,
-        metalness: style === 3 ? 0.35 : 0,
-        emissive: "#ffd39a",
-        emissiveIntensity: 0.9,
-      });
-    });
-    facades.forEach((m) => {
-      registerGlow(m, 1.6);
-      groundGrime(m);
-    });
-    const roof = new THREE.MeshStandardMaterial({ color: "#3b3f47", roughness: 1 });
     // Scanned ground (Poly Haven, baked by blender/surfaces.py), one tile per `metres`.
     const surface = (kind: keyof typeof ground, span: number, metres: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => {
       const t = ground[kind];
@@ -343,8 +301,8 @@ function useMaterials() {
     // The scan is late-summer straw; pull it to a watered lawn.
     grass.color.setRGB(0.55, 0.92, 0.42, THREE.LinearSRGBColorSpace);
     const paint = markingsMaterial();
-    return { facades, roof, asphalt, sidewalk, grass, paint };
-  }, [facadeTex, ground]);
+    return { asphalt, sidewalk, grass, paint };
+  }, [ground]);
 }
 type Mats = ReturnType<typeof useMaterials>;
 
@@ -450,18 +408,9 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
     </>
   );
 
-  const buildings = data.buildings.map((b, i) => {
-    const m = mats.facades[b.tone];
-    const material = [m, m, mats.roof, mats.roof, m, m];
-    return (
-      <mesh key={i} geometry={buildingGeometry(b.w, b.h, b.d)} material={material} position={[b.x, b.h / 2, b.z]} castShadow={near} receiveShadow />
-    );
-  });
-
   return (
     <group>
       {ground}
-      {buildings}
       {/* Only chunks around the player carry physics: the rest of the city is scenery until you get close. */}
       {near && (
         <RigidBody type="fixed" colliders={false}>
@@ -470,15 +419,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
           <CuboidCollider args={[(BLOCK + 3) / 2, 0.04, (BLOCK + 3) / 2]} position={[ox, 0.04, oz]} />
           <CuboidCollider args={[BLOCK / 2, 0.055, BLOCK / 2]} position={[ox, 0.055, oz]} />
           {data.buildings.map((b, i) => (
-            <CuboidCollider key={i} args={[b.w / 2, b.h / 2, b.d / 2]} position={[b.x, b.h / 2, b.z]} />
-          ))}
-          {data.shops.map((s, i) => (
-            <CuboidCollider
-              key={`s${i}`}
-              args={[s.w / 2, SHOP_H / 2, SHOP_DEPTH / 2]}
-              position={[s.x + (Math.sin(s.rot) * SHOP_DEPTH) / 2, SHOP_H / 2 + 0.11, s.z + (Math.cos(s.rot) * SHOP_DEPTH) / 2]}
-              rotation={[0, s.rot, 0]}
-            />
+            <BuildingColliders key={i} plan={b.plan} />
           ))}
           {data.trees.map((t, i) => (
             <CuboidCollider key={`t${i}`} args={[0.25 * t.s, 1.5 * t.s, 0.25 * t.s]} position={[t.x, 1.5 * t.s, t.z]} />
@@ -529,7 +470,10 @@ export default function City() {
     }
   }
 
-  const shops = useMemo(() => list.flatMap((c) => chunkData(c.cx, c.cz).shops), [chunk[0], chunk[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plans = useMemo(() => {
+    for (const c of list) openDistrict(c.cx, c.cz);
+    return list.flatMap((c) => chunkData(c.cx, c.cz).buildings.map((b) => b.plan));
+  }, [chunk[0], chunk[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const placements = useMemo(() => {
     const out: Partial<Record<PropName, Placement[]>> = { Tree: [] };
     for (const c of list) {
@@ -556,7 +500,7 @@ export default function City() {
     <>
       <Outdoors>
         <Props placements={placements} />
-        <Shopfronts shops={shops} />
+        <Buildings plans={plans} />
         {list.map((c) => (
           <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
         ))}

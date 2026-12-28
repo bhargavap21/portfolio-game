@@ -1,0 +1,218 @@
+import { mulberry32 } from "@/lib/rng";
+import type { ShopUnit } from "./plan";
+import { TRADES, TRADE_IDS, type Trade } from "./trades";
+
+/**
+ * Who has which shop. Given every shop unit on the map, deals out trades, brands and looks so that no two
+ * storefronts match: independents have a name, sign, colours, front and window of their own, and a few
+ * chains repeat theirs across town, never close together. Knows nothing about streets: call `openStores`
+ * with whatever units the map has. `audit` lists any that still look alike.
+ */
+
+export type SignKind = "painted" | "raised" | "lightbox" | "neon" | "board" | "script" | "plate";
+export type FrontKind = "timber" | "steel" | "tiled" | "plain" | "bay" | "roller";
+export type AwningKind = "none" | "stripe" | "solid" | "scallop" | "flat";
+export type FloorKind = "planks" | "checker" | "tiles" | "concrete" | "parquet";
+
+/** What makes a brand recognisable; a chain's shops share one. */
+export type Brand = {
+  name: string;
+  tag: string;
+  trade: Trade;
+  chain: boolean;
+  paint: string;
+  second: string;
+  ink: string;
+  sign: SignKind;
+  font: number;
+  /** Colours of what is on its shelves. */
+  packs: [string, string, string];
+  joinery: string;
+  walls: string;
+  floor: FloorKind;
+};
+export type Store = ShopUnit & {
+  brand: Brand;
+  front: FrontKind;
+  awning: AwningKind;
+  /** Which third of the front the door is in: -1, 0 or 1. */
+  door: -1 | 0 | 1;
+  /** A sign on a bracket over the pavement. */
+  blade: 0 | 1 | 2;
+  /** Which arrangement of its trade's window and room it has (fitout.ts). */
+  layout: number;
+  display: number;
+};
+
+const PAINTS = [
+  "#7a2a22", "#1f3f36", "#22324d", "#2a2725", "#c28f2c", "#d8d1bf", "#4b2f45", "#2f5f66", "#a4512c", "#59643a", "#8a3b4a", "#3e5c86",
+  "#e2b7a0", "#0f5c55", "#6b4a2b", "#b9c4b0", "#94321f", "#5d6b7a", "#d9a441", "#354a2c", "#c9707a", "#e8e2d2", "#1b1d24", "#7d9a94",
+  "#b35a7a", "#4f7a4a", "#2b4fa0", "#d3622a", "#8c7fae", "#a8a39a",
+];
+const SECONDS = ["#efe6d0", "#d9b45a", "#1e2022", "#c94f34", "#2f6f73", "#7d2f3a", "#f2f0ea", "#38506b", "#b98a5a", "#5f7f4e"];
+const PACKS = ["#c0392b", "#2e6da4", "#e0a526", "#3d8b57", "#7b4b94", "#d9682b", "#2aa198", "#c2537f", "#44515e", "#e6d9b8", "#8b5a2b", "#93b73e", "#5fa3c7", "#b3261e", "#f0c94a"];
+const JOINERY = ["#8a6242", "#5b3d28", "#b58d62", "#d8cfbd", "#3a3431", "#6f7f78", "#a0764c", "#454b52", "#c7a77c"];
+const WALLS = ["#e6dfcf", "#cfd8cf", "#d9c3ad", "#b7c4c9", "#ece8df", "#c9b7a3", "#8d9a8a", "#a9bcc0", "#d8b9ae", "#6d7f86", "#e3cf9f", "#7a5f58"];
+const FLOORS: FloorKind[] = ["planks", "checker", "tiles", "concrete", "parquet"];
+const SIGNS: SignKind[] = ["painted", "raised", "lightbox", "neon", "board", "script", "plate"];
+const FRONTS: FrontKind[] = ["timber", "steel", "tiled", "plain", "bay", "roller"];
+export const FONTS = 9;
+export const LAYOUTS = 6;
+export const DISPLAYS = 4;
+
+/** Surnames nobody has, put together from halves, for the shops named after whoever runs them. */
+const HEADS = ["Bram", "Tol", "Wex", "Quil", "Dor", "Fen", "Hal", "Jun", "Kes", "Lun", "Mar", "Nor", "Osk", "Pel", "Rud", "Sab", "Tam", "Ver", "Wil", "Yar", "Cob", "Ess", "Gar", "Ivo", "Zel"];
+const TAILS = ["bury", "ick", "ona", "wen", "more", "stead", "lake", "ova", "field", "etti", "dale", "shaw", "ander", "low", "grove", "oux"];
+
+type Chain = { name: string; tag: string; trade: Trade; paint: string; second: string; ink: string; sign: SignKind; font: number };
+/** The chains: same name, colours and sign wherever they are; the building, size, front and layout change. */
+const CHAINS: Chain[] = [
+  { name: "Kettle & Clover", tag: "coffee, properly", trade: "cafe", paint: "#14523f", second: "#f1e3b8", ink: "#f1e3b8", sign: "raised", font: 0 },
+  { name: "Parsnip", tag: "everyday groceries", trade: "grocery", paint: "#e87722", second: "#fff4e0", ink: "#ffffff", sign: "lightbox", font: 1 },
+  { name: "Sudsy's", tag: "wash · dry · go", trade: "laundry", paint: "#1c7fc0", second: "#ffd23f", ink: "#ffd23f", sign: "lightbox", font: 2 },
+  { name: "Big Ladle", tag: "noodles in five", trade: "noodles", paint: "#b3141c", second: "#ffd8a0", ink: "#ffe9c2", sign: "neon", font: 5 },
+  { name: "Tack & Timber", tag: "hardware, since breakfast", trade: "hardware", paint: "#23272b", second: "#f0b51c", ink: "#f0b51c", sign: "board", font: 1 },
+];
+/** Metres between two shops of one chain, at least; and between two shops of one trade. */
+export const CHAIN_GAP = 140;
+const TRADE_GAP = 34;
+
+export const lum = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+};
+
+export function openStores(units: ShopUnit[], seed = 1): Store[] {
+  const r = mulberry32(seed);
+  const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)];
+  const shuffled = <T,>(a: readonly T[]) => {
+    const b = [...a];
+    for (let i = b.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [b[i], b[j]] = [b[j], b[i]];
+    }
+    return b;
+  };
+  const dist = (a: ShopUnit, b: ShopUnit) => Math.hypot(a.x - b.x, a.z - b.z);
+  const order = shuffled([...units].sort((a, b) => a.x - b.x || a.z - b.z));
+  const out: Store[] = [];
+
+  // Chains first, spread out: up to one shop in six.
+  const perChain = Math.min(7, Math.floor(units.length / 6 / CHAINS.length));
+  const given = new Map<string, Chain>();
+  CHAINS.forEach((c) => {
+    const mine: ShopUnit[] = [];
+    for (const u of order) {
+      if (mine.length >= perChain) break;
+      if (given.has(u.id) || mine.some((m) => dist(m, u) < CHAIN_GAP) || order.some((o) => given.has(o.id) && dist(o, u) < TRADE_GAP)) continue;
+      mine.push(u);
+      given.set(u.id, c);
+    }
+  });
+
+  const names = Object.fromEntries(TRADE_IDS.map((t) => [t, shuffled(TRADES[t].brands)])) as Record<Trade, string[]>;
+  const surnames = shuffled(HEADS.flatMap((h) => TAILS.map((t) => h + t)));
+  const dress = (trade: Trade): Pick<Brand, "packs" | "joinery" | "walls" | "floor"> => {
+    const p = shuffled(PACKS);
+    const floors: FloorKind[] = trade === "laundry" || trade === "barber" ? ["checker", "tiles"] : trade === "noodles" || trade === "grocery" ? ["tiles", "concrete", "checker"] : FLOORS;
+    return { packs: [p[0], p[1], p[2]], joinery: pick(JOINERY), walls: pick(WALLS), floor: pick(floors) };
+  };
+  const chainBrands = new Map(CHAINS.map((c) => [c.name, { ...c, chain: true, ...dress(c.trade) } satisfies Brand]));
+
+  const trades: Trade[] = [];
+  for (const u of order) {
+    const chain = given.get(u.id);
+    const near = out.filter((s) => dist(s, u) < 75);
+    // Trades come round in turn, so there are as many florists as laundries; never the same one next door.
+    if (trades.length < TRADE_IDS.length) trades.push(...shuffled(TRADE_IDS));
+    let trade: Trade;
+    if (chain) trade = chain.trade;
+    else {
+      const taken = new Set([...near.filter((s) => dist(s, u) < TRADE_GAP).map((s) => s.brand.trade), ...order.filter((o) => given.has(o.id) && dist(o, u) < TRADE_GAP).map((o) => given.get(o.id)!.trade)]);
+      const i = Math.max(0, trades.findIndex((t) => !taken.has(t)));
+      trade = trades.splice(i, 1)[0];
+    }
+    let best: Store | null = null;
+    let bestScore = Infinity;
+    let name = "";
+    if (!chain) {
+      const own = names[trade].length && r() < 0.6 ? names[trade].pop()! : null;
+      const sur = own ? "" : surnames.pop() ?? `No. ${out.length + 1}`;
+      name = own ?? `${sur} ${pick(TRADES[trade].endings)}`.replace(" &", " &");
+    }
+    // Try a few looks and keep the one least like any other shop, near ones above all.
+    for (let k = 0; k < 40 && bestScore > 0; k++) {
+      const paint = pick(PAINTS);
+      const sign = pick(SIGNS);
+      const dark = lum(paint) < 0.52;
+      const brand: Brand = chain
+        ? chainBrands.get(chain.name)!
+        : { name, tag: pick(TRADES[trade].tags), trade, chain: false, paint, second: pick(SECONDS.filter((c) => Math.abs(lum(c) - lum(paint)) > 0.25)), ink: dark ? pick(["#f3ead6", "#e7c873", "#ffffff"]) : pick(["#23211f", "#5b1f1c", "#1f3340"]), sign, font: Math.floor(r() * FONTS), ...dress(trade) };
+      const store: Store = {
+        ...u,
+        brand,
+        front: pick(FRONTS),
+        awning: r() < TRADES[trade].awning ? pick(["stripe", "solid", "scallop", "flat"] as const) : "none",
+        door: pick([-1, 0, 1] as const),
+        blade: Math.floor(r() * 3) as 0 | 1 | 2,
+        layout: Math.floor(r() * LAYOUTS),
+        display: Math.floor(r() * DISPLAYS),
+      };
+      let score = 0;
+      for (const o of out) {
+        const same = alike(store, o);
+        if (o.brand.name === brand.name) score += o.front === store.front && o.layout === store.layout ? 20 : 0;
+        else if (same >= ALIKE) score += 10;
+        const d = dist(o, u);
+        if (d < 75) score += (o.brand.paint === brand.paint ? 6 : 0) + (o.front === store.front ? 1 : 0) + (o.brand.sign === brand.sign ? 1 : 0) + (d < 16 && o.awning === store.awning && o.awning !== "none" ? 1 : 0);
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = store;
+      }
+    }
+    out.push(best!);
+  }
+  return out;
+}
+
+/** How many of the eight things you tell shops apart by two shops share. */
+export function alike(a: Store, b: Store) {
+  return (
+    +(a.brand.trade === b.brand.trade) + +(a.brand.paint === b.brand.paint) + +(a.brand.sign === b.brand.sign) + +(a.brand.font === b.brand.font) +
+    +(a.front === b.front) + +(a.awning === b.awning) + +(a.door === b.door && a.size === b.size) + +(a.brand.trade === b.brand.trade && a.display === b.display && a.layout === b.layout)
+  );
+}
+/** Two shops sharing this many look like the same shop. */
+export const ALIKE = 5;
+
+/** Every pair of storefronts that still matches: a name used twice, looks too close, or a chain with two shops near each other. */
+export function audit(stores: Store[]) {
+  const matches: string[] = [];
+  const at = (s: Store) => `${s.brand.name} (${s.brand.trade}) at ${Math.round(s.x)},${Math.round(s.z)}`;
+  const chains: Record<string, { shops: number; nearest: number }> = {};
+  for (const s of stores) if (s.brand.chain) (chains[s.brand.name] ??= { shops: 0, nearest: Infinity }).shops++;
+  stores.forEach((a, i) => {
+    for (const b of stores.slice(i + 1)) {
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      if (a.brand.name === b.brand.name) {
+        if (!a.brand.chain) matches.push(`same name: ${at(a)} / ${at(b)}`);
+        else {
+          chains[a.brand.name].nearest = Math.min(chains[a.brand.name].nearest, Math.round(d));
+          if (d < CHAIN_GAP) matches.push(`chain too close, ${Math.round(d)} m: ${at(a)} / ${at(b)}`);
+          if (a.front === b.front && a.layout === b.layout && a.size === b.size) matches.push(`chain shops built the same: ${at(a)} / ${at(b)}`);
+        }
+      } else if (alike(a, b) >= ALIKE) matches.push(`look alike, ${alike(a, b)} of 8: ${at(a)} / ${at(b)}`);
+      else if (a.brand.trade === b.brand.trade && d < TRADE_GAP) matches.push(`same trade next door: ${at(a)} / ${at(b)}`);
+    }
+  });
+  return { stores: stores.length, brands: new Set(stores.map((s) => s.brand.name)).size, chains, matches };
+}
+
+// ---------- the map's own list ----------
+const open = new Map<string, Store>();
+export function registerStores(list: Store[]) {
+  for (const s of list) open.set(s.id, s);
+}
+export const storeOf = (u: ShopUnit) => open.get(u.id);
+if (typeof window !== "undefined") Object.assign(window, { __stores: open, __storeAudit: (list?: Store[]) => audit(list ?? [...open.values()]) });

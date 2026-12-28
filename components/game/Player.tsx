@@ -12,6 +12,7 @@ import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, interactables, live, touch 
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
 import { roomAt, seesStreet, showStreet } from "./sites";
+import { shopRoomAt } from "./buildings/rooms";
 import { leaveTour, tourCamera } from "./tourCamera";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, seatStep, type HumanHandle } from "./Human";
@@ -277,7 +278,7 @@ export default function Player() {
     const len = Math.hypot(ix, iz);
     const v = b.linvel();
     const sprint = keys.sprint || (touch.active && touch.run);
-    const speed = (sprint ? RUN : WALK) * analog;
+    const speed = (sprint ? RUN : WALK) * analog * (live.t < live.boost ? 1.22 : 1);
     let vx = 0;
     let vz = 0;
     if (len > 0) {
@@ -360,16 +361,21 @@ export default function Player() {
     dir.set(Math.sin(yaw.current) * Math.cos(pt), Math.sin(pt), Math.cos(yaw.current) * Math.cos(pt));
     const camWant = (wardrobe ? 2.7 : camFar ? CAM_DIST * 1.9 : CAM_DIST) * (1 - 0.15 * indoorBlend.current);
     let dist = camWant;
+    let lift = 0;
     const camRay = new rapier.Ray({ x: head.x, y: head.y, z: head.z }, { x: dir.x, y: dir.y, z: dir.z });
     // Bodies in cameraSkip (the hidden upper floor, while you are downstairs) don't stop the camera.
     const camHit = physics.castRay(camRay, camWant, true, undefined, undefined, undefined, b, cameraSkip.size ? (c) => !cameraSkip.has(c.parent()?.handle ?? -1) : undefined);
     // Indoors the camera rides above the walls inside the house's outline (below), so walls don't stop it.
     if (camHit && indoorBlend.current < 0.5) {
       const toi = (camHit as unknown as { timeOfImpact?: number; toi?: number }).timeOfImpact ?? (camHit as unknown as { toi: number }).toi;
-      dist = Math.max(1.2, toi - 0.3);
+      // A shop's shelves stand closer than a landmark's walls: come in tighter there, and look over them.
+      const shop = shopRoomAt(p.x, p.z);
+      dist = Math.max(shop ? 0.6 : 1.2, toi - 0.3);
+      if (shop) lift = Math.max(0, 1.5 - dist) * 0.5;
     }
     camDist.current += (dist - camDist.current) * Math.min(1, dt * (dist < camDist.current ? 20 : 4));
     want.copy(head).addScaledVector(dir, camDist.current);
+    want.y += lift;
     if (indoorBlend.current > 0.01) {
       const g = inGarage(p.x, p.z);
       const m = 0.35;
@@ -396,7 +402,7 @@ export default function Player() {
     }
 
     // In a landmark's room the street only shows through the doorway: leave it out when that isn't in view.
-    live.room = room?.id ?? null;
+    live.room = room && "id" in room ? room.id : null;
     showStreet(!!tour || seesStreet(camera));
 
     // Nearest thing to interact with.

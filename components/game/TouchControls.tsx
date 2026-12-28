@@ -7,6 +7,7 @@ import { carTouch } from "./vehicles";
 import { TouchDrive } from "./DriveHud";
 import { enterCar } from "./Cars";
 import { talkTo } from "./npcTalk";
+import { openShop } from "./buildings/shopping";
 import { requestSit, seatsNear, sitting } from "./seats";
 
 const R = 56; // stick travel in px
@@ -105,11 +106,12 @@ export default function TouchControls() {
                 if (d) d.want = !d.want;
                 return;
               }
+              if (nearby.action === "shop") return openShop(nearby.ref);
               s().visit(nearby.id);
               s().open(nearby.ref);
             }}
           >
-            {nearby.action === "door" ? "Door" : "Read"}
+            {nearby.action === "door" ? "Door" : nearby.action === "shop" ? "Buy" : "Read"}
           </button>
         )}
         {!nearby && nearNpc != null && (

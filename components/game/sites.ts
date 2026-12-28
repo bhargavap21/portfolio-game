@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { world, type Poi } from "@/lib/content";
 import { outdoors } from "./shared";
+import { shopRoomAt } from "./buildings/rooms";
 
 /**
  * The ground floor of every landmark is a real room you walk into. A shell describes it in the
@@ -66,7 +67,7 @@ if (typeof window !== "undefined")
   });
 
 /**
- * The landmark room the point is in, if any, as world bounds (inner wall faces and the ceiling).
+ * The landmark room or shop the point is in, if any, as world bounds (inner wall faces and the ceiling).
  * Player uses it to keep the camera inside while you are, so it never looks back in through the door.
  */
 export function roomAt(x: number, z: number) {
@@ -87,7 +88,7 @@ export function roomAt(x: number, z: number) {
       };
     }
   }
-  return null;
+  return shopRoomAt(x, z);
 }
 
 const view = new THREE.Frustum();
@@ -96,7 +97,8 @@ const doorway = new THREE.Box3();
 /** Whether anything outside can be in the picture: always, unless the camera is in a room with the doorway out of view. */
 export function seesStreet(camera: THREE.Camera) {
   const room = roomAt(camera.position.x, camera.position.z);
-  if (!room || camera.position.y > room.y1) return true;
+  // A shop has a window as wide as its front: the street is nearly always in the picture.
+  if (!room || !("doorX" in room) || camera.position.y > room.y1) return true;
   camera.updateMatrixWorld();
   view.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   doorway.min.set(room.doorX - DOOR_W / 2 - 0.3, 0, room.z1 - 0.1);
