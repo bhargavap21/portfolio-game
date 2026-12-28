@@ -14,6 +14,8 @@ import { DOOR_H, DOOR_W, FLOOR_Y, FRONT, WALL, shellOf } from "./sites";
 import Door from "./Door";
 import { Hoarding, Interior, InteriorLights, ShellColliders } from "./Interior";
 import { ClockTower, ConstructionFrame, LabRoof } from "./Landmarks";
+import LandmarkEntrance from "./LandmarkEntrance";
+import CampusPassage from "./CampusPassage";
 import { registerGlow } from "./Lighting";
 import { curtainTextures } from "./textures";
 import Props, { STREET, type Placement, type PropName } from "./Props";
@@ -380,6 +382,8 @@ function Site({ poi }: { poi: Poi }) {
       {poi.kind === "construction" && <ConstructionFrame />}
       {poi.kind === "lab" && <LabRoof color={poi.color} />}
       {poi.kind === "campus" && <ClockTower />}
+      {poi.kind === "campus" && <CampusPassage poi={poi} />}
+      <LandmarkEntrance poi={poi} />
       <Entrance poi={poi} />
       {labelVisible && !reading && (
         <Html position={[0, 4, POI_DOOR_OFFSET]} center zIndexRange={[5, 0]}>

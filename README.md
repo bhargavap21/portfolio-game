@@ -48,7 +48,7 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
   `localStorage`.
 - The sky on desktop (`Sky3D.tsx`) is a real atmosphere with volumetric clouds, drawn after the scene and
   driven by the same clock and weather. If the frame rate stays under 34 it drops to cheaper clouds, then
-  to the painted dome that phones use. `?sky=dome|low|medium|high` fixes one.
+  to the painted dome that phones use, then draws a high-density screen at fewer pixels. `?sky=dome|low|medium|high` fixes one.
 - Lawns near you grow real blades (`Grass.tsx`), desktop only; they bend in the wind and under your feet.
 - Traffic (`Traffic.tsx`) follows the street network in `roads.ts`: cars, vans, trucks, buses, bicycles and motorcycles
   turn corners, queue, and stop at lights that change. People (`Pedestrians.tsx`) use the pavements and crossings, the

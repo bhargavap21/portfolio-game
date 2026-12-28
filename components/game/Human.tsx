@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { RidePose } from "./vehicles";
+import { jumpClip } from "./jumpMotion";
 
 /**
  * Realistic skinned people (Mixamo characters converted by blender/people.py).
@@ -47,6 +48,8 @@ export type HumanHandle = {
    * so callers can fall back gracefully.
    */
   play: (name: string, opts?: PlayOpts) => number;
+  /** Where in a jump they are, 0 pushing off .. 1 landed and upright, or null on the ground (the player only). */
+  jump: (phase: number | null) => void;
   /** Fade an override clip out, back to walking. */
   release: (fade?: number) => void;
   /** Tuck the shins away. The cars' footwells are shallower than the driving pose, so feet would hang below the floor. */
@@ -566,14 +569,22 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
       const c = buildPose(body, idleSrc, name);
       if (c) byName.set(name, c);
     }
+    // The player jumps; the crowd never does.
+    const jump = id === PLAYER && idleSrc ? mixer.clipAction(jumpClip(idleSrc, body)) : null;
+    if (jump) {
+      jump.play();
+      jump.paused = true; // scrubbed by phase, not by time
+      jump.setEffectiveWeight(0);
+    }
     const over = { action: null as THREE.AnimationAction | null, w: 0, target: 0, fade: 0.25, hold: false, loop: false, then: undefined as PlayOpts["then"] };
-    return { mixer, idle, walk, run, sprint, start, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
-  }, [body, animations]);
+    return { mixer, idle, walk, run, sprint, start, jump, air: { phase: null as number | null, w: 0 }, byName, over, still: 1, startW: 0, w: { idle: 1, walk: 0, run: 0, sprint: 0 } };
+  }, [body, animations, id]);
 
   // Strict mode (`npm run dev`) runs this cleanup once right after mount and keeps the memoised rig, so
   // the locomotion clips have to start here too, or everyone stands in a T-pose.
   useEffect(() => {
-    for (const a of [rig.idle, rig.walk, rig.run, rig.sprint]) a?.play();
+    for (const a of [rig.idle, rig.walk, rig.run, rig.sprint, rig.jump]) a?.play();
+    if (rig.jump) rig.jump.paused = true;
     return () => void rig.mixer.stopAllAction();
   }, [rig]);
   // The player's body, for playtests that check it stays on its capsule.
@@ -643,8 +654,15 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
             o.action = null;
           }
         }
-        const rest = (1 - rig.startW) * (1 - o.w);
-        if (rig.start) rig.start.setEffectiveWeight(rig.startW * (1 - o.w));
+        const { air, jump } = rig;
+        if (jump) {
+          air.w = THREE.MathUtils.damp(air.w, air.phase === null ? 0 : 1, air.phase === null ? 19 : 30, dt);
+          if (air.phase !== null) jump.time = Math.min(air.phase, 0.999);
+          jump.setEffectiveWeight(air.w * (1 - o.w));
+        }
+        const base = (1 - o.w) * (1 - air.w);
+        const rest = (1 - rig.startW) * base;
+        if (rig.start) rig.start.setEffectiveWeight(rig.startW * base);
         for (const n of ["idle", "walk", "run", "sprint"] as const) {
           rig.w[n] += (target[n] - rig.w[n]) * k;
           rig[n]?.setEffectiveWeight(rig.w[n] * rest);
@@ -663,6 +681,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         if (riding.current) sitOn(riding.current);
       },
       play,
+      jump: (phase) => void (rig.air.phase = phase),
       release(fade = 0.3) {
         rig.over.target = 0;
         rig.over.fade = fade;

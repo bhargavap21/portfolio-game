@@ -1,9 +1,9 @@
 "use client";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useKeyboardControls } from "@react-three/drei";
-import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from "@react-three/rapier";
+import { CapsuleCollider, RigidBody, useAfterPhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { currentBike, currentSpec, drive } from "./vehicles";
@@ -16,6 +16,7 @@ import { roomAt, seesStreet, showStreet } from "./sites";
 import { shopRoomAt } from "./buildings/rooms";
 import { leaveTour, tourCamera } from "./tourCamera";
 import Character, { PLAYER_LOOK, type CharacterHandle } from "./Character";
+import { LANDING } from "./jumpMotion";
 import Human, { HUMANS, PLAYER, PLAYER_SCALE, preloadHumans, seatStep, type HumanHandle } from "./Human";
 
 preloadHumans();
@@ -24,6 +25,9 @@ preloadHumans();
 const WALK = 3.4;
 const RUN = 6.8;
 const JUMP = 6.5;
+const LANDING_TIME = 0.18; // s, the knees taking the landing
+const CAPSULE: [number, number] = [0.5, 0.4];
+const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 // `?selfie` pulls the camera in close and low, for looking at the player's face in playtests;
 // `?selfie=0.6` sets how close, in metres.
 const SELFIE_Q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("selfie") : null;
@@ -82,6 +86,41 @@ export default function Player() {
   const camDist = useRef(CAM_DIST);
   const lastHud = useRef(0);
   const jumpHeld = useRef(false);
+  /** In the air since a jump or a drop, for how long, and how much of the landing is left. */
+  const air = useRef({ up: false, time: 0, landing: 0 });
+  /** Ground speed after collisions, so legs stop when a wall stops you. */
+  const moved = useRef(0);
+  /** Velocity asked for, easing toward the keys, so you start and stop with some weight. */
+  const drift = useRef({ x: 0, z: 0 });
+  /** The vehicle you are in, kept for getting out of it. */
+  const ride = useRef({ id: "", w: 0.9, l: 2.2 });
+  const standingShape = useMemo(() => new rapier.Capsule(...CAPSULE), [rapier]);
+  useAfterPhysicsStep(() => {
+    const b = body.current;
+    if (!b?.isEnabled()) return void (moved.current = 0);
+    const v = b.linvel();
+    moved.current = Math.hypot(v.x, v.z);
+  });
+
+  /** Beside a vehicle, on the driver's side if there is room: else the far side, behind, in front, or on its roof. */
+  function wayOut(b: RapierRigidBody) {
+    const { x, y, z } = drive.pos;
+    const f = { x: Math.sin(drive.yaw), z: Math.cos(drive.yaw) };
+    const { id, w, l } = ride.current;
+    const side = Math.max(2, w + 0.9);
+    const from = { x, y: y + 1.2, z };
+    const notIt = (c: { parent: () => { userData?: unknown } | null }) => (c.parent()?.userData as { car?: string } | undefined)?.car !== id;
+    const flags = rapier.QueryFilterFlags.EXCLUDE_SENSORS;
+    for (const [dx, dz] of [[f.z * side, -f.x * side], [-f.z * side, f.x * side], [-f.x * (l + 0.9), -f.z * (l + 0.9)], [f.x * (l + 0.9), f.z * (l + 0.9)]]) {
+      const to = { x: x + dx, y: y + 1.2, z: z + dz };
+      // Room to stand, and nothing (a wall you would step through) in between.
+      if (physics.intersectionWithShape(to, UPRIGHT, standingShape, flags, undefined, undefined, b, notIt)) continue;
+      const reach = Math.hypot(dx, dz);
+      if (physics.castRay(new rapier.Ray(from, { x: dx / reach, y: 0, z: dz / reach }), reach, true, flags, undefined, undefined, b, notIt)) continue;
+      return to;
+    }
+    return { x, y: y + 3.2, z };
+  }
 
   // For playtests: point the camera from a given yaw.
   useEffect(() => {
@@ -139,7 +178,7 @@ export default function Player() {
     const keys = getKeys();
     const { started, openRef, overlay, teleport, camFar, wardrobe, tour } = useGame.getState();
     const canMove = started && !openRef && !overlay && !wardrobe && !tour;
-    const moved = !!teleport;
+    const placed = !!teleport;
     if (teleport) {
       if (sitting.seat) {
         occupied.delete(sitting.seat.id);
@@ -153,6 +192,9 @@ export default function Player() {
       }
       b.setTranslation({ x: teleport.x, y: teleport.y ?? 2, z: teleport.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      drift.current = { x: 0, z: 0 };
+      air.current = { up: false, time: 0, landing: 0 };
+      human.current?.jump(null);
       yaw.current = teleport.yaw ?? 0;
       useGame.getState().clearTeleport();
     }
@@ -163,6 +205,11 @@ export default function Player() {
       if (!wasDriving.current) {
         wasDriving.current = true;
         b.setEnabled(false);
+        const { half } = currentSpec();
+        ride.current = currentBike() ? { id: inCar, w: 0.4, l: 1.1 } : { id: inCar, w: half[0], l: half[2] };
+        drift.current = { x: 0, z: 0 };
+        air.current = { up: false, time: 0, landing: 0 };
+        human.current?.jump(null);
         if (useGame.getState().nearby) useGame.getState().setNearby(null);
         // Sat behind the wheel, if this build has the pose; otherwise ride along hidden.
         if (currentBike()) {
@@ -188,13 +235,12 @@ export default function Player() {
       return;
     }
     if (wasDriving.current) {
-      // Step out on the driver's (left) side, facing the way the car faces.
+      // Step out facing the way the car faces.
       wasDriving.current = false;
-      const left = new THREE.Vector3(Math.cos(drive.yaw), 0, -Math.sin(drive.yaw));
       b.setEnabled(true);
       // Unless you are leaving for somewhere else (the tour), which has already placed you.
-      if (!moved) {
-        b.setTranslation({ x: drive.pos.x + left.x * 2, y: drive.pos.y + 1.2, z: drive.pos.z + left.z * 2 }, true);
+      if (!placed) {
+        b.setTranslation(wayOut(b), true);
         yaw.current = drive.yaw + Math.PI;
       }
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -307,6 +353,10 @@ export default function Player() {
       vz = (-ix * s + iz * c) * speed;
       facing.current = Math.atan2(vx, vz);
     }
+    const run = drift.current;
+    const ease = len > 0 ? 14 : 20;
+    vx = run.x = seated ? 0 : THREE.MathUtils.damp(run.x, vx, ease, dt);
+    vz = run.z = seated ? 0 : THREE.MathUtils.damp(run.z, vz, ease, dt);
 
     // Grounded if a short ray from the capsule centre hits something under the feet.
     const ray = new rapier.Ray({ x: p.x, y: p.y, z: p.z }, { x: 0, y: -1, z: 0 });
@@ -331,7 +381,8 @@ export default function Player() {
       slopeHold.current = held;
       b.setGravityScale(held ? 0 : 1, true);
     }
-    if (canMove && keys.jump && grounded && !swimming && !jumpHeld.current && !seated) vy = JUMP;
+    const takeoff = canMove && keys.jump && grounded && !swimming && !jumpHeld.current && !seated;
+    if (takeoff) vy = JUMP;
     jumpHeld.current = !!keys.jump;
     // The sound has a far side to it: a little way out, the current turns you back.
     if (Math.abs(p.x) > EDGE && vx * p.x > 0) vx = 0;
@@ -346,29 +397,44 @@ export default function Player() {
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
 
+    // The jump: up and over with the vertical speed, then the knees take the landing. A kerb is not a drop.
+    const a = air.current;
+    if (seated || swimming) Object.assign(a, { up: false, time: 0, landing: 0 });
+    else if (takeoff) Object.assign(a, { up: true, time: 0, landing: 0 });
+    else {
+      a.time = grounded && !a.up ? 0 : a.time + dt;
+      if (!grounded && a.time > 0.12) a.up = true;
+      if (a.up && grounded && a.time > 0.1 && v.y < 0.5) Object.assign(a, { up: false, time: 0, landing: LANDING_TIME });
+      else a.landing = Math.max(0, a.landing - dt);
+    }
+    human.current?.jump(
+      a.up ? LANDING * THREE.MathUtils.clamp((JUMP - vy) / (2 * JUMP), 0, 1) : a.landing > 0 ? LANDING + (1 - LANDING) * (1 - a.landing / LANDING_TIME) : null,
+    );
+    const pace = Math.min(moved.current, Math.hypot(vx, vz));
+
     // Character: turn toward travel, swing legs while moving.
     if (model.current) {
       const cur = model.current.rotation.y;
       let d = facing.current - cur;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       model.current.rotation.y = cur + d * Math.min(1, dt * 12);
-      const moving = len > 0 && (grounded || swimming) && !seated;
+      const moving = len > 0 && (grounded || swimming || a.up) && !seated;
       // Swimming is the running clip laid flat, which reads as a crawl with the legs under water.
       swim.current += ((swimming ? (len > 0 ? 1.15 : 0.25) : 0) - swim.current) * Math.min(1, dt * 5);
       model.current.rotation.order = "YXZ";
       model.current.rotation.x = swim.current;
       if (!seated && !sl.x && !sl.z) model.current.position.y = -0.9 + 0.62 * Math.min(1, swim.current);
-      const target = moving ? (sprint ? 1 : 0.75) : 0;
+      const target = moving && pace > 0.3 ? (sprint ? 1 : 0.75) : 0;
       moveAmt.current += (target - moveAmt.current) * Math.min(1, dt * 10);
       // One full stride per ~1.6 m walked, so feet don't skate.
-      stride.current += Math.hypot(vx, vz) * dt * 1.9;
+      stride.current += pace * dt * 1.9;
       rig.current?.pose(stride.current, moveAmt.current, state.clock.elapsedTime);
-      human.current?.update(dt, moving ? Math.hypot(vx, vz) : 0);
+      human.current?.update(dt, moving ? pace : 0);
     }
 
     live.pos.set(p.x, p.y, p.z);
     live.yaw = yaw.current;
-    live.speed = grounded && !seated ? Math.hypot(vx, vz) : 0;
+    live.speed = grounded && !seated ? pace : 0;
 
     // In the closet the camera swings round in front of you, low and close, like a mirror, and you
     // turn to face it; the picker covers the right of the screen, so you stand left of centre.
@@ -496,7 +562,7 @@ export default function Player() {
       friction={0}
       ccd
     >
-      <CapsuleCollider args={[0.5, 0.4]} />
+      <CapsuleCollider args={CAPSULE} />
       <group ref={model} position-y={-0.9} rotation-y={Math.PI}>
         {HUMANS.length ? (
           <Suspense fallback={<Character ref={rig} look={PLAYER_LOOK} />}>
