@@ -6,10 +6,13 @@ import { live } from "./shared";
 import { mood } from "./Lighting";
 import { groundY } from "./layout";
 import type { Placement } from "./Props";
+import { shopRoomNear } from "./buildings/rooms";
 
 /** Where the bulb of blender/props.py's StreetLamp sits, in the lamp's own frame. */
 const BULB = new THREE.Vector3(1.25, 5.5, 0);
 const POOL_R = 7;
+/** How bright the lamp lent to a shop is, beside one in the street. */
+const IN_SHOP = 1.1;
 
 let poolTex: THREE.Texture | null = null;
 /** Soft warm disc, brightest under the bulb: the light a lamp throws on the street. */
@@ -90,7 +93,7 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
     if (pools.current) pools.current.visible = k > 0.01;
     // Re-pick the nearest lamps a few times a second, not every frame.
     if (live.t - last < 0.3 && last >= 0) {
-      lights.current.forEach((l) => l && (l.intensity = k * 30));
+      lights.current.forEach((l) => l && (l.intensity = k * 30 * l.userData.share));
       return;
     }
     last = live.t;
@@ -98,8 +101,18 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
       .map((b, i) => ({ i, d: (b.x - live.pos.x) ** 2 + (b.z - live.pos.z) ** 2 }))
       .sort((a, b) => a.d - b.d)
       .slice(0, realLights);
+    // The nearest open shop borrows one: its room is painted already lit, but the people in it are not.
+    const shop = realLights > 1 ? shopRoomNear(live.pos.x, live.pos.z, 16) : null;
     lights.current.forEach((l, j) => {
       if (!l) return;
+      const inShop = shop && j === realLights - 1;
+      l.userData.share = inShop ? IN_SHOP : 1;
+      if (inShop) {
+        l.visible = k > 0.01;
+        l.position.set((shop.x0 + shop.x1) / 2, shop.y1 - 0.6, (shop.z0 + shop.z1) / 2);
+        l.intensity = k * 30 * IN_SHOP;
+        return;
+      }
       const n = near[j];
       l.visible = !!n && k > 0.01;
       if (n) l.position.copy(bulbs[n.i]).setY(bulbs[n.i].y - 0.3);
@@ -111,7 +124,7 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
     <>
       <instancedMesh ref={pools} args={[new THREE.PlaneGeometry(1, 1), mat, Math.max(1, bulbs.length)]} frustumCulled={false} renderOrder={1} />
       {Array.from({ length: realLights }).map((_, j) => (
-        <pointLight key={j} ref={(l) => void (lights.current[j] = l)} color="#ffc98a" distance={20} decay={2} intensity={0} />
+        <pointLight key={j} ref={(l) => void (lights.current[j] = l)} color="#ffc98a" distance={20} decay={2} intensity={0} userData={{ share: 1 }} />
       ))}
     </>
   );

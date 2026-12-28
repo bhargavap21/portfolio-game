@@ -64,9 +64,12 @@ export function lineFor(i: number, again: boolean) {
 
 export const bumpLine = () => pick(BUMP);
 
+/** People with something of their own to say (shopkeepers and their customers), by crowd index. */
+export const ownLines = new Map<number, (again: boolean) => string>();
+
 /** Start (or carry on) a conversation with pedestrian `i`: they stop, turn to you and say a line. */
 export function talkTo(i: number) {
   const s = useGame.getState();
-  const text = lineFor(i, s.talk?.npc === i);
+  const text = (ownLines.get(i) ?? ((again: boolean) => lineFor(i, again)))(s.talk?.npc === i);
   s.say({ npc: i, text, until: live.t + 2.5 + text.length * 0.055 });
 }

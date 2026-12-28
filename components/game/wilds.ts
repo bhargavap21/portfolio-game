@@ -55,7 +55,7 @@ export function wildData(cx: number, cz: number): ChunkData {
   const zone = zoneOf(cx, cz);
   const ox = cx * CHUNK;
   const oz = cz * CHUNK;
-  const data: ChunkData = { buildings: [], trees: [], park: false, wild: true, bushes: [], homes: [], shops: [], props: {} };
+  const data: ChunkData = { buildings: [], trees: [], park: false, wild: true, bushes: [], homes: [], props: {} };
   const put = (k: PropName, p: Placement) => (data.props[k] ??= []).push(p);
   const tree = (x: number, z: number, s: number, kind: TreeKind) => data.trees.push({ x, z, s, y: groundY(x, z) - 0.12, kind });
   const bush = (x: number, z: number, s: number) => data.bushes.push({ x, z, rot: r() * 6.28, s, y: groundY(x, z) - 0.05 });

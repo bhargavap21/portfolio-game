@@ -63,7 +63,8 @@ export default function Door({ id, world: [wx, wz], position, rotY = 0, width, h
     return { frame, pane, handle };
   }, [look]);
 
-  useFrame((_, dt) => {
+  const mid = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }, dt) => {
     if (state.auto) {
       const d = Math.hypot(live.pos.x - wx, live.pos.z - wz);
       state.want = d < SENSE && !useGame.getState().driving;
@@ -78,6 +79,9 @@ export default function Door({ id, world: [wx, wz], position, rotY = 0, width, h
       if (right.current) right.current.position.x = width / 4 + slide;
     } else if (left.current) {
       left.current.rotation.y = e * 1.55;
+      // Standing open, the leaf is a black slab across the view when the camera follows you past it.
+      const near = e > 0.5 && camera.position.distanceTo(left.current.localToWorld(mid.set(width / 2, height / 2, 0))) < width / 2 + 1.2;
+      left.current.visible = !near;
     }
     const s = state.open < 0.35;
     if (s !== solid) setSolid(s);

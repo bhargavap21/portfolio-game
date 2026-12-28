@@ -22,6 +22,8 @@ import Lighting from "./Lighting";
 import Weather from "./Weather";
 import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
 import Loading from "./Loading";
+import ShopMenu from "./buildings/ShopMenu";
+import { openShop } from "./buildings/shopping";
 import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
 import { engineSound } from "./engineSound";
@@ -95,7 +97,8 @@ export default function Game() {
           else if (s.nearby?.action === "door" && !s.overlay) {
             const d = doors.get(s.nearby.id);
             if (d) d.want = !d.want;
-          } else if (s.nearby && !s.overlay) {
+          } else if (s.nearby?.action === "shop" && !s.overlay) openShop(s.nearby.ref);
+          else if (s.nearby && !s.overlay) {
             s.visit(s.nearby.id);
             s.open(s.nearby.ref);
             document.exitPointerLock?.();
@@ -201,6 +204,7 @@ export default function Game() {
       </KeyboardControls>
       <Hud />
       <Wardrobe />
+      <ShopMenu />
       <Loading />
     </div>
   );

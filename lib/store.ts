@@ -6,8 +6,8 @@ export type Interactable = {
   title: string;
   /** "resume" opens the whole resume, otherwise a content ref like "projects:velora". */
   ref: string;
-  /** What E does: read `ref` (the default) or open and shut the door with this id. */
-  action?: "read" | "door";
+  /** What E does: read `ref` (the default), open and shut the door with this id, or buy something in the shop `ref`. */
+  action?: "read" | "door" | "shop";
   x: number;
   z: number;
   /** Floor height, for things upstairs: only reachable from that floor. */
