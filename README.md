@@ -37,9 +37,12 @@ Mobius revenue/user numbers slipped in. Run it before every content change.
 - Hand-built sites (`Pois.tsx`) and the house (`Home.tsx`) reserve their chunk; procedural buildings
   stay out of it. The blocks round the house are a residential street (`Neighborhood.tsx`): three
   neighbour designs, instanced and tinted per lot, with driveways, hedges and back-yard trees.
-- Ordinary buildings are designed one by one from their seed (`buildings/plan.ts`), and those with a shop at
-  ground level can be walked into. `buildings/stores.ts` deals each shop its own brand, front and window, so no
-  two look alike outside five small chains. Junctions have crossings and stop lines (`RoadMarkings.tsx`, one shared mesh per chunk).
+- Ordinary buildings are designed one by one from their seed (`buildings/plan.ts`): seventeen kinds, from bay-fronted
+  terraces and stepped gables to concrete towers, tin sheds, a cinema and a car park (`buildings/facades.ts`), dealt
+  so that neighbours differ. Those with a shop at ground level can be walked into. `buildings/stores.ts` deals each
+  shop its own brand, front, sign and window, lettered in one of 52 typefaces and a dozen layouts
+  (`buildings/logos.ts`), so no two look alike outside five small chains. From across the island they are plain
+  shapes with painted windows (`Skyline.ts`). Junctions have crossings and stop lines (`RoadMarkings.tsx`, one shared mesh per chunk).
 - The house is two storeys you can walk through: living room, kitchen and office downstairs, stairs to
   two bedrooms, a bath and a walk-in closet, and an attached garage whose door lifts as you (or your car)
   come up the drive. Floor plan and colliders are in `house.ts`; the roof and the upper floor hide
@@ -125,7 +128,7 @@ python3 scripts/fetch-polyhaven.py models 1k boulder_01 namaqualand_boulder_05 o
 
 - **Facades** are a 12 m × 14 m wall section modelled in 3D (recessed windows, frames, sills, bands),
   baked to albedo with ambient occlusion, a normal map from the real relief, roughness, and a lit-window
-  mask. The game maps them at world scale onto every building box, so towers get depth for free.
+  mask. The game maps them at world scale onto the landmarks' blocks.
 - **Models** join their parts, unwrap, and bake colour, AO and roughness into one atlas per asset, so
   the house is one draw call. Anything the game changes at runtime (roof, glass, screen, car paint,
   lights) stays a separate named node.
@@ -158,6 +161,7 @@ and these rows from the build scripts.
 | Car | [Bokaroo '67](https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Doutrive '78](https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Canyon '75 Taxi](https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
+| 52 typefaces on shop signs and buildings (`public/fonts/signs/`), cut down and renamed by `scripts/sign-fonts.py` | [Google Fonts](https://fonts.google.com) families from [Fontsource](https://fontsource.org); names, authors and full licences in `public/fonts/signs/LICENSES.txt` | SIL OFL 1.1 or Apache 2.0 |
 | Ground: asphalt | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, Poly Haven | CC0 |
 | Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
@@ -167,14 +171,11 @@ and these rows from the build scripts.
 | Ground: soil | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
 | Ground: path | [Gravel Floor 02](https://polyhaven.com/a/gravel_floor_02) by Jenelle van Heerden, Dimitrios Savva, Poly Haven | CC0 |
 | Ground: planks | [Wood Planks Dirt](https://polyhaven.com/a/wood_planks_dirt) by Rob Tuytel, Poly Haven | CC0 |
-| Island: BoulderA | [Boulder 01](https://polyhaven.com/a/boulder_01) by Rico Cilliers, Poly Haven | CC0 |
-| Island: BoulderB | [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05) by Jenelle van Heerden, Dario Barresi, Poly Haven | CC0 |
-| Island: Buoy | [Ocean Buoy](https://polyhaven.com/a/ocean_buoy) by Mateusz Sadek, Poly Haven | CC0 |
 | Facade: brick; Interior: brick | [Red Brick 03](https://polyhaven.com/a/red_brick_03) by Rob Tuytel, Poly Haven | CC0 |
 | Facade: concrete | [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
 | Facade: stucco; Interior: plaster | [Beige Wall 001](https://polyhaven.com/a/beige_wall_001) by Dimitrios Savva, Rico Cilliers, Poly Haven | CC0 |
 | Facade: glass | [Concrete Tile Facade](https://polyhaven.com/a/concrete_tile_facade) by Charlotte Baglioni, Poly Haven | CC0 |
-| Facade: darkbrick | [Dark Brick Wall](https://polyhaven.com/a/dark_brick_wall) by Dario Barresi, Dimitrios Savva, Poly Haven | CC0 |
+| Facade: darkbrick; Building walls | [Dark Brick Wall](https://polyhaven.com/a/dark_brick_wall) by Dario Barresi, Dimitrios Savva, Poly Haven | CC0 |
 | Facade: redbrick | [Large Red Bricks](https://polyhaven.com/a/large_red_bricks) by Rob Tuytel, Poly Haven | CC0 |
 | Street trees (baked leaf cards) | [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
 | Street trees and bushes (baked leaf cards) | [Tree Small 02](https://polyhaven.com/a/tree_small_02) by Rico Cilliers, Poly Haven | CC0 |
@@ -186,14 +187,14 @@ and these rows from the build scripts.
 | House: wood floor; Interior: wood | [Laminate Floor 02](https://polyhaven.com/a/laminate_floor_02) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
 | House: tiles | [Long White Tiles](https://polyhaven.com/a/long_white_tiles) by Jenelle van Heerden, Sergej Majboroda, Poly Haven | CC0 |
 | House: garage floor | [Garage Floor](https://polyhaven.com/a/garage_floor) by Jenelle van Heerden, Poly Haven | CC0 |
-| House: roof | [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) by Rob Tuytel, Poly Haven | CC0 |
+| House: roof; Building walls | [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) by Rob Tuytel, Poly Haven | CC0 |
 | House: shutter | [Painted Metal Shutter](https://polyhaven.com/a/painted_metal_shutter) by Dario Barresi, Rico Cilliers, Charlotte Baglioni, Poly Haven | CC0 |
 | House: cabinet | [Kitchen Wood](https://polyhaven.com/a/kitchen_wood) by Rob Tuytel, Poly Haven | CC0 |
 | House: patio | [Patio Tiles](https://polyhaven.com/a/patio_tiles) by Dario Barresi, Poly Haven | CC0 |
 | House: slate | [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) by Rob Tuytel, Poly Haven | CC0 |
-| House: painted brick | [Painted Brick](https://polyhaven.com/a/painted_brick) by Amal Kumar, Poly Haven | CC0 |
+| House: painted brick; Building walls | [Painted Brick](https://polyhaven.com/a/painted_brick) by Amal Kumar, Poly Haven | CC0 |
 | House: render2 | [Plastered Wall 05](https://polyhaven.com/a/plastered_wall_05) by Charlotte Baglioni, Poly Haven | CC0 |
-| House: clay roof | [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) by Amal Kumar, Poly Haven | CC0 |
+| House: clay roof; Building walls | [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) by Amal Kumar, Poly Haven | CC0 |
 | House: planks | [Brown Planks 05](https://polyhaven.com/a/brown_planks_05) by Rob Tuytel, Poly Haven | CC0 |
 | House furniture; Shop fittings and goods | [Arm Chair 01](https://polyhaven.com/a/ArmChair_01) by Kirill Sannikov, Poly Haven | CC0 |
 | House furniture; Rooms behind windows | [Classic Nightstand 01](https://polyhaven.com/a/ClassicNightstand_01) by Kirill Sannikov, Poly Haven | CC0 |
@@ -259,6 +260,9 @@ and these rows from the build scripts.
 | Prop: Planter; Shop fittings and goods | [Planter Box 01](https://polyhaven.com/a/planter_box_01) by James Ray Cock, Poly Haven | CC0 |
 | Prop: PicnicTable | [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) by Ulan Cabanilla, Poly Haven | CC0 |
 | Prop: WetFloorSign | [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) by Fran Calvente, Poly Haven | CC0 |
+| Island: BoulderA | [Boulder 01](https://polyhaven.com/a/boulder_01) by Rico Cilliers, Poly Haven | CC0 |
+| Island: BoulderB | [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05) by Jenelle van Heerden, Dario Barresi, Poly Haven | CC0 |
+| Island: Buoy | [Ocean Buoy](https://polyhaven.com/a/ocean_buoy) by Mateusz Sadek, Poly Haven | CC0 |
 | Interior: parquet | [Herringbone Parquet](https://polyhaven.com/a/herringbone_parquet) by Jenelle van Heerden, Sergej Majboroda, Poly Haven | CC0 |
 | Interior: marble | [Marble 01](https://polyhaven.com/a/marble_01) by Rob Tuytel, Poly Haven | CC0 |
 | Interior: concrete | [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) by Dimitrios Savva, Rico Cilliers, Poly Haven | CC0 |
@@ -306,6 +310,12 @@ and these rows from the build scripts.
 | Building walls | [Whitewashed Brick](https://polyhaven.com/a/whitewashed_brick) by Charlotte Baglioni, Poly Haven | CC0 |
 | Building walls | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) by Rob Tuytel, Poly Haven | CC0 |
 | Building walls | [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) by Amal Kumar, Poly Haven | CC0 |
+| Building walls | [Mixed Brick Wall](https://polyhaven.com/a/mixed_brick_wall) by Dimitrios Savva, Poly Haven | CC0 |
+| Building walls | [Concrete Wall 006](https://polyhaven.com/a/concrete_wall_006) by Dario Barresi, Charlotte Baglioni, Poly Haven | CC0 |
+| Building walls | [Weathered Plank Siding](https://polyhaven.com/a/weathered_plank_siding) by Dimitrios Savva, Poly Haven | CC0 |
+| Building walls | [White Planks Clean](https://polyhaven.com/a/white_planks_clean) by Rob Tuytel, Poly Haven | CC0 |
+| Building walls | [Box Profile Metal Sheet](https://polyhaven.com/a/box_profile_metal_sheet) by Amal Kumar, Poly Haven | CC0 |
+| Building walls | [Rectangular Facade Tiles](https://polyhaven.com/a/rectangular_facade_tiles) by Charlotte Baglioni, Poly Haven | CC0 |
 | Rooms behind windows | [Wood Floor](https://polyhaven.com/a/wood_floor) by Dimitrios Savva, Poly Haven | CC0 |
 | Rooms behind windows; Shop fittings and goods | [Fancy Picture Frame 01](https://polyhaven.com/a/fancy_picture_frame_01) by Rob Tuytel, Rico Cilliers, Poly Haven | CC0 |
 | Rooms behind windows; Shop fittings and goods | [Hanging Picture Frame 03](https://polyhaven.com/a/hanging_picture_frame_03) by James Ray Cock, Poly Haven | CC0 |

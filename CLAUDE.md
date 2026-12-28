@@ -51,7 +51,10 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
 | `components/game/RoadMarkings.tsx` | Road paint and crossings |
-| `components/game/buildings/plan.ts`, `walls.ts`, `kit.ts`, `Buildings.tsx` | The ordinary buildings: `planBuilding` designs one from its seed (style, bays, ground floor, roof), `walls.ts` cuts its walls, `kit.ts` places windows, cornices and stoops from `citykit.glb` |
+| `components/game/buildings/plan.ts`, `walls.ts`, `kit.ts`, `Buildings.tsx` | The ordinary buildings: `planBuilding` designs one from its seed (style, ground floor, tiers, roof), `walls.ts` cuts its walls, `kit.ts` places windows, cornices and stoops from `citykit.glb` |
+| `components/game/buildings/facades.ts` | The twelve kinds of building with their own bays, storeys, roofs and names (`KINDS`): what each is made of and what stands out from its walls, as boxes and flat pieces. `City.tsx` `KINDS` says which district gets which |
+| `components/game/buildings/logos.ts`, `public/fonts/signs` | Shop lettering: typefaces, which suit which trade, logo layouts. Faces load when a shop using one comes near |
+| `components/game/Skyline.ts` | Every building from afar: boxes and roof prisms, windows by shader, colours from the plan |
 | `components/game/buildings/stores.ts`, `trades.ts` | Who trades where: `openStores` deals each shop a brand, colours, front, sign and window so none match; `trades.ts` is what each trade sells and is called. `__storeAudit()` in the console lists any that match |
 | `components/game/buildings/frontage.ts`, `signs.ts`, `fitout.ts`, `room.ts`, `Shops.tsx`, `ShopMenu.tsx` | A shop: its front, its signs, how the room is laid out for its trade, that room built as one mesh with its light baked in, doors and people, buying something |
 | `components/game/buildings/glass.ts`, `work.ts` | Rooms painted behind window glass; the queue that spreads building work over frames |
@@ -98,6 +101,11 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 - **Two shops can pass the rules and still look alike.** After changing `stores.ts`, `trades.ts` or the city's
   layout, run `__storeAudit()` and also photograph the fronts and look: the first rules said 0 matches while
   dozens of pairs looked the same.
+- **Sameness comes from shape, not colour.** Recolouring one box with one window grid still reads as one building; a new
+  kind needs its own bay width, storey height, roof or depth. The same goes for signs: a new typeface or layout
+  counts, a new colour doesn't. `__plans()` in the console lists every building with its kind.
+- **The plaster under all trim is a mid grey**, so `walls.ts` lifts the colours in `facades.ts` to land as written.
+- **Doors and openings in the wall** are holes in `plan.holes` (`DOORWAYS`); without one a recessed door is behind brick.
 - **Anything slow to build in a street goes through `queueWork`** (`buildings/work.ts`), or walking stutters.
   Whatever it makes (geometry, sign textures, a person's skeleton) must be disposed on unmount: the city makes
   and drops hundreds as you walk.
