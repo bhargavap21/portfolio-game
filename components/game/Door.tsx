@@ -80,7 +80,7 @@ export default function Door({ id, world: [wx, wz], position, rotY = 0, width, h
     } else if (left.current) {
       left.current.rotation.y = e * 1.55;
       // Standing open, the leaf is a black slab across the view when the camera follows you past it.
-      const near = e > 0.5 && camera.position.distanceTo(left.current.localToWorld(mid.set(width / 2, height / 2, 0))) < width / 2 + 0.7;
+      const near = e > 0.5 && camera.position.distanceTo(left.current.localToWorld(mid.set(width / 2, height / 2, 0))) < width / 2 + 1.2;
       left.current.visible = !near;
     }
     const s = state.open < 0.35;

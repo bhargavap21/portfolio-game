@@ -17,6 +17,12 @@ import { cycleWeather, skipTime } from "./atmosphere";
 /** A key cap: the letter in mono, drawn as an outline. */
 export const Key = ({ k }: { k: string }) => <kbd className="key">{k}</kbd>;
 
+/** How to do what a prompt offers: a key, or on a phone the button that has just appeared. */
+function Press({ k }: { k: string }) {
+  const [tap] = useState(() => document.documentElement.classList.contains("is-touch"));
+  return tap ? <>Tap the button</> : <>Press <Key k={k} /></>;
+}
+
 function Intro() {
   const start = useGame((s) => s.start);
   const [touch, setTouch] = useState(false);
@@ -425,7 +431,7 @@ export default function Hud() {
       {tour && <Tour />}
       {!driving && nearCar && !nearby && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="F" /> to drive
+          <Press k="F" /> to drive
         </div>
       )}
       <DriveHud />
@@ -433,36 +439,36 @@ export default function Hud() {
         <div className="hud-prompt" role="status">
           {nearby.action === "door" ? (
             <>
-              Press <Key k="E" /> to open or shut <b>{nearby.title}</b>
+              <Press k="E" /> to open or shut <b>{nearby.title}</b>
             </>
           ) : nearby.action === "shop" ? (
             <>
-              Press <Key k="E" /> to buy something at <b>{nearby.title}</b>
+              <Press k="E" /> to buy something at <b>{nearby.title}</b>
             </>
           ) : nearby.ref === "wardrobe" ? (
             <>
-              Press <Key k="E" /> to open <b>{nearby.title}</b> and change outfit
+              <Press k="E" /> to open <b>{nearby.title}</b> and change outfit
             </>
           ) : (
             <>
-              Press <Key k="E" /> to read <b>{nearby.title}</b>
+              <Press k="E" /> to read <b>{nearby.title}</b>
             </>
           )}
         </div>
       )}
       {!driving && !nearby && nearNpc != null && !talking && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="E" /> to talk
+          <Press k="E" /> to talk
         </div>
       )}
       {!driving && !nearby && nearNpc == null && nearSeat && !seated && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="E" /> to sit
+          <Press k="E" /> to sit
         </div>
       )}
       {seated && !openRef && !overlay && (
         <div className="hud-prompt" role="status">
-          Press <Key k="E" /> or move to stand up
+          <Press k="E" /> or move to stand up
         </div>
       )}
       <div className="hud-help" hidden={!!driving}>
