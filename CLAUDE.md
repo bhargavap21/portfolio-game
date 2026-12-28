@@ -50,6 +50,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/interact.ts`, `seats.ts` | `actionFor`: the one thing E, the touch button and the prompt do right now; the places you can sit (`lift` for stools and beds) |
+| `components/game/LandmarkEntrance.tsx`, `CampusPassage.tsx` | Glazing, stone base and cornice round each landmark; the covered walk beside the campus hall and its gate |
 | `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
 | `components/game/RoadMarkings.tsx` | Road paint and crossings |
 | `components/game/buildings/plan.ts`, `walls.ts`, `kit.ts`, `Buildings.tsx` | The ordinary buildings: `planBuilding` designs one from its seed (style, bays, ground floor, roof), `walls.ts` cuts its walls, `kit.ts` places windows, cornices and stoops from `citykit.glb` |
@@ -57,6 +58,7 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/buildings/frontage.ts`, `signs.ts`, `fitout.ts`, `room.ts`, `Shops.tsx`, `ShopMenu.tsx` | A shop: its front, its signs, how the room is laid out for its trade, that room built as one mesh with its light baked in, doors and people, buying something |
 | `components/game/buildings/glass.ts`, `work.ts` | Rooms painted behind window glass; the queue that spreads building work over frames |
 | `components/game/Human.tsx` | Skinned Mixamo bodies; `anims.glb` (Mixamo) and `moves.glb` (Mesh2Motion) drive every body |
+| `components/game/jumpMotion.ts` | The player's jump, posed in code and scrubbed by phase from `Player.tsx` |
 | `components/game/Props.tsx` | Instanced props from the prop GLBs |
 | `components/game/Tour.tsx`, `tourCamera.ts`, `lib/tour.ts`, `lib/pace.ts` | Guided tour: card and timer, camera per building, stops in resume order, reading-time maths (both fast paths must stay under 2 min) |
 | `components/game/Hud.tsx`, `Game.tsx` | Overlays, minimap, journal, keymap, pause |

@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type * as THREE from "three";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 
@@ -47,7 +47,8 @@ const STEPS: (Sky | undefined)[] = ["medium", "low", undefined]; // undefined: t
 
 /**
  * The clouds are the dearest thing on screen, so a graphics card that can't keep up drops them first: to
- * fewer pixels, then to the painted dome. One way only, or the sky would flick back and forth.
+ * fewer pixels, then to the painted dome. If that isn't enough, a high-density screen is drawn at fewer
+ * pixels, a quarter step at a time. One way only, or the picture would flick back and forth.
  */
 function StepDown({ onSlow }: { onSlow: () => void }) {
   const s = useRef({ wait: 5, time: 0, frames: 0 });
@@ -71,12 +72,15 @@ function StepDown({ onSlow }: { onSlow: () => void }) {
 export default function Effects() {
   const [q] = useState(() => new URLSearchParams(window.location.search).get("sky"));
   const [step, setStep] = useState(0);
+  const dpr = useThree((s) => s.viewport.dpr);
+  const setDpr = useThree((s) => s.setDpr);
+  const skyLeft = !q && step < STEPS.length - 1;
   // For playtests: how far the sky has stepped down.
   useEffect(() => void Object.assign(window, { __skyStep: step }), [step]);
   const sky = q === "dome" ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
   return (
     <>
-      {!q && step < STEPS.length - 1 && <StepDown onSlow={() => setStep((n) => n + 1)} />}
+      {(skyLeft || dpr > 1) && <StepDown onSlow={() => (skyLeft ? setStep((n) => n + 1) : setDpr(Math.max(1, dpr - 0.25)))} />}
       <Suspense fallback={<Chain />}>
         <Chain sky={sky} />
       </Suspense>
