@@ -1,6 +1,9 @@
 import * as THREE from "three";
 
-/** The player's jump, posed in code: no clip in anims.glb has one. Human.tsx scrubs it by phase. */
+/**
+ * The player's jump, posed in code so it follows the capsule's real rise and fall: Human.tsx scrubs it by phase.
+ * (anims.glb also has a captured "Jump", which nothing plays: it carries its own height and timing.)
+ */
 
 type LegTarget = readonly [forward: number, lift: number, toeDown: number];
 type JumpPose = readonly [
