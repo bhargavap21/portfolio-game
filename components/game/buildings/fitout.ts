@@ -316,11 +316,13 @@ function furnish(s: Store): Fitout {
   // ---------- light ----------
   const lamp = k.lamps[(s.seed >> 3) % k.lamps.length];
   const cols = s.size === 9 ? [-0.29, 0.29] : [0];
+  // Hung clear of the camera that follows you: a long cord starts above the ceiling, out of sight.
+  const top = Math.max(ROOM_H, 2.75 - partInfo[lamp].lo[1]);
   for (const cx of lamp === "LampChandelier" && s.size === 9 ? [0] : cols)
     for (const cz of [-1.9, -5.2]) {
       const x = cx * w;
-      out.puts.push({ part: lamp, x, y: ROOM_H, z: cz, rot: 0 });
-      out.lamps.push({ x, y: ROOM_H + partInfo[lamp].lo[1] * 0.9, z: cz, power: s.size === 9 ? 1 : 1.25 });
+      out.puts.push({ part: lamp, x, y: top, z: cz, rot: 0 });
+      out.lamps.push({ x, y: top + partInfo[lamp].lo[1] * 0.9, z: cz, power: s.size === 9 ? 1 : 1.25 });
     }
   return out;
 }

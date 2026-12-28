@@ -384,13 +384,14 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
             mt.alphaTest = 0.5;
             mt.depthWrite = true;
           }
-          // The crowd's materials say half metal and double the shine: cloth and skin read as patent
-          // leather under a shop's lamps. (The player's body is matched to their face, so it stays.)
+          // The crowd's materials say half metal, and their roughness maps average 0.2: cloth and skin read
+          // as patent leather under a shop's lamps. (The player's body is matched to their face: it stays.)
           const pbr = mt as THREE.MeshPhysicalMaterial;
           if (id !== "player" && pbr.isMeshStandardMaterial) {
             pbr.metalness = 0;
+            pbr.metalnessMap = pbr.roughnessMap = null;
+            pbr.roughness = 0.72;
             pbr.specularColor?.setScalar(1);
-            if (!pbr.roughnessMap) pbr.roughness = Math.max(pbr.roughness, 0.6);
           }
         });
         if (!variant || Array.isArray(m.material)) return;

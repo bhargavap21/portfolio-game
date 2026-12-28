@@ -23,15 +23,23 @@ export function queueWork(at: At, run: Job["run"]) {
 
 const far = (j: Job) => Math.hypot(j.at.x - live.pos.x, j.at.z - live.pos.z);
 
+/** Travelling drops you in a street with nothing built: for a moment, spend most of each frame on what is near. */
+const last = { x: 0, z: 0, rush: 0 };
+
 export function runWork(dt: number) {
+  const { x, z } = live.pos;
+  if (Math.hypot(x - last.x, z - last.z) > 30) last.rush = 1.5;
+  last.x = x;
+  last.z = z;
   if (!jobs.size && !current) return;
+  last.rush -= dt; // counts from when there is something to build: laying out the streets comes first
   // Behind the loading screen nobody minds a long frame; right in front of you, waiting looks worse than one.
   const loading = !useGame.getState().ready;
   const queue = [...jobs].map((job) => ({ job, d: far(job) })).sort((a, b) => b.d - a.d);
   const nearest = queue.length ? queue[queue.length - 1].d : Infinity;
   // Where frames are long anyway (a slow computer) a fixed few milliseconds would take many seconds to fill a street.
   const share = Math.min(dt * 1000, 200) * (nearest < 30 ? 0.25 : 0.12);
-  const until = performance.now() + (loading ? 60 : Math.max(nearest < 30 ? 8 : 4, share));
+  const until = performance.now() + (loading ? 60 : last.rush > 0 && nearest < 70 ? 30 : Math.max(nearest < 30 ? 8 : 4, share));
   while (performance.now() < until) {
     if (!current) {
       const next = queue.pop()?.job;

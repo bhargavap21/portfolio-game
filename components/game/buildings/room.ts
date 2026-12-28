@@ -153,7 +153,7 @@ export function* buildRoom(s: Store, kit: ShopKit): Generator<void, ShopRoom> {
     for (const o of f.rects) {
       const dx = Math.max(o.x0 - x, 0, x - o.x1);
       const dz = Math.max(o.z0 - z, 0, z - o.z1);
-      const dy = ny ? 0 : Math.max(0, y - o.h);
+      const dy = ny > 0 ? 0 : Math.max(0, y - o.h);
       const d = Math.hypot(dx, dz, dy);
       if (d < 0.45) k *= 0.5 + 0.5 * (d / 0.45);
     }

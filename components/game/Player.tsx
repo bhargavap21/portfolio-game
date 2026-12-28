@@ -416,6 +416,11 @@ export default function Player() {
         best = it;
       }
     }
+    // At a table you sit down, even with the till in reach; once seated, the same key stands you up.
+    if (best?.action === "shop") {
+      const chair = seated ? null : freeSeatNear(p.x, p.z, SIT_RADIUS);
+      if (seated || (chair && Math.hypot(chair.x - p.x, chair.z - p.z) < bestD)) best = null;
+    }
     const g = useGame.getState();
     if (g.nearby?.id !== best?.id) g.setNearby(best);
     // Otherwise, the nearest pedestrian you could talk to.
