@@ -1,2 +1,0 @@
-(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));const f=async ms=>{const a=[];let l=performance.now();const e=l+ms;while(l<e){await new Promise(r=>requestAnimationFrame(r));const n=performance.now();a.push(n-l);l=n}a.sort((x,y)=>x-y);return{fps:Math.round(1000*a.length/ms),med:+a[a.length>>1].toFixed(1),p95:+a[Math.floor(a.length*.95)].toFixed(1),max:+a[a.length-1].toFixed(0)}};
-const o=[];for(let i=0;i<5;i++)o.push(await f(3000));return o})()
