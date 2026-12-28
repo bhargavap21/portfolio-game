@@ -161,7 +161,7 @@ and these rows from the build scripts.
 | Car | [Bokaroo '67](https://sketchfab.com/3d-models/22015d1863d6455aa31cfd738b972c50) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Doutrive '78](https://sketchfab.com/3d-models/30700a84311c4bea9ef722f0773ce92a) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
 | Car | [Canyon '75 Taxi](https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4) by Daniel Zhabotinsky, Sketchfab | CC BY 4.0, modified |
-| 52 typefaces on shop signs and buildings (`public/fonts/signs/`), cut down and renamed by `scripts/sign-fonts.py` | [Google Fonts](https://fonts.google.com) families from [Fontsource](https://fontsource.org); names, authors and full licences in `public/fonts/signs/LICENSES.txt` | SIL OFL 1.1 or Apache 2.0 |
+| 53 typefaces on shop signs and buildings (`public/fonts/signs/`), cut down and renamed by `scripts/sign-fonts.py` | [Google Fonts](https://fonts.google.com) families from [Fontsource](https://fontsource.org); names, authors and full licences in `public/fonts/signs/LICENSES.txt` | SIL OFL 1.1 or Apache 2.0 |
 | Ground: asphalt | [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, Poly Haven | CC0 |
 | Ground: sidewalk | [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, Poly Haven | CC0 |
 | Ground: grass | [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven | CC0 |
