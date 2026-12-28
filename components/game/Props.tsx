@@ -1,126 +1,200 @@
 "use client";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import street from "./street-props.json";
+import wild from "./wild-props.json";
+import { registerFoliage, registerLamp } from "./Lighting";
+import { lightsAt } from "./roads";
+import { live } from "./shared";
 
-/** Where one prop stands: position, yaw and uniform scale. */
-type Placement = { x: number; z: number; rot: number; s?: number };
-const PROP_NAMES = ["StreetLamp", "Bench", "Hydrant", "TrashCan", "TrafficLight"] as const;
-const SMALL_PROPS = new Set<PropName>(["Bench", "Hydrant", "TrashCan"]);
-type PropName = (typeof PROP_NAMES)[number];
-export type PropPlacements = Record<PropName, Placement[]>;
-type PropChunk = { key: string; placements: PropPlacements; smallProps: boolean };
-type Part = { name: PropName; geometry: THREE.BufferGeometry; local: THREE.Matrix4 };
-type MaterialBatch = { material: THREE.Material; parts: Part[]; shadow: boolean };
-type PlacedPart = { part: Part; placements: Placement[] };
+/** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
+export type Placement = { x: number; z: number; rot: number; s?: number; y?: number; /** Street lamps: how far the light reaches on the ground, and whether that ground slopes. */ pool?: number; slope?: boolean };
+/** Procedural props (blender/props.py) and Poly Haven scans (blender/street_props.py). */
+export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | "TrafficLightX" | keyof typeof street | keyof typeof wild;
+export const STREET = { ...street, ...wild } as unknown as Record<string, { w: number; h: number; d: number; wall: boolean }>;
+/** Plants from blender/greens.py. */
+const GREENS = new Set(["TreeB", "Conifer", "Bush", "Flowers"]);
+const fileOf = (name: string) => (name in wild ? "/models/wild.glb" : GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
-/** Keep tone-mapped shadow casters and un-tone-mapped lights in separate batches. */
-function materialBatches(scene: THREE.Object3D) {
-  const solid = new Map<THREE.Material, MaterialBatch>();
-  const lights = new Map<THREE.Material, MaterialBatch>();
-  scene.updateMatrixWorld(true);
-  for (const name of PROP_NAMES) {
-    const root = scene.getObjectByName(name);
-    if (!root) continue;
-    const inverse = root.matrixWorld.clone().invert();
-    root.traverse((object) => {
-      const mesh = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-      if (!mesh.isMesh) return;
-      const glow = /Glow|light_/.test(mesh.name) || mesh.material.emissiveIntensity > 0;
-      const batches = glow ? lights : solid;
-      let batch = batches.get(mesh.material);
-      if (!batch) {
-        const material = glow ? mesh.material.clone() : mesh.material;
-        if (glow) material.toneMapped = false;
-        batch = { material, parts: [], shadow: !glow };
-        batches.set(mesh.material, batch);
-      }
-      batch.parts.push({ name, geometry: mesh.geometry, local: inverse.clone().multiply(mesh.matrixWorld) });
-    });
+export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean; name: string };
+
+/**
+ * Flatten a prop's node into its meshes, each with its transform relative to the prop's root.
+ *
+ * In street.glb and interior.glb the node is the mesh, and mesh compression stores its real size and
+ * height in the node's own transform (positions are packed into -1..1). Dropping that transform drew
+ * every one of those props at the wrong scale and half sunk into the ground, so keep it and undo only
+ * the props' preview spacing, which is along x (each prop is centred on its own x when it's built).
+ */
+export function partsOf(root: THREE.Object3D): Part[] {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  // A prop with several materials loads as a group holding the same transform.
+  if ((root as THREE.Mesh).isMesh || root.scale.x !== 1) {
+    const box = new THREE.Box3().setFromObject(root);
+    inv.makeTranslation(-(box.min.x + box.max.x) / 2, 0, 0);
   }
-  return [...solid.values(), ...lights.values()];
-}
-
-/** Compose authored transforms and placements for both the merged and instanced paths. */
-function forEachPlacement({ part, placements }: PlacedPart, apply: (matrix: THREE.Matrix4, i: number) => void) {
-  const matrix = new THREE.Matrix4();
-  const rotation = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const position = new THREE.Vector3();
-  const scale = new THREE.Vector3();
-  placements.forEach((p, i) => {
-    matrix.compose(position.set(p.x, 0.11, p.z), rotation.setFromAxisAngle(up, p.rot), scale.setScalar(p.s ?? 1));
-    apply(matrix.multiply(part.local), i);
+  const out: Part[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const glow = /Glow|light_/.test(o.name) || (m.material as THREE.MeshStandardMaterial).emissiveIntensity > 0;
+    const material = (m.material as THREE.MeshStandardMaterial).clone();
+    if (glow) material.toneMapped = false;
+    if (/LampGlow/.test(o.name)) registerLamp(material, Math.max(material.emissiveIntensity, 1) * 3);
+    // Baked leaf cards: cut out, two-sided, never sorted as transparent.
+    if (material.name.startsWith("Leaves")) {
+      material.transparent = false;
+      material.depthWrite = true; // the glTF loader turns it off for blended materials: things behind showed through
+      material.alphaTest = 0.25;
+      material.side = THREE.DoubleSide;
+      // The bake is a dark grey-green (self-shadowed in Cycles); bring it up to real foliage.
+      material.color.setRGB(2.5, 3.8, 1.5, THREE.LinearSRGBColorSpace);
+      // A little light through the leaves, so the shaded underside isn't a black cut-out.
+      material.emissive.set("#ffffff");
+      material.emissiveMap = material.map;
+      material.emissive.setRGB(0.55, 0.9, 0.3, THREE.LinearSRGBColorSpace);
+      material.emissiveIntensity = 0.18;
+      registerFoliage(material);
+      // Mipmaps average alpha away, so far trees go bald. Scale alpha up with the mip level (Golus).
+      material.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <alphatest_fragment>",
+          `#ifdef USE_MAP
+            vec2 texel = vMapUv * 1024.0;
+            float mip = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
+            diffuseColor.a *= 1.0 + mip * 0.3;
+          #endif
+          // A card seen nearly edge-on squeezes its leaves into streaks: leave those to its crossed partner.
+          vec3 faceN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          diffuseColor.a *= smoothstep(0.12, 0.4, abs(dot(faceN, normalize(vViewPosition))));
+          // Fade the crown out right in front of the camera, so a tree between you and the camera
+          // turns to a few leaves instead of a wall of them.
+          diffuseColor.a *= smoothstep(2.5, 8.0, length(vViewPosition));
+          #include <alphatest_fragment>`,
+        );
+        // The cards' normals point out of the crown, not off each leaf, so seen from inside or against the
+        // light every one of them caught a mirror-like glare and turned pale grey.
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <lights_physical_fragment>",
+          "#include <lights_physical_fragment>\nmaterial.specularF90 = 0.0;",
+        );
+      };
+    } else if (material.name === "Petals") {
+      material.transparent = false;
+      material.depthWrite = true;
+      material.alphaTest = 0.4;
+      material.side = THREE.DoubleSide;
+    } else if (/Bark|Trunk|Branch/i.test(material.name) && root.name !== "StreetLamp") {
+      // Bark: dither away up close for the same reason (no blending, so no sorting cost).
+      material.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <alphatest_fragment>",
+          `{ float k = smoothstep(2.0, 5.5, length(vViewPosition));
+             float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+             if (n > k) discard; }
+          #include <alphatest_fragment>`,
+        );
+      };
+    }
+    out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow, name: `${o.name} ${material.name}` });
   });
+  return out;
 }
 
-function PartInstances({ batch, placed }: { batch: MaterialBatch; placed: PlacedPart }) {
+export function PartInstances({ part, placements, shadow = true }: { part: Part; placements: Placement[]; shadow?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
-    forEachPlacement(placed, (matrix, i) => mesh.setMatrixAt(i, matrix));
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    placements.forEach((p, i) => {
+      const s = p.s ?? 1;
+      m.compose(new THREE.Vector3(p.x, p.y ?? 0.11, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s, s));
+      mesh.setMatrixAt(i, m.multiply(part.local));
+    });
+    mesh.count = placements.length;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [placed]);
+  }, [placements, part]);
   return (
     <instancedMesh
       ref={ref}
-      args={[placed.part.geometry, batch.material, placed.placements.length]}
-      castShadow={batch.shadow}
+      args={[part.geometry, part.material, Math.max(1, placements.length)]}
+      castShadow={shadow && part.shadow}
       receiveShadow
+      frustumCulled={false}
     />
   );
 }
 
-function MergedBatch({ batch, placedParts }: { batch: MaterialBatch; placedParts: PlacedPart[] }) {
-  const geometry = useMemo(() => {
-    const copies: THREE.BufferGeometry[] = [];
-    for (const placed of placedParts) {
-      forEachPlacement(placed, (matrix) => copies.push(placed.part.geometry.clone().applyMatrix4(matrix)));
-    }
-    const merged = mergeGeometries(copies);
-    merged?.computeBoundingSphere();
-    return merged;
-  }, [placedParts]);
-  useEffect(() => () => geometry?.dispose(), [geometry]);
+/* ---------- Traffic lights ---------- */
 
-  if (!geometry) {
-    // A future asset may share a material but use an incompatible vertex layout.
-    return placedParts.map((placed, i) => <PartInstances key={i} batch={batch} placed={placed} />);
+/** The three lamps of each axis, lit in turn. */
+const lamps: { axis: "x" | "z"; shows: "go" | "amber" | "stop"; mat: THREE.MeshStandardMaterial }[] = [];
+const LAMP_COLORS = { stop: "#ff1a0c", amber: "#ff9a12", go: "#1dff6e" };
+function wireLights(axis: "x" | "z", parts: Part[]) {
+  for (const p of parts) {
+    const shows = /red/.test(p.name) ? "stop" : /amber/.test(p.name) ? "amber" : /green/.test(p.name) ? "go" : null;
+    if (!shows) continue;
+    // The model shows its lamps on the +z side; ours hang over the lane that comes from -z.
+    p.local = new THREE.Matrix4().makeTranslation(0, 0, -0.32).multiply(p.local);
+    const mat = p.material as THREE.MeshStandardMaterial;
+    mat.color.set("#141414");
+    mat.emissive.set(LAMP_COLORS[shows]);
+    lamps.push({ axis, shows, mat });
   }
-  return <mesh geometry={geometry} material={batch.material} castShadow={batch.shadow} receiveShadow />;
+}
+function TrafficLamps() {
+  useFrame(() => {
+    for (const l of lamps) l.mat.emissiveIntensity = lightsAt(l.axis, live.t) === l.shows ? 3 : 0.05;
+  });
+  return null;
 }
 
-const ChunkProps = memo(function ChunkProps({
-  batches, placements, smallProps,
-}: Omit<PropChunk, "key"> & { batches: MaterialBatch[] }) {
-  return (
-    <group>
-      {batches.map((batch) => {
-        const placedParts = batch.parts.flatMap((part) => {
-          const instances = placements[part.name];
-          return instances.length && (smallProps || !SMALL_PROPS.has(part.name))
-            ? [{ part, placements: instances }]
-            : [];
-        });
-        if (placedParts.length === 0) return null;
-        const key = batch.material.uuid;
-        return placedParts.length === 1
-          ? <PartInstances key={key} batch={batch} placed={placedParts[0]} />
-          : <MergedBatch key={key} batch={batch} placedParts={placedParts} />;
-      })}
-    </group>
+/** Every placement of every prop in a handful of instanced draw calls. */
+export default function Props({ placements }: { placements: Partial<Record<PropName, Placement[]>> }) {
+  const proc = useGLTF("/models/props.glb").scene;
+  const scans = useGLTF("/models/street.glb").scene;
+  const trees = useGLTF("/models/trees.glb").scene;
+  const greens = useGLTF("/models/greens.glb").scene;
+  const wilds = useGLTF("/models/wild.glb").scene;
+  // Every planter has flowers in it, level with the soil.
+  const all = useMemo(
+    () => (placements.Planter ? { ...placements, Flowers: placements.Planter.map((p) => ({ ...p, y: 0.11 + STREET.Planter.h * 0.86 * (p.s ?? 1) })) } : placements),
+    [placements],
   );
-});
-
-/** One cullable batch per compatible material in each streamed chunk. */
-export default function Props({ chunks }: { chunks: PropChunk[] }) {
-  const { scene } = useGLTF("/models/props.glb");
-  const batches = useMemo(() => materialBatches(scene), [scene]);
-  return chunks.map(({ key, placements, smallProps }) => (
-    <ChunkProps key={key} batches={batches} placements={placements} smallProps={smallProps} />
-  ));
+  const parts = useMemo(() => {
+    const cache = new Map<string, Part[]>();
+    const files: Record<string, THREE.Object3D> = { "/models/props.glb": proc, "/models/street.glb": scans, "/models/trees.glb": trees, "/models/greens.glb": greens, "/models/wild.glb": wilds };
+    return (name: string) => {
+      if (!cache.has(name)) {
+        const file = fileOf(name);
+        // gltf-transform flattens trees.glb, so the whole file is the tree.
+        const node = file === "/models/trees.glb" ? files[file] : files[file].getObjectByName(name === "TrafficLightX" ? "TrafficLight" : name);
+        cache.set(name, node ? partsOf(node) : []);
+        if (name.startsWith("TrafficLight")) wireLights(name === "TrafficLightX" ? "x" : "z", cache.get(name)!);
+      }
+      return cache.get(name)!;
+    };
+  }, [proc, scans, trees, greens, wilds]);
+  return (
+    <>
+      <TrafficLamps />
+      {(Object.keys(all) as PropName[]).flatMap((name) => {
+        const list = all[name]!;
+        if (!list.length) return [];
+        return parts(name).map((part, i) => <PartInstances key={`${name}${i}-${list.length}`} part={part} placements={list} />);
+      })}
+    </>
+  );
 }
 useGLTF.preload("/models/props.glb");
+useGLTF.preload("/models/street.glb");
+useGLTF.preload("/models/trees.glb");
+useGLTF.preload("/models/greens.glb");
+useGLTF.preload("/models/wild.glb");

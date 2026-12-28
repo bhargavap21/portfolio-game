@@ -2,22 +2,22 @@
   "seed": 1337,
   "chunkSize": 48,
   "viewRadius": 3,
-  "spawn": [0, 2, 10],
+  "spawn": [-1, 2, 13],
   "home": {
     "id": "home",
     "title": "Home",
     "position": [0, 0, 0],
-    "blurb": "The desk inside has the full resume."
+    "blurb": "The desk in the office has the full resume; the closet upstairs has a change of clothes."
   },
   "pois": [
-    { "id": "uw", "ref": "education:uw", "title": "Campus", "kind": "campus", "position": [-96, 0, -96], "color": "#6b4fbb" },
+    { "id": "uw", "ref": "education:uw", "title": "Campus", "kind": "campus", "position": [-192, 0, -96], "color": "#6b4fbb" },
     { "id": "workstream", "ref": "experience:workstream", "title": "Workstream Tower", "kind": "tower", "position": [96, 0, -48], "color": "#2f80ed" },
     { "id": "mobius", "ref": "experience:mobius", "title": "Mobius HQ", "kind": "hq", "position": [48, 0, 96], "color": "#27ae60" },
     { "id": "abridge", "ref": "experience:abridge", "title": "Abridge (opening Jan 2027)", "kind": "construction", "position": [144, 0, 48], "color": "#f2994a" },
     { "id": "mlh", "ref": "experience:mlh", "title": "Fellowship Hall", "kind": "hall", "position": [-144, 0, 48], "color": "#eb5757" },
     { "id": "velora", "ref": "projects:velora", "title": "Velora Trading Floor", "kind": "exchange", "position": [-48, 0, 144], "color": "#56ccf2" },
-    { "id": "ouroboros", "ref": "projects:ouroboros", "title": "Ouroboros Robotics Lab", "kind": "lab", "position": [0, 0, -144], "color": "#bb6bd9" },
-    { "id": "shopmini", "ref": "projects:shopmini", "title": "Configurator Showroom", "kind": "showroom", "position": [-96, 0, 0], "color": "#f2c94c" },
+    { "id": "ouroboros", "ref": "projects:ouroboros", "title": "Ouroboros Robotics Lab", "kind": "lab", "position": [192, 0, -144], "color": "#bb6bd9" },
+    { "id": "shopmini", "ref": "projects:shopmini", "title": "Configurator Showroom", "kind": "showroom", "position": [144, 0, 96], "color": "#f2c94c" },
     { "id": "uwatc", "ref": "leadership:uwatc", "title": "Trading Club", "kind": "hall", "position": [96, 0, -144], "color": "#219653" },
     { "id": "aacuw", "ref": "leadership:aacuw", "title": "AACUW Build Space", "kind": "hall", "position": [-144, 0, -48], "color": "#9b51e0" }
   ]

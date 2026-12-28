@@ -21,7 +21,29 @@ import sys
 import bpy
 
 PREFIX = re.compile(r"^mixamorig\d*:")
-CLIPS = {"idle": "Idle", "walk": "Walk", "run": "Run"}
+# File name pattern -> clip name, first match wins (so "Start Walking" is StartWalk, not Walk, and
+# "Running Jump" is Jump, not Run). Clips Human.tsx doesn't know are kept and ignored.
+CLIPS = [
+    (r"stand to sit|sit down", "SitDown"),
+    (r"sit to stand", "StandUp"),
+    (r"sitting|seated", "Sit"),
+    (r"start", "StartWalk"),
+    (r"jump", "Jump"),
+    (r"sprint|fast run", "Sprint"),
+    (r"scared|terrified|flee|run away", "Flee"),
+    (r"knock|fall|hit by|death", "KnockedDown"),
+    (r"getting up|get up|stand up|standing up", "GetUp"),
+    (r"hit|flinch|react", "Flinch"),
+    (r"wav", "Wave"),
+    (r"talk", "Talk"),
+    (r"point", "Point"),
+    (r"enter", "CarEnter"),
+    (r"exit", "CarExit"),
+    (r"driv|steer", "Drive"),
+    (r"idle", "Idle"),
+    (r"walk", "Walk"),
+    (r"run", "Run"),
+]
 
 
 def reset():
@@ -83,8 +105,8 @@ def character(path, out, tex):
 
 def clip_name(path):
     stem = os.path.basename(path).lower()
-    for key, name in CLIPS.items():
-        if key in stem:
+    for pattern, name in CLIPS:
+        if re.search(pattern, stem):
             return name
     return None
 
@@ -93,10 +115,15 @@ def animations(folder, out):
     reset()
     files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".fbx"))
     keep = None
+    used = {}
     for f in files:
         name = clip_name(f)
+        if name:  # a second Talk becomes Talk2, so Human.tsx can pick between them
+            used[name] = used.get(name, 0) + 1
+            if used[name] > 1:
+                name = f"{name}{used[name]}"
         if not name:
-            print(f"skipping {f}: name it Idle / Walking / Running")
+            print(f"skipping {f}: its name matches no clip in CLIPS")
             continue
         objs = import_fbx(os.path.join(folder, f))
         arm = next(o for o in objs if o.type == "ARMATURE")
@@ -137,14 +164,14 @@ def animations(folder, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--chars", required=True)
+    ap.add_argument("--chars", help="omit to rebuild only anims.glb")
     ap.add_argument("--anims", required=True)
     ap.add_argument("--out", default="public/models/people")
     ap.add_argument("--tex", type=int, default=1024)
     a = ap.parse_args()
     names = [
         character(os.path.join(a.chars, f), a.out, a.tex)
-        for f in sorted(os.listdir(a.chars))
+        for f in sorted(os.listdir(a.chars) if a.chars else [])
         if f.lower().endswith(".fbx")
     ]
     animations(a.anims, a.out)
