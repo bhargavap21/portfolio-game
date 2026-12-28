@@ -39,7 +39,7 @@ export function useScan(kind: string, tint: string) {
   }, [tex, tint]);
 }
 
-function Slab({ p, s, material, tile = 3 }: { p: [number, number, number]; s: [number, number, number]; material: THREE.Material; tile?: number }) {
+export function Slab({ p, s, material, tile = 3 }: { p: [number, number, number]; s: [number, number, number]; material: THREE.Material; tile?: number }) {
   const geo = useMemo(() => metreBox(s[0], s[1], s[2], tile), [s, tile]);
   useEffect(() => () => geo.dispose(), [geo]);
   return <mesh position={p} geometry={geo} material={material} castShadow receiveShadow />;

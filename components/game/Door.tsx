@@ -24,7 +24,7 @@ export type DoorProps = {
   auto?: boolean;
   /** Shown in the prompt for a manual door. */
   label?: string;
-  look?: "glass" | "plywood";
+  look?: "glass" | "plywood" | "metal";
 };
 
 /**
@@ -58,7 +58,9 @@ export default function Door({ id, world: [wx, wz], position, rotY = 0, width, h
     const pane =
       look === "glass"
         ? new THREE.MeshStandardMaterial({ color: "#9fb7c4", metalness: 0.2, roughness: 0.04, transparent: true, opacity: 0.28, depthWrite: false, envMapIntensity: 1.6 })
-        : new THREE.MeshStandardMaterial({ color: "#b48a5a", roughness: 0.85 });
+        : look === "metal"
+          ? new THREE.MeshStandardMaterial({ color: "#505a58", roughness: 0.65, metalness: 0.3 })
+          : new THREE.MeshStandardMaterial({ color: "#b48a5a", roughness: 0.85 });
     const handle = new THREE.MeshStandardMaterial({ color: "#c9ccd1", metalness: 1, roughness: 0.25 });
     return { frame, pane, handle };
   }, [look]);
@@ -68,6 +70,11 @@ export default function Door({ id, world: [wx, wz], position, rotY = 0, width, h
     if (state.auto) {
       const d = Math.hypot(live.pos.x - wx, live.pos.z - wz);
       state.want = d < SENSE && !useGame.getState().driving;
+    }
+    // Nobody shuts a manual door on themselves: it waits until the doorway is clear.
+    if (!state.auto && !state.want && state.open > 0 && Math.hypot(live.pos.x - wx, live.pos.z - wz) < width / 2 + 0.3) {
+      const across = Math.abs((live.pos.x - wx) * Math.sin(rotY) + (live.pos.z - wz) * Math.cos(rotY));
+      if (across < 0.6) state.want = true;
     }
     const target = state.want ? 1 : 0;
     const speed = kind === "slide" ? 2.6 : 1.8;
