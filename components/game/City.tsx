@@ -21,6 +21,8 @@ import Shopfronts, { SHOP_DEPTH, SHOP_H, SHOP_KINDS, type Shop } from "./Shopfro
 import Outdoors from "./Outdoors";
 import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
+const siteChunks = new Set(world.pois.map((p) => chunkOf(p.position[0], p.position[2]).join(",")));
+
 /* ---------- Deterministic chunk layout ---------- */
 
 export type Building = { x: number; z: number; w: number; d: number; h: number; tone: number };
@@ -162,7 +164,9 @@ export function chunkData(cx: number, cz: number): ChunkData {
     const face = Math.atan2(sd.nx, sd.nz);
     const along = (t: number) => (sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 });
     const at = (out: number, t: number) => ({ x: ox + sd.nx * out + along(t).x, z: oz + sd.nz * out + along(t).z });
-    for (const t of [-BLOCK / 4, BLOCK / 4]) put("StreetLamp", { ...at(edge, t), rot: sd.rot });
+    // In front of a site the lamps stand out at the corners, clear of the guided tour's view of its sign.
+    const lampAt = sd.nz === 1 && siteChunks.has(`${cx},${cz}`) ? 16.5 : BLOCK / 4;
+    for (const t of [-lampAt, lampAt]) put("StreetLamp", { ...at(edge, t), rot: sd.rot });
     if (!reserved && !residential && r() < 0.5) {
       const t = (r() - 0.5) * BLOCK * 0.3;
       put("Bench", { ...at(edge - 0.7, t), rot: face });
@@ -567,7 +571,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
             <CuboidCollider key={`t${i}`} args={[0.25 * t.s, 1.5 * t.s, 0.25 * t.s]} position={[t.x, (t.y ?? 0) + 1.5 * t.s, t.z]} />
           ))}
           {(data.props.StreetLamp ?? []).map((p, i) => (
-            <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, 2.9, p.z]} />
+            <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, (p.y ?? 0) + 2.9, p.z]} />
           ))}
           {[...(data.props.TrafficLight ?? []), ...(data.props.TrafficLightX ?? [])].map((p, i) => (
             <CuboidCollider key={`tl${i}`} args={[0.14, 2.6, 0.14]} position={[p.x, 2.6, p.z]} />

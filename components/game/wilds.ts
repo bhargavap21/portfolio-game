@@ -1,6 +1,6 @@
 import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
-import { CAPE, MARINA, PIER, WATER, cover, fbm, groundY, nearRoad, pathGap, zoneOf } from "./layout";
+import { CAPE, MARINA, PATHS, PIER, POND, WATER, cover, fbm, groundY, nearRoad, pathGap, zoneOf } from "./layout";
 import type { ChunkData } from "./City";
 import type { Placement, PropName } from "./Props";
 
@@ -15,6 +15,23 @@ export type TreeKind = "Tree" | "TreeB" | "Conifer" | "Palm";
 export const LIGHTHOUSE = { x: 292, z: 212, rot: -0.7 };
 const BARNS = [{ x: -272, z: -58, rot: 0.6 }, { x: -262, z: 128, rot: -0.9 }];
 const built = [{ ...LIGHTHOUSE, r: 13 }, ...BARNS.map((b) => ({ ...b, r: 14 }))];
+
+/** Lamps after dark: round the park's pond, facing its path, and along the pier, bulbs over the deck. */
+const LAMPS: Placement[] = [];
+{
+  const ring = PATHS[0].points;
+  const n = 9;
+  for (let k = 0; k < n; k++) {
+    const p = ring[Math.floor(((k + 0.4) / n) * ring.length)];
+    const [nx, nz] = Math.hypot(p.x + p.tz - POND.x, p.z - p.tx - POND.z) > Math.hypot(p.x - POND.x, p.z - POND.z) ? [p.tz, -p.tx] : [-p.tz, p.tx];
+    const [x, z] = [p.x + nx * 2.1, p.z + nz * 2.1];
+    LAMPS.push({ x, z, rot: Math.atan2(nz, -nx), y: groundY(x, z) - 0.05, pool: 6, slope: true });
+  }
+  for (let z = PIER.z0 + 14, k = 0; z < PIER.z1; z += 20, k++) {
+    const side = k % 2 ? 1 : -1;
+    LAMPS.push({ x: PIER.x + side * (PIER.half - 0.3), z, rot: side > 0 ? Math.PI : 0, y: PIER.y, pool: 2.4 });
+  }
+}
 
 /** Is there room here for something `r` metres across: dry, not too steep, off roads and paths? */
 function clear(x: number, z: number, r: number, cx: number, cz: number, low = WATER + 1.2) {
@@ -124,6 +141,8 @@ export function wildData(cx: number, cz: number): ChunkData {
   // The lighthouse at the end of its road, and a farm by the lake road.
   if (cx === 6 && cz === 4) put("Lighthouse", { ...LIGHTHOUSE, y: groundY(LIGHTHOUSE.x, LIGHTHOUSE.z) - 0.1 });
   for (const b of BARNS) if (Math.round(b.x / CHUNK) === cx && Math.round(b.z / CHUNK) === cz) put("Barn", { ...b, y: groundY(b.x, b.z) - 0.25 });
+
+  for (const l of LAMPS) if (Math.round(l.x / CHUNK) === cx && Math.round(l.z / CHUNK) === cz) put("StreetLamp", l);
 
   if (zone === "P") {
     // Benches facing the pond, and picnic tables on the lawns.

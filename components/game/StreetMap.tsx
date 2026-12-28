@@ -130,24 +130,54 @@ const Ground = memo(function Ground({ full }: { full: boolean }) {
   );
 });
 
-/** Which sites' names go over their marker instead of under it, so that no two write over each other. */
-let tops: Set<string> | null = null;
-function nameOnTop(m: number) {
-  if (tops) return tops;
-  tops = new Set();
-  type Box = [x: number, z: number, halfW: number, halfH: number];
-  const taken: Box[] = [...world.pois.map((p): Box => [p.position[0], p.position[2], 11 * m, 11 * m]), ...PLACES.map((p): Box => [p.x, p.z + 8 * m, 34 * m, 14 * m]), [0, 8 * m, 14 * m, 18 * m]];
-  const clash = (b: Box) => taken.filter((t) => Math.abs(t[0] - b[0]) < t[2] + b[2] && Math.abs(t[1] - b[1]) < t[3] + b[3]).length;
-  for (const p of world.pois) {
-    const box = (side: number): Box => [p.position[0], p.position[2] + side * 19 * m, p.title.length * 3.1 * m, 6 * m];
-    // Later sites' own names count too, as if each went underneath.
-    const later = world.pois.slice(world.pois.indexOf(p) + 1).map((o): Box => [o.position[0], o.position[2] + 19 * m, o.title.length * 3.1 * m, 6 * m]);
-    const hits = (b: Box) => clash(b) + later.filter((t) => Math.abs(t[0] - b[0]) < t[2] + b[2] && Math.abs(t[1] - b[1]) < t[3] + b[3]).length;
-    const top = hits(box(-1)) < hits(box(1));
-    if (top) tops.add(p.id);
-    taken.push(box(top ? -1 : 1));
+/* Site names on the city map: over or under the marker, on one line or two, whichever way fewest write over each other. */
+type NamePlace = { above: boolean; lines: string[] };
+let names: Map<string, NamePlace> | null = null;
+
+/** A name split at the space (or the bracket) nearest its middle. */
+function halves(title: string) {
+  const cuts = [...title].flatMap((c, i) => (c === " " ? [i] : []));
+  const bracket = title.indexOf(" (");
+  const cut = bracket > 0 ? bracket : cuts.sort((a, b) => Math.abs(a - title.length / 2) - Math.abs(b - title.length / 2))[0];
+  return cut === undefined ? [title] : [title.slice(0, cut), title.slice(cut + 1)];
+}
+
+/** `m` is metres per screen pixel; the sizes below are in pixels, matching how the names are drawn. */
+function placeNames(m: number) {
+  if (names) return names;
+  type Box = [x: number, y: number, halfW: number, halfH: number];
+  const over = (a: Box, b: Box) => Math.max(0, a[2] + b[2] - Math.abs(a[0] - b[0])) * Math.max(0, a[3] + b[3] - Math.abs(a[1] - b[1]));
+  const at = (x: number, z: number) => [x / m, z / m];
+  const fixed: Box[] = [
+    ...world.pois.map((p): Box => [...(at(p.position[0], p.position[2]) as [number, number]), 12, 12]),
+    ...PLACES.map((p): Box => [p.x / m, p.z / m + 6, p.name.length * 3.2 + 2, 12]),
+    [0, 6, 16, 18],
+  ];
+  const options = world.pois.map((p) => {
+    const [x, y] = at(p.position[0], p.position[2]);
+    const one = [p.title];
+    const two = halves(p.title);
+    return [one, two].flatMap((lines, i) =>
+      [false, true].map((above) => {
+        const box: Box = [x, y + (above ? -1 : 1) * (19 + (lines.length - 1) * 6), Math.max(...lines.map((l) => l.length)) * 3.2 + 2, lines.length * 6];
+        // All else equal: one line, underneath.
+        return { above, lines, box, cost: fixed.reduce((sum, f) => sum + over(box, f), 0) + i * 4 + (above ? 2 : 0) };
+      }),
+    );
+  });
+  // Take turns moving to the best place given where the others are, until nobody moves.
+  const pick = options.map(() => 0);
+  for (let pass = 0, moved = true; moved && pass < 20; pass++) {
+    moved = false;
+    options.forEach((o, i) => {
+      const cost = (k: number) => o[k].cost + options.reduce((sum, other, j) => (j === i ? sum : sum + over(o[k].box, other[pick[j]].box)), 0);
+      const best = o.map((_, k) => k).reduce((a, b) => (cost(b) < cost(a) ? b : a), pick[i]);
+      if (best !== pick[i]) moved = true;
+      pick[i] = best;
+    });
   }
-  return tops;
+  names = new Map(world.pois.map((p, i) => [p.id, options[i][pick[i]]]));
+  return names;
 }
 
 type Props = {
@@ -246,7 +276,7 @@ export default function StreetMap({ cx, cz, span, px, player, visited, full = fa
         const done = visited.includes(poi.id);
         const s = (full ? 10 : p.off ? 3.5 : 7.5) * m;
         const door = doorOf(poi.id);
-        const above = full && nameOnTop(m).has(poi.id);
+        const name = full ? placeNames(m).get(poi.id)! : null;
         const go = () => travel(door.x, door.z + 3);
         return (
           <g
@@ -272,11 +302,11 @@ export default function StreetMap({ cx, cz, span, px, player, visited, full = fa
                 {siteNo(poi.id)}
               </text>
             )}
-            {full && (
-              <text className="map-site-name" x={p.x} y={above ? p.y - s - 5 * m : p.y + s + 13 * m} textAnchor="middle" style={font(11)}>
-                {poi.title}
+            {name?.lines.map((l, i) => (
+              <text key={l} className="map-site-name" x={p.x} y={name.above ? p.y - s - (5 + 12 * (name.lines.length - 1 - i)) * m : p.y + s + (13 + 12 * i) * m} textAnchor="middle" style={font(11)}>
+                {l}
               </text>
-            )}
+            ))}
           </g>
         );
       })}

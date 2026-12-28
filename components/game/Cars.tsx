@@ -9,6 +9,7 @@ import { useGame } from "@/lib/store";
 import { MOBILE, heldCamera, live, standing, threats } from "./shared";
 import { BIKES, CAR_IDS, PARKED, SPECS, carKeys, carTouch, currentSpec, drive, parkY, type CarSpec, type ParkedCar } from "./vehicles";
 import { WATER, floorY, groundY } from "./layout";
+import { aimLamp } from "./vehicles";
 import { Bike } from "./Bikes";
 import { registerLamp } from "./Lighting";
 import { vehicleNode } from "./rideModel";
@@ -308,16 +309,20 @@ function Car({ car }: { car: ParkedCar }) {
     if (cam === 2 || cam === 3) {
       // Hood or bumper: rigidly on the car, looking down the road.
       const up3 = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
-      want = target.clone().addScaledVector(fwd, cam === 2 ? 0.35 : spec.half[2] + 0.15).addScaledVector(up3, cam === 2 ? 1.28 : 0.62);
+      // With the cab over the front wheels (van, truck, bus) there is no hood: ride at the windscreen, at the driver's eyes.
+      const cab = spec.seat[2] > 0.6;
+      want = target.clone().addScaledVector(fwd, cam === 3 || cab ? spec.half[2] + 0.15 : 0.35).addScaledVector(up3, cam === 3 ? 0.62 : cab ? spec.seat[1] + 1.35 : 1.28);
       look = want.clone().addScaledVector(fwd.clone().multiplyScalar(back), 10).addScaledVector(up3, cam === 2 ? -0.4 : 0);
       camPos.current.copy(want);
       camLook.current.copy(look);
     } else {
       const far = cam === 1;
-      const dist = (far ? 10.5 : 6.4) + Math.min(abs, 40) * 0.03;
-      const height = far ? 3.6 : 2.3;
+      // Further back and higher for the long and the tall, or the camera ends up inside the truck's box.
+      const over = Math.max(0, spec.boxY + spec.half[1] - 1.5);
+      const dist = (far ? 10.5 : 6.4) + Math.max(0, spec.half[2] - 2.5) * 2.4 + Math.min(abs, 40) * 0.03;
+      const height = (far ? 3.6 : 2.3) + over * 1.3;
       want = target.clone().addScaledVector(view, -dist).add(new THREE.Vector3(0, height, 0));
-      look = target.clone().add(new THREE.Vector3(0, 1.1, 0)).addScaledVector(view, 2.5);
+      look = target.clone().add(new THREE.Vector3(0, 1.1 + over * 0.6, 0)).addScaledVector(view, 2.5);
       // Keep the camera on this side of walls.
       const from = target.clone().add(new THREE.Vector3(0, 1.4, 0));
       const dir = want.clone().sub(from);
@@ -390,13 +395,14 @@ function Car({ car }: { car: ParkedCar }) {
         {[-0.62, 0.62].map((x) => (
           <spotLight
             key={x}
+            ref={aimLamp}
             position={[x, 0.8, hz]}
             angle={0.5}
             penumbra={0.6}
-            distance={45}
-            intensity={60}
+            distance={60}
+            intensity={260}
             color="#fff1d6"
-            target-position={[x * 1.6, 0, hz + 18]}
+            target-position={[x * 0.6, -0.8, 18]}
           />
         ))}
       </group>

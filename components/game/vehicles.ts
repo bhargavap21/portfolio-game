@@ -298,3 +298,9 @@ export const bikeOf = (id: string | null): BikeSpec | null => BIKES[PARKED.find(
 export const currentBike = () => bikeOf(drive.id);
 /** What the prompt calls a parked one. */
 export const nameOf = (id: string) => bikeOf(id)?.name ?? SPECS[PARKED.find((c) => c.id === id)?.spec ?? ""]?.name ?? "";
+
+/** Make a headlight's target its child, so the beam turns with the car. three.js leaves the target out in the world otherwise. */
+export function aimLamp(l: THREE.SpotLight | null) {
+  if (l && l.target.parent !== l) l.add(l.target);
+  return l;
+}

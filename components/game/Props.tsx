@@ -10,7 +10,7 @@ import { lightsAt } from "./roads";
 import { live } from "./shared";
 
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
-export type Placement = { x: number; z: number; rot: number; s?: number; y?: number };
+export type Placement = { x: number; z: number; rot: number; s?: number; y?: number; /** Street lamps: how far the light reaches on the ground, and whether that ground slopes. */ pool?: number; slope?: boolean };
 /** Procedural props (blender/props.py) and Poly Haven scans (blender/street_props.py). */
 export type PropName = "StreetLamp" | "Tree" | "TreeB" | "Conifer" | "Bush" | "Flowers" | "TrafficLight" | "TrafficLightX" | keyof typeof street | keyof typeof wild;
 export const STREET = { ...street, ...wild } as unknown as Record<string, { w: number; h: number; d: number; wall: boolean }>;
