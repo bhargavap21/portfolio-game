@@ -8,10 +8,10 @@ import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { currentBike, currentSpec, drive } from "./vehicles";
 import { freeSeatNear, occupied, sitting } from "./seats";
-import { CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, heldCamera, interactables, live, touch } from "./shared";
+import { CHUNK, CLOSET, POI_DOOR_OFFSET, cameraSkip, crowd, heldCamera, interactables, live, touch } from "./shared";
 import { outfitById } from "./outfits";
 import { H, inGarage, inHouse } from "./house";
-import { EDGE, WATER, floorY, groundY } from "./layout";
+import { EDGE, WATER, floorY, groundY, isUrban } from "./layout";
 import { roomAt, seesStreet, showStreet } from "./sites";
 import { shopRoomAt } from "./buildings/rooms";
 import { leaveTour, tourCamera } from "./tourCamera";
@@ -339,7 +339,9 @@ export default function Player() {
     if (!seated) b.setLinvel({ x: vx, y: vy, z: vz }, true);
 
     // Fallen through the ground (it can load a moment after you do): back on top of it.
-    if (!seated && p.y < bed - 1.5) {
+    // Under a city street there is hidden land to land on, waist-deep: that counts as through too.
+    const street = isUrban(Math.round(p.x / CHUNK), Math.round(p.z / CHUNK));
+    if (!seated && p.y < (street ? floorY(p.x, p.z) - 0.4 : bed - 1.5)) {
       b.setTranslation({ x: p.x, y: floorY(p.x, p.z) + 1.5, z: p.z }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
