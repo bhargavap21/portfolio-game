@@ -307,7 +307,7 @@
    "Kirill Sannikov"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Shop fittings and goods",
   "url": "https://polyhaven.com/a/ArmChair_01"
  },
  {
@@ -317,7 +317,7 @@
    "Kirill Sannikov"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Rooms behind windows",
   "url": "https://polyhaven.com/a/ClassicNightstand_01"
  },
  {
@@ -347,7 +347,7 @@
    "Rahul Chaudhary"
   ],
   "license": "CC0",
-  "use": "House furniture; Prop: Cardboard; Interior furniture: Box",
+  "use": "House furniture; Prop: Cardboard; Interior furniture: Box; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/cardboard_box_01"
  },
  {
@@ -368,7 +368,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/dining_chair_02"
  },
  {
@@ -378,7 +378,7 @@
    "Kuutti Siitonen"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Shop fittings and goods",
   "url": "https://polyhaven.com/a/electric_stove"
  },
  {
@@ -408,7 +408,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Rooms behind windows",
   "url": "https://polyhaven.com/a/hanging_picture_frame_01"
  },
  {
@@ -439,7 +439,7 @@
    "John Hutcheson"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Shop fittings and goods",
   "url": "https://polyhaven.com/a/metal_tool_chest"
  },
  {
@@ -449,7 +449,7 @@
    "Vibrant Nordic"
   ],
   "license": "CC0",
-  "use": "House furniture; Interior furniture: Armchair",
+  "use": "House furniture; Interior furniture: Armchair; Shop fittings and goods",
   "url": "https://polyhaven.com/a/modern_arm_chair_01"
  },
  {
@@ -459,7 +459,7 @@
    "Amin"
   ],
   "license": "CC0",
-  "use": "House furniture; Interior furniture: CoffeeTable",
+  "use": "House furniture; Interior furniture: CoffeeTable; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/modern_coffee_table_01"
  },
  {
@@ -479,7 +479,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Shop fittings and goods",
   "url": "https://polyhaven.com/a/ornate_mirror_01"
  },
  {
@@ -529,7 +529,7 @@
    "Rico Cilliers"
   ],
   "license": "CC0",
-  "use": "House furniture; Prop: PottedPlant",
+  "use": "House furniture; Prop: PottedPlant; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/potted_plant_01"
  },
  {
@@ -539,7 +539,7 @@
    "Rico Cilliers"
   ],
   "license": "CC0",
-  "use": "House furniture; Interior furniture: PlantLeafy",
+  "use": "House furniture; Interior furniture: PlantLeafy; Shop fittings and goods",
   "url": "https://polyhaven.com/a/potted_plant_02"
  },
  {
@@ -549,7 +549,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture; Interior furniture: PlantSmall",
+  "use": "House furniture; Interior furniture: PlantSmall; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/potted_plant_04"
  },
  {
@@ -559,7 +559,7 @@
    "Ulan Cabanilla"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/round_wooden_table_01"
  },
  {
@@ -579,7 +579,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Rooms behind windows",
   "url": "https://polyhaven.com/a/side_table_01"
  },
  {
@@ -589,7 +589,7 @@
    "Fran Calvente"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/sofa_03"
  },
  {
@@ -649,7 +649,7 @@
    "Adam Nekola"
   ],
   "license": "CC0",
-  "use": "House furniture",
+  "use": "House furniture; Shop fittings and goods",
   "url": "https://polyhaven.com/a/vintage_microwave"
  },
  {
@@ -920,7 +920,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "Prop: Planter",
+  "use": "Prop: Planter; Shop fittings and goods",
   "url": "https://polyhaven.com/a/planter_box_01"
  },
  {
@@ -1013,7 +1013,7 @@
    "Kirill Sannikov"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Sofa",
+  "use": "Interior furniture: Sofa; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/sofa_02"
  },
  {
@@ -1023,7 +1023,7 @@
    "Ulan Cabanilla"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Bookshelf",
+  "use": "Interior furniture: Bookshelf; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/wooden_bookshelf_worn"
  },
  {
@@ -1053,7 +1053,7 @@
    "Aron \u0141yczek"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Table",
+  "use": "Interior furniture: Table; Rooms behind windows",
   "url": "https://polyhaven.com/a/dining_table"
  },
  {
@@ -1083,7 +1083,7 @@
    "Ulan Cabanilla"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Shelves",
+  "use": "Interior furniture: Shelves; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/steel_frame_shelves_03"
  },
  {
@@ -1093,7 +1093,7 @@
    "Ulan Cabanilla"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Cabinet",
+  "use": "Interior furniture: Cabinet; Rooms behind windows",
   "url": "https://polyhaven.com/a/drawer_cabinet"
  },
  {
@@ -1103,7 +1103,7 @@
    "Ulan Cabanilla"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Stool",
+  "use": "Interior furniture: Stool; Shop fittings and goods",
   "url": "https://polyhaven.com/a/metal_stool_01"
  },
  {
@@ -1113,7 +1113,7 @@
    "Kuutti Siitonen"
   ],
   "license": "CC0",
-  "use": "Interior furniture: LoungeChair",
+  "use": "Interior furniture: LoungeChair; Rooms behind windows; Shop fittings and goods",
   "url": "https://polyhaven.com/a/mid_century_lounge_chair"
  },
  {
@@ -1123,7 +1123,7 @@
    "Joe Seabuhr"
   ],
   "license": "CC0",
-  "use": "Interior furniture: CoffeeCart",
+  "use": "Interior furniture: CoffeeCart; Shop fittings and goods",
   "url": "https://polyhaven.com/a/CoffeeCart_01"
  },
  {
@@ -1153,7 +1153,7 @@
    "James Ray Cock"
   ],
   "license": "CC0",
-  "use": "Interior furniture: GlobeLamp",
+  "use": "Interior furniture: GlobeLamp; Shop fittings and goods",
   "url": "https://polyhaven.com/a/modern_ceiling_lamp_01"
  },
  {
@@ -1163,7 +1163,7 @@
    "Kuutti Siitonen"
   ],
   "license": "CC0",
-  "use": "Interior furniture: IndustrialLamp",
+  "use": "Interior furniture: IndustrialLamp; Shop fittings and goods",
   "url": "https://polyhaven.com/a/hanging_industrial_lamp"
  },
  {
@@ -1193,7 +1193,7 @@
    "Fernando Quinn"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Drill",
+  "use": "Interior furniture: Drill; Shop fittings and goods",
   "url": "https://polyhaven.com/a/Drill_01"
  },
  {
@@ -1214,7 +1214,7 @@
    "Mateusz Sadek"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Toolbox",
+  "use": "Interior furniture: Toolbox; Shop fittings and goods",
   "url": "https://polyhaven.com/a/metal_toolbox"
  },
  {
@@ -1244,7 +1244,7 @@
    "JN_3DPRINTINGNERD"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Ladder",
+  "use": "Interior furniture: Ladder; Shop fittings and goods",
   "url": "https://polyhaven.com/a/wooden_ladder_02"
  },
  {
@@ -1304,7 +1304,7 @@
    "Riley Queen"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Chess",
+  "use": "Interior furniture: Chess; Shop fittings and goods",
   "url": "https://polyhaven.com/a/chess_set"
  },
  {
@@ -1314,7 +1314,7 @@
    "Rico Cilliers"
   ],
   "license": "CC0",
-  "use": "Interior furniture: Bust",
+  "use": "Interior furniture: Bust; Shop fittings and goods",
   "url": "https://polyhaven.com/a/marble_bust_01"
  },
  {
@@ -1334,7 +1334,7 @@
    "Dairon Sanchez"
   ],
   "license": "CC0",
-  "use": "Interior furniture: BarStool",
+  "use": "Interior furniture: BarStool; Shop fittings and goods",
   "url": "https://polyhaven.com/a/bar_chair_round_01"
  },
  {
@@ -1346,6 +1346,845 @@
   "license": "CC0",
   "use": "Interior furniture: OldMicroscope",
   "url": "https://polyhaven.com/a/vintage_microscope"
+ },
+ {
+  "id": "modular_urban_apartments_facade",
+  "name": "Modular Urban Apartments Facade",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Building facades",
+  "url": "https://polyhaven.com/a/modular_urban_apartments_facade"
+ },
+ {
+  "id": "modular_factory_facade",
+  "name": "Modular Factory Facade",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Building facades",
+  "url": "https://polyhaven.com/a/modular_factory_facade"
+ },
+ {
+  "id": "brick_wall_006",
+  "name": "Brick Wall 006",
+  "authors": [
+   "Jan Burghardt"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/brick_wall_006"
+ },
+ {
+  "id": "yellow_brick",
+  "name": "Yellow Brick",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/yellow_brick"
+ },
+ {
+  "id": "whitewashed_brick",
+  "name": "Whitewashed Brick",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/whitewashed_brick"
+ },
+ {
+  "id": "sandstone_blocks_05",
+  "name": "Sandstone Blocks 05",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/sandstone_blocks_05"
+ },
+ {
+  "id": "painted_plaster_wall",
+  "name": "Painted Plaster Wall",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/painted_plaster_wall"
+ },
+ {
+  "id": "wood_floor",
+  "name": "Wood Floor",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows",
+  "url": "https://polyhaven.com/a/wood_floor"
+ },
+ {
+  "id": "fancy_picture_frame_01",
+  "name": "Fancy Picture Frame 01",
+  "authors": [
+   "Rob Tuytel",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows; Shop fittings and goods",
+  "url": "https://polyhaven.com/a/fancy_picture_frame_01"
+ },
+ {
+  "id": "hanging_picture_frame_03",
+  "name": "Hanging Picture Frame 03",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows; Shop fittings and goods",
+  "url": "https://polyhaven.com/a/hanging_picture_frame_03"
+ },
+ {
+  "id": "painted_wooden_chair_01",
+  "name": "Painted Wooden Chair 01",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows; Shop fittings and goods",
+  "url": "https://polyhaven.com/a/painted_wooden_chair_01"
+ },
+ {
+  "id": "painted_wooden_cabinet",
+  "name": "Painted Wooden Cabinet",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows",
+  "url": "https://polyhaven.com/a/painted_wooden_cabinet"
+ },
+ {
+  "id": "metal_office_desk",
+  "name": "Metal Office Desk",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows",
+  "url": "https://polyhaven.com/a/metal_office_desk"
+ },
+ {
+  "id": "classic_laptop",
+  "name": "Classic Laptop",
+  "authors": [
+   "Arrangemonk"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows; Shop fittings and goods",
+  "url": "https://polyhaven.com/a/classic_laptop"
+ },
+ {
+  "id": "vintage_day_bed",
+  "name": "Vintage Day Bed",
+  "authors": [
+   "Aron \u0141yczek"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows; Shop fittings and goods",
+  "url": "https://polyhaven.com/a/vintage_day_bed"
+ },
+ {
+  "id": "GothicBed_01",
+  "name": "Gothic Bed 01",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Rooms behind windows",
+  "url": "https://polyhaven.com/a/GothicBed_01"
+ },
+ {
+  "id": "BarberShopChair_01",
+  "name": "Barber Shop Chair 01",
+  "authors": [
+   "Fernando Quinn"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/BarberShopChair_01"
+ },
+ {
+  "id": "food_apple_01",
+  "name": "Food Apple 01",
+  "authors": [
+   "Oliver Harries"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/food_apple_01"
+ },
+ {
+  "id": "lemon",
+  "name": "Lemon",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/lemon"
+ },
+ {
+  "id": "food_lime_01",
+  "name": "Food Lime 01",
+  "authors": [
+   "Oliver Harries"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/food_lime_01"
+ },
+ {
+  "id": "food_avocado_01",
+  "name": "Food Avocado 01",
+  "authors": [
+   "Oliver Harries"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/food_avocado_01"
+ },
+ {
+  "id": "food_pomegranate_01",
+  "name": "Food Pomegranate 01",
+  "authors": [
+   "Oliver Harries"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/food_pomegranate_01"
+ },
+ {
+  "id": "food_kiwi_01",
+  "name": "Food Kiwi 01",
+  "authors": [
+   "Oliver Harries"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/food_kiwi_01"
+ },
+ {
+  "id": "yellow_onion",
+  "name": "Yellow Onion",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/yellow_onion"
+ },
+ {
+  "id": "sweet_potato",
+  "name": "Sweet Potato",
+  "authors": [
+   "Jan Martens"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/sweet_potato"
+ },
+ {
+  "id": "CashRegister_01",
+  "name": "Cash Register 01",
+  "authors": [
+   "Joe Seabuhr"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/CashRegister_01"
+ },
+ {
+  "id": "tea_set_01",
+  "name": "Tea Set 01",
+  "authors": [
+   "James Ray Cock",
+   "Rico Cilliers",
+   "Jurita Burger"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/tea_set_01"
+ },
+ {
+  "id": "croissant",
+  "name": "Croissant",
+  "authors": [
+   "Greg Zaal",
+   "Dario Barresi"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/croissant"
+ },
+ {
+  "id": "carrot_cake",
+  "name": "Carrot Cake",
+  "authors": [
+   "Greg Zaal",
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/carrot_cake"
+ },
+ {
+  "id": "strawberry_chocolate_cake",
+  "name": "Strawberry Chocolate Cake",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/strawberry_chocolate_cake"
+ },
+ {
+  "id": "wine_bottles_01",
+  "name": "Wine Bottles 01",
+  "authors": [
+   "Rico Cilliers",
+   "Jurita Burger"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/wine_bottles_01"
+ },
+ {
+  "id": "GreenChair_01",
+  "name": "Green Chair 01",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/GreenChair_01"
+ },
+ {
+  "id": "wooden_stool_01",
+  "name": "Wooden Stool 01",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/wooden_stool_01"
+ },
+ {
+  "id": "chinese_stool",
+  "name": "Chinese Stool",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/chinese_stool"
+ },
+ {
+  "id": "painted_wooden_bench",
+  "name": "Painted Wooden Bench",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/painted_wooden_bench"
+ },
+ {
+  "id": "round_wooden_table_02",
+  "name": "Round Wooden Table 02",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/round_wooden_table_02"
+ },
+ {
+  "id": "chinese_tea_table",
+  "name": "Chinese Tea Table",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/chinese_tea_table"
+ },
+ {
+  "id": "bananas",
+  "name": "Bananas",
+  "authors": [
+   "Alexander Shulha"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/bananas"
+ },
+ {
+  "id": "food_pears_asian_01",
+  "name": "Pears Asian 01",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/food_pears_asian_01"
+ },
+ {
+  "id": "plastic_crate_02",
+  "name": "Plastic Crate 02",
+  "authors": [
+   "Fabi_G"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/plastic_crate_02"
+ },
+ {
+  "id": "long_life_food",
+  "name": "Long Life Food",
+  "authors": [
+   "Mia Pecina Zorko"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/long_life_food"
+ },
+ {
+  "id": "book_encyclopedia_set_01",
+  "name": "Book Encyclopedia Set 01",
+  "authors": [
+   "John Malcolm"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/book_encyclopedia_set_01"
+ },
+ {
+  "id": "binder_notebook",
+  "name": "Binder Notebook",
+  "authors": [
+   "DaDrood"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/binder_notebook"
+ },
+ {
+  "id": "all_purpose_cleaner",
+  "name": "All Purpose Cleaner",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/all_purpose_cleaner"
+ },
+ {
+  "id": "bleach_bottle",
+  "name": "Bleach Bottle",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/bleach_bottle"
+ },
+ {
+  "id": "multi_cleaner_5_litre",
+  "name": "Multi Cleaner 5 Litre",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/multi_cleaner_5_litre"
+ },
+ {
+  "id": "drain_cleaner",
+  "name": "Drain Cleaner",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/drain_cleaner"
+ },
+ {
+  "id": "cross_pein_hammer",
+  "name": "Cross Pein Hammer",
+  "authors": [
+   "Tics"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/cross_pein_hammer"
+ },
+ {
+  "id": "adjustable_wrench",
+  "name": "Adjustable Wrench",
+  "authors": [
+   "Mateusz Sadek"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/adjustable_wrench"
+ },
+ {
+  "id": "pipe_wrench",
+  "name": "Pipe Wrench",
+  "authors": [
+   "Will Evarts"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/pipe_wrench"
+ },
+ {
+  "id": "bolt_cutters_01",
+  "name": "Bolt Cutters 01",
+  "authors": [
+   "Yann Kervran",
+   "Antanas Kep"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/bolt_cutters_01"
+ },
+ {
+  "id": "crowbar_01",
+  "name": "Crowbar 01",
+  "authors": [
+   "Alexander Otterbeck"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/crowbar_01"
+ },
+ {
+  "id": "handsaw_wood",
+  "name": "Handsaw Wood",
+  "authors": [
+   "Konrad Sza\u0142ankiewicz"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/handsaw_wood"
+ },
+ {
+  "id": "pliers",
+  "name": "Pliers",
+  "authors": [
+   "PierreB3D"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/pliers"
+ },
+ {
+  "id": "sledgehammer_01",
+  "name": "Sledgehammer 01",
+  "authors": [
+   "Dylan Guzman"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/sledgehammer_01"
+ },
+ {
+  "id": "oil_tin",
+  "name": "Oil Tin",
+  "authors": [
+   "Niklas"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/oil_tin"
+ },
+ {
+  "id": "spray_paint_bottles",
+  "name": "Spray Paint Bottles",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/spray_paint_bottles"
+ },
+ {
+  "id": "cleaner_tin_01",
+  "name": "Cleaner Tin 01",
+  "authors": [
+   "Tom Phillips"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/cleaner_tin_01"
+ },
+ {
+  "id": "measuring_tape_01",
+  "name": "Measuring Tape 01",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/measuring_tape_01"
+ },
+ {
+  "id": "brass_pot_01",
+  "name": "Brass Pot 01",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/brass_pot_01"
+ },
+ {
+  "id": "pot_enamel_01",
+  "name": "Pot Enamel 01",
+  "authors": [
+   "Kuutti Siitonen"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/pot_enamel_01"
+ },
+ {
+  "id": "planter_pot_clay",
+  "name": "Planter Pot Clay",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/planter_pot_clay"
+ },
+ {
+  "id": "watering_can_metal_01",
+  "name": "Watering Can Metal 01",
+  "authors": [
+   "Charles Nderitu"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/watering_can_metal_01"
+ },
+ {
+  "id": "ceramic_vase_01",
+  "name": "Ceramic Vase 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/ceramic_vase_01"
+ },
+ {
+  "id": "ceramic_vase_02",
+  "name": "Ceramic Vase 02",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/ceramic_vase_02"
+ },
+ {
+  "id": "ceramic_vase_03",
+  "name": "Ceramic Vase 03",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/ceramic_vase_03"
+ },
+ {
+  "id": "antique_ceramic_vase_01",
+  "name": "Antique Ceramic Vase 01",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/antique_ceramic_vase_01"
+ },
+ {
+  "id": "brass_vase_02",
+  "name": "Brass Vase 02",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/brass_vase_02"
+ },
+ {
+  "id": "horse_statue_01",
+  "name": "Horse Statue 01",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/horse_statue_01"
+ },
+ {
+  "id": "mantel_clock_01",
+  "name": "Mantel Clock 01",
+  "authors": [
+   "Yann Kervran",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/mantel_clock_01"
+ },
+ {
+  "id": "vintage_grandfather_clock_01",
+  "name": "Vintage Grandfather Clock 01",
+  "authors": [
+   "Yann Kervran",
+   "James Ray Cock"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/vintage_grandfather_clock_01"
+ },
+ {
+  "id": "GothicCommode_01",
+  "name": "Gothic Commode 01",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/GothicCommode_01"
+ },
+ {
+  "id": "vintage_suitcase",
+  "name": "Vintage Suitcase",
+  "authors": [
+   "Maximilian Schuster"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/vintage_suitcase"
+ },
+ {
+  "id": "Lantern_01",
+  "name": "Lantern 01",
+  "authors": [
+   "Rajil Jose Macatangay"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/Lantern_01"
+ },
+ {
+  "id": "Television_01",
+  "name": "Television 01",
+  "authors": [
+   "Gabriel Radi\u0107"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/Television_01"
+ },
+ {
+  "id": "television_02",
+  "name": "Television 02",
+  "authors": [
+   "Benny Weimer"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/television_02"
+ },
+ {
+  "id": "boombox",
+  "name": "Boombox",
+  "authors": [
+   "Thomas Paul Mouilleron"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/boombox"
+ },
+ {
+  "id": "cassette_player",
+  "name": "Cassette Player",
+  "authors": [
+   "Oday Abuzaeed"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/cassette_player"
+ },
+ {
+  "id": "Ukulele_01",
+  "name": "Ukulele 01",
+  "authors": [
+   "Joseph Burgan"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/Ukulele_01"
+ },
+ {
+  "id": "vintage_radio_transceiver",
+  "name": "Vintage Radio Transceiver",
+  "authors": [
+   "Mateusz Sadek"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/vintage_radio_transceiver"
+ },
+ {
+  "id": "chinese_chandelier",
+  "name": "Chinese Chandelier",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/chinese_chandelier"
+ },
+ {
+  "id": "Chandelier_01",
+  "name": "Chandelier 01",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/Chandelier_01"
+ },
+ {
+  "id": "standing_chalkboard_01",
+  "name": "Standing Chalkboard 01",
+  "authors": [
+   "ParzivalCG"
+  ],
+  "license": "CC0",
+  "use": "Shop fittings and goods",
+  "url": "https://polyhaven.com/a/standing_chalkboard_01"
  },
  {
   "id": "kiri",

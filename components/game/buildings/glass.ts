@@ -3,10 +3,10 @@ import { light, mood } from "../Lighting";
 
 /**
  * Windows with rooms behind them. Each pane is a flat quad; its fragment shader follows your line of sight
- * into a box the size of a room and looks up a picture of a furnished one (rendered by blender/city_rooms.py
- * and shops.py), so the room shifts as you walk past, as a real one would. No geometry, one draw call for
+ * into a box the size of a room and looks up a picture of a furnished one (rendered by blender/city_rooms.py),
+ * so the room shifts as you walk past, as a real one would. No geometry, one draw call for
  * every window in the city. The same shader paints the window's frame, which stands in for the real one
- * (kit.tsx) once that is too far off to be drawn.
+ * (kit.ts) once that is too far off to be drawn.
  */
 
 const shared = {

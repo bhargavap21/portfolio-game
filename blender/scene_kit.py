@@ -1,4 +1,4 @@
-"""Shared by city_rooms.py and shops.py: furnish a room from Poly Haven scans (CC0) and light it.
+"""Used by city_rooms.py: furnish a room from Poly Haven scans (CC0) and light it.
 A room's front is y = 0 and it runs back to y = depth; things face -y, toward the front, at rot 0."""
 import math
 import os

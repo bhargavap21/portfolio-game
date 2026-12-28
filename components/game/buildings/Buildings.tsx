@@ -203,7 +203,7 @@ export default function Buildings({ plans }: { plans: Plan[] }) {
   const tex = useTexture(wallUrls);
   const mats = useMemo(() => wallMaterials(tex), [tex]);
   const shops = useMemo(() => plans.flatMap((p) => p.shops), [plans]);
-  useFrame(runWork);
+  useFrame((_, dt) => runWork(dt));
   return (
     <>
       {plans.map((p) => (

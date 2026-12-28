@@ -23,13 +23,15 @@ export function queueWork(at: At, run: Job["run"]) {
 
 const far = (j: Job) => Math.hypot(j.at.x - live.pos.x, j.at.z - live.pos.z);
 
-export function runWork() {
+export function runWork(dt: number) {
   if (!jobs.size && !current) return;
   // Behind the loading screen nobody minds a long frame; right in front of you, waiting looks worse than one.
   const loading = !useGame.getState().ready;
   const queue = [...jobs].map((job) => ({ job, d: far(job) })).sort((a, b) => b.d - a.d);
   const nearest = queue.length ? queue[queue.length - 1].d : Infinity;
-  const until = performance.now() + (loading ? 60 : nearest < 30 ? 8 : 4);
+  // Where frames are long anyway (a slow computer) a fixed few milliseconds would take many seconds to fill a street.
+  const share = Math.min(dt * 1000, 200) * (nearest < 30 ? 0.25 : 0.12);
+  const until = performance.now() + (loading ? 60 : Math.max(nearest < 30 ? 8 : 4, share));
   while (performance.now() < until) {
     if (!current) {
       const next = queue.pop()?.job;

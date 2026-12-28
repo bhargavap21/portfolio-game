@@ -384,6 +384,14 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
             mt.alphaTest = 0.5;
             mt.depthWrite = true;
           }
+          // The crowd's materials say half metal and double the shine: cloth and skin read as patent
+          // leather under a shop's lamps. (The player's body is matched to their face, so it stays.)
+          const pbr = mt as THREE.MeshPhysicalMaterial;
+          if (id !== "player" && pbr.isMeshStandardMaterial) {
+            pbr.metalness = 0;
+            pbr.specularColor?.setScalar(1);
+            if (!pbr.roughnessMap) pbr.roughness = Math.max(pbr.roughness, 0.6);
+          }
         });
         if (!variant || Array.isArray(m.material)) return;
         const part = partOf(m.name, hasSuit);
@@ -416,13 +424,15 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
 
   const phone = useRef<THREE.Mesh | null>(null);
 
-  // Variant materials belong to this person alone: free them with it.
+  // The skeleton (its bones live in a texture) and any variant materials belong to this person
+  // alone: free them with it.
   useEffect(
     () => () => {
-      if (!variant) return;
       body.traverse((o) => {
         const m = o as THREE.SkinnedMesh;
-        if (m.isSkinnedMesh && !Array.isArray(m.material) && m.material.userData.perPerson) m.material.dispose();
+        if (!m.isSkinnedMesh) return;
+        m.skeleton.dispose();
+        if (!Array.isArray(m.material) && m.material.userData.perPerson) m.material.dispose();
       });
     },
     [body, variant],

@@ -1,5 +1,5 @@
 """Pack the renders in .cache/rooms into the pictures the game's glass uses:
-rooms (blender/city_rooms.py) as a 4 x 3 sheet, shops (blender/shops.py) as a sheet with one row a shop."""
+rooms (blender/city_rooms.py) as a 4 x 3 sheet."""
 import glob
 import os
 
@@ -24,4 +24,3 @@ def sheet(files, cols, cell, name, q):
 
 
 sheet(sorted(glob.glob(os.path.join(SRC, "room*.png"))), 4, (256, 256), "rooms.webp", 80)
-sheet(sorted(glob.glob(os.path.join(SRC, "shop_*.png"))), 2, (768, 320), "shops.webp", 82)

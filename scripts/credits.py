@@ -37,6 +37,13 @@ for surf, src in re.findall(r'"(\w+)": \("([a-zA-Z0-9_]+)", \d+\)', read("blende
     used.append((src, f"Interior: {surf}"))
 for name, src in re.findall(r'"(\w+)": \("([a-zA-Z0-9_]+)", r"', read("blender/interior_props.py")):
     used.append((src, f"Interior furniture: {name}"))
+# The ordinary buildings: facade scans, wall textures, the rooms behind their windows and the shops' goods
+# are loaded by name all over these scripts, so take every scan name that appears in quotes.
+for script, what in [("blender/city_kit.py", "Building facades"), ("scripts/wall-textures.py", "Building walls"),
+                     ("blender/city_rooms.py", "Rooms behind windows"), ("blender/shop_kit.py", "Shop fittings and goods")]:
+    for src in dict.fromkeys(re.findall(r'["\']([A-Za-z0-9_]+)["\']', read(script))):
+        if src in cache:
+            used.append((src, what))
 
 seen = {}
 for src, what in used:

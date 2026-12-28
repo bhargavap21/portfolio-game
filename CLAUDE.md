@@ -46,7 +46,11 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 | `components/game/Wardrobe.tsx`, `outfits.ts` | The closet's outfit picker and the outfits (recolours of the player's clothes) |
 | `components/game/Player.tsx` | Capsule body, camera with wall collision, pointer lock, interaction |
 | `components/game/Landmarks.tsx`, `Beams.tsx` | Each landmark's skyline: construction frame and crane, lab dome, clock tower; instanced struts |
-| `components/game/Shopfronts.tsx`, `RoadMarkings.tsx` | Ground-floor shops on street walls (generic trades only), road paint and crossings |
+| `components/game/RoadMarkings.tsx` | Road paint and crossings |
+| `components/game/buildings/plan.ts`, `walls.ts`, `kit.ts`, `Buildings.tsx` | The ordinary buildings: `planBuilding` designs one from its seed (style, bays, ground floor, roof), `walls.ts` cuts its walls, `kit.ts` places windows, cornices and stoops from `citykit.glb` |
+| `components/game/buildings/stores.ts`, `trades.ts` | Who trades where: `openStores` deals each shop a brand, colours, front, sign and window so none match; `trades.ts` is what each trade sells and is called. `__storeAudit()` in the console lists any that match |
+| `components/game/buildings/frontage.ts`, `signs.ts`, `fitout.ts`, `room.ts`, `Shops.tsx`, `ShopMenu.tsx` | A shop: its front, its signs, how the room is laid out for its trade, that room built as one mesh with its light baked in, doors and people, buying something |
+| `components/game/buildings/glass.ts`, `work.ts` | Rooms painted behind window glass; the queue that spreads building work over frames |
 | `components/game/Human.tsx`, `Pedestrians.tsx` | Skinned Mixamo bodies; `anims.glb` (Mixamo) and `moves.glb` (Mesh2Motion) drive every body |
 | `components/game/Props.tsx`, `Traffic.tsx` | Instanced props and kinematic cars from `props.glb` |
 | `components/game/Tour.tsx`, `tourCamera.ts`, `lib/tour.ts`, `lib/pace.ts` | Guided tour: card and timer, camera per building, stops in resume order, reading-time maths (both fast paths must stay under 2 min) |
@@ -87,6 +91,14 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 - **Moved something in `rooms.ts`? Re-bake that room**, or its old shadow stays on the floor:
   `npm run build && node scripts/dump-rooms.cjs --only <id> && .bpy/bin/python -I blender/bake_rooms.py <id>`
   (under a minute). Floors, walls and rugs ignore live lamps; only furniture and people take them.
+- **Two shops can pass the rules and still look alike.** After changing `stores.ts`, `trades.ts` or the city's
+  layout, run `__storeAudit()` and also photograph the fronts and look: the first rules said 0 matches while
+  dozens of pairs looked the same.
+- **Anything slow to build in a street goes through `queueWork`** (`buildings/work.ts`), or walking stutters.
+  Whatever it makes (geometry, sign textures, a person's skeleton) must be disposed on unmount: the city makes
+  and drops hundreds as you walk.
+- **Values that are constant over a pane must be `flat varying`** in `glass.ts`: interpolated, they differ by a
+  hair between pixels and the hash of them turns the room into speckle.
 - A stale `next start` keeps serving the old build. `scripts/playtest.cjs` starts and stops its own; if you
   start one by hand, kill it before the next build.
 - TypeScript is pinned to 5.x on purpose.
