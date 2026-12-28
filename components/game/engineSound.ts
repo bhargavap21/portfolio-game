@@ -21,6 +21,7 @@ type Nodes = {
 
 let n: Nodes | null = null;
 let muted = false;
+let note = 1;
 
 function build(): Nodes | null {
   const AC = typeof window !== "undefined" ? window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext : undefined;
@@ -86,10 +87,14 @@ function build(): Nodes | null {
 }
 
 export const engineSound = {
-  start() {
+  /** `engine` is the pitch against a car's; 0 is a bicycle: no engine, and a bell for a horn. */
+  start(engine = 1) {
+    note = engine;
     if (!n) n = build();
     if (!n) return;
     void n.ctx.resume();
+    n.hornA.frequency.value = engine ? 415 * (0.6 + engine * 0.4) : 2093;
+    n.hornB.frequency.value = engine ? 523 * (0.6 + engine * 0.4) : 2637;
     n.master.gain.setTargetAtTime(muted ? 0 : 0.5, n.ctx.currentTime, 0.2);
   },
   stop() {
@@ -106,13 +111,13 @@ export const engineSound = {
     if (!n || muted) return;
     const t = n.ctx.currentTime;
     // A four-cylinder fires twice a revolution: at 900-7000 rpm that's 30-230 Hz.
-    const f = 28 + rev * 200;
+    const f = (28 + rev * 200) * (note || 1);
     n.engA.frequency.setTargetAtTime(f, t, 0.03);
     n.engB.frequency.setTargetAtTime(f * 0.5, t, 0.03);
     n.filter.frequency.setTargetAtTime(400 + throttle * 1800 + rev * 1200, t, 0.05);
-    n.engGain.gain.setTargetAtTime(0.1 + throttle * 0.12, t, 0.05);
+    n.engGain.gain.setTargetAtTime(note ? 0.1 + throttle * 0.12 : 0, t, 0.05);
     n.whistle.frequency.setTargetAtTime(2200 + rev * 1800, t, 0.1);
-    n.whistleGain.gain.setTargetAtTime(boost ? 0.035 : 0, t, 0.08);
+    n.whistleGain.gain.setTargetAtTime(boost && note ? 0.035 : 0, t, 0.08);
     n.squealGain.gain.setTargetAtTime(squeal * 0.16, t, 0.06);
     n.hornGain.gain.setTargetAtTime(horn ? 0.12 : 0, t, 0.02);
   },

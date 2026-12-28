@@ -71,7 +71,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     c = c * (1.0 - clamp(front.a, 0.0, 1.0)) + front.rgb;
   } else {
     float f = clamp((length(view) - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-    c = mix(c, air, f);
+    c = mix(c, air, f * f);
   }
   outputColor = vec4(min(c, vec3(200.0)), 1.0);
 }`;

@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "rea
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+import type { RidePose } from "./vehicles";
 
 /**
  * Realistic skinned people (Mixamo characters converted by blender/people.py).
@@ -53,7 +54,49 @@ export type HumanHandle = {
   has: (name: string) => boolean;
   /** Put a phone in their right hand, or take it away. */
   phone: (on: boolean) => void;
+  /** Sit them on a bike: hips, hands and feet go where `pose` says, every update, until null. */
+  ride: (pose: RidePose | null) => void;
+  /** A crash helmet in this colour, or none. */
+  helmet: (color: string | null) => void;
 };
+
+/* ---------- Riding ---------- */
+
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const q1 = new THREE.Quaternion();
+const q2 = new THREE.Quaternion();
+const q3 = new THREE.Quaternion();
+const posW = (o: THREE.Object3D, out: THREE.Vector3) => out.setFromMatrixPosition(o.matrixWorld);
+/** Turn a bone so the segment to its child points along a world direction (unit length). */
+function aimW(bone: THREE.Object3D, child: THREE.Object3D, dir: THREE.Vector3) {
+  posW(child, v1).sub(posW(bone, v2)).normalize();
+  q1.setFromUnitVectors(v1, dir);
+  bone.getWorldQuaternion(q2).premultiply(q1);
+  bone.parent!.getWorldQuaternion(q3).invert();
+  bone.quaternion.copy(q3.multiply(q2));
+  bone.updateWorldMatrix(false, true);
+}
+/** Two bones to a point: the knee or elbow bends towards `pole`. */
+function reach(upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3) {
+  const a = posW(upper, new THREE.Vector3());
+  const l1 = posW(lower, new THREE.Vector3()).distanceTo(a);
+  const l2 = posW(end, new THREE.Vector3()).distanceTo(posW(lower, v1));
+  const to = target.clone().sub(a);
+  const d = THREE.MathUtils.clamp(to.length(), Math.abs(l1 - l2) + 0.01, (l1 + l2) * 0.998);
+  to.normalize();
+  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const out = pole.clone().addScaledVector(to, -pole.dot(to)).normalize();
+  const mid = a.clone().addScaledVector(to, along).addScaledVector(out, Math.sqrt(Math.max(0, l1 * l1 - along * along)));
+  aimW(upper, lower, mid.sub(a).normalize());
+  aimW(lower, end, posW(lower, new THREE.Vector3()).negate().add(target).normalize());
+}
+
+const helmetShell = new THREE.SphereGeometry(16.5, 24, 16, 1.05 + Math.PI / 2, Math.PI * 2 - 2.1, 0, 2.15);
+const helmetTop = new THREE.SphereGeometry(16.4, 24, 8, 0, Math.PI * 2, 0, 1.12);
+const visor = new THREE.SphereGeometry(16.1, 16, 8, Math.PI / 2 - 1.1, 2.2, 1.05, 0.62);
+const chin = new THREE.SphereGeometry(16.5, 16, 6, Math.PI / 2 - 1.1, 2.2, 1.62, 0.5);
+const visorMat = new THREE.MeshStandardMaterial({ color: "#0a0d12", roughness: 0.08, metalness: 0.6 });
 
 // A phone, in the hand bone's centimetres: long side across the palm.
 const phoneGeometry = new THREE.BoxGeometry(14.5, 7.2, 0.9);
@@ -424,6 +467,50 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   }, [body]);
 
   const phone = useRef<THREE.Mesh | null>(null);
+  const helmet = useRef<{ group: THREE.Group; mat: THREE.MeshPhysicalMaterial } | null>(null);
+  const riding = useRef<RidePose | null>(null);
+  const bones = useMemo(() => {
+    const m = new Map<string, THREE.Object3D>();
+    body.traverse((o) => void ((o as THREE.Bone).isBone && m.set(o.name, o)));
+    return m;
+  }, [body]);
+
+  /** Sit the body on the bike. The bike's own frame says which way is up and forward, so it leans with it. */
+  function sitOn(p: RidePose) {
+    const b = (n: string) => bones.get(n)!;
+    if (!b("Hips")?.parent) return;
+    p.hips.node.updateWorldMatrix(true, false);
+    body.updateWorldMatrix(true, true);
+    const frame = p.hips.node.matrixWorld;
+    const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).transformDirection(frame);
+    // The same, keeping its length in metres (transformDirection gives a unit vector).
+    const step = (x: number, y: number, z: number) => dir(x, y, z).multiplyScalar(Math.hypot(x, y, z));
+    const at = (t: RidePose["hands"][number]) => {
+      t.node.updateWorldMatrix(true, false);
+      return t.at.clone().applyMatrix4(t.node.matrixWorld);
+    };
+    const hips = b("Hips");
+    hips.position.copy(hips.parent!.worldToLocal(at(p.hips)));
+    hips.updateWorldMatrix(false, true);
+    const s = p.stoop;
+    for (const [bone, child, k] of [["Hips", "Spine", 0.5], ["Spine", "Spine1", 1], ["Spine1", "Spine2", 1.15], ["Spine2", "Neck", 1.2]] as const)
+      if (b(bone) && b(child)) aimW(b(bone), b(child), dir(0, Math.cos(s * k), Math.sin(s * k)));
+    if (b("Neck") && b("Head")) aimW(b("Neck"), b("Head"), dir(0, 1, 0.3));
+    if (b("Head") && b("HeadTop_End")) aimW(b("Head"), b("HeadTop_End"), dir(0, 1, 0.02));
+    for (const [i, side] of (["Left", "Right"] as const).entries()) {
+      const sg = i ? -1 : 1;
+      const hand = at(p.hands[i]);
+      // The wrist stops short of the grip; the palm covers the rest.
+      hand.add(step(-0.01 * sg, 0.035, -0.075));
+      reach(b(`${side}Arm`), b(`${side}ForeArm`), b(`${side}Hand`), hand, dir(sg * 0.75, -0.6, -0.35));
+      const mid = b(`${side}HandMiddle1`);
+      if (mid) aimW(b(`${side}Hand`), mid, dir(-0.12 * sg, -0.32, 1));
+      const foot = at(p.feet[i]).add(step(0, 0.095, -0.1));
+      reach(b(`${side}UpLeg`), b(`${side}Leg`), b(`${side}Foot`), foot, dir(sg * 0.22, 0.45, 1));
+      const toe = b(`${side}ToeBase`);
+      if (toe) aimW(b(`${side}Foot`), toe, dir(sg * 0.12, -0.42, 1));
+    }
+  }
 
   // The skeleton (its bones live in a texture) and any variant materials belong to this person
   // alone: free them with it.
@@ -568,6 +655,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           joints.neck?.rotateY(joints.cur * 0.4);
           joints.head?.rotateY(joints.cur * 0.6);
         }
+        if (riding.current) sitOn(riding.current);
       },
       play,
       release(fade = 0.3) {
@@ -591,8 +679,26 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         }
         if (phone.current) phone.current.visible = on;
       },
+      ride: (pose) => void (riding.current = pose),
+      helmet(color) {
+        if (color && !helmet.current) {
+          const head = bones.get("Head");
+          if (!head) return;
+          const mat = new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 1, side: THREE.DoubleSide });
+          const group = new THREE.Group();
+          group.add(new THREE.Mesh(helmetShell, mat), new THREE.Mesh(helmetTop, mat), new THREE.Mesh(chin, mat), new THREE.Mesh(visor, visorMat));
+          group.children.forEach((m) => (m.castShadow = true));
+          group.position.set(0, 8.5, 2.2);
+          head.add(group);
+          helmet.current = { group, mat };
+        }
+        if (helmet.current) {
+          helmet.current.group.visible = !!color;
+          if (color) helmet.current.mat.color.set(color);
+        }
+      },
     }),
-    [rig, joints, body],
+    [rig, joints, body, bones], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (variant || scale) {

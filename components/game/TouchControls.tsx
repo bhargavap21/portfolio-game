@@ -3,7 +3,7 @@ import { cycleWeather, skipTime } from "./atmosphere";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store";
 import { doors, touch } from "./shared";
-import { carTouch } from "./vehicles";
+import { bikeOf, carTouch } from "./vehicles";
 import { TouchDrive } from "./DriveHud";
 import { enterCar } from "./Cars";
 import { talkTo } from "./npcTalk";
@@ -94,7 +94,7 @@ export default function TouchControls() {
       <div className="touch-buttons">
         {nearCar && !nearby && (
           <button className="touch-btn primary" onClick={() => enterCar(nearCar)}>
-            Drive
+            {bikeOf(nearCar) ? "Ride" : "Drive"}
           </button>
         )}
         {nearby && (

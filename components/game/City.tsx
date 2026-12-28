@@ -8,6 +8,11 @@ import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
 import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks, residentialChunks } from "./shared";
+import { ALL_CHUNKS, bridgeY, bridgeZ, isUrban, roadX, roadZ, zoneOf, type Zone } from "./layout";
+import { signalled } from "./roads";
+import { wildData, type TreeKind } from "./wilds";
+import Landscape, { WildChunk, WildFloor, setLoaded, streetSides, useTerrainMaterials } from "./Terrain";
+import Trees from "./Trees";
 import Props, { STREET, type Placement, type PropName } from "./Props";
 import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
@@ -18,11 +23,14 @@ import { planBuilding, seedAt, snap, type Face, type Plan } from "./buildings/pl
 import { openStores, registerStores } from "./buildings/stores";
 import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
+const siteChunks = new Set(world.pois.map((p) => chunkOf(p.position[0], p.position[2]).join(",")));
+
 /* ---------- Deterministic chunk layout ---------- */
 
 /** A building's footprint and height (what the map draws) and its design (buildings/plan.ts). */
-export type Building = { x: number; z: number; w: number; d: number; h: number; plan: Plan };
-type Tree = { x: number; z: number; s: number };
+export type Building = { x: number; z: number; w: number; d: number; h: number; plan: Plan; /** Which wall it wears from far off (TONES). */ tone: number };
+/** `y` and `kind` are given on open land; on city blocks a tree stands on the block and its kind follows from where. */
+export type Tree = { x: number; z: number; s: number; y?: number; kind?: TreeKind };
 
 /** The street in front of each site and the house stays clear of trees, so the camera can see the way in. */
 const APPROACHES = [{ x: 0, z: 0 }, ...world.pois.map((p) => ({ x: p.position[0], z: p.position[2] }))];
@@ -42,46 +50,101 @@ export const NEIGHBOUR_SIZE: Record<NeighbourKind, { w: number; d: number; shift
 /** Front yard depth, from the house front to the edge of the pavement. */
 export const FRONT_YARD = 6;
 
-export type ChunkData = { buildings: Building[]; trees: Tree[]; park: boolean; bushes: Placement[]; homes: Neighbour[]; props: Partial<Record<PropName, Placement[]>> };
+export type ChunkData = { buildings: Building[]; trees: Tree[]; /** A lawn with no towers on it. */ park: boolean; /** Open land (layout.ts), not a city block. */ wild?: boolean; bushes: Placement[]; homes: Neighbour[]; props: Partial<Record<PropName, Placement[]>> };
 
 const cache = new Map<string, ChunkData>();
 /** How far out from a block's middle its buildings' fronts stand. */
 const STREET_WALL = 17.4;
 
+/** What gets built in each district: storeys, how a block is divided. */
+type District = { low: number; high: number; lots: ("four" | "tower" | "slabs" | "yard")[] };
+const DISTRICT: Partial<Record<Zone, District>> = {
+  // Glass and stone towers, some alone on a square.
+  D: { low: 22, high: 74, lots: ["four", "four", "tower", "slabs"] },
+  // Mixed streets of flats and offices.
+  M: { low: 9, high: 27, lots: ["four", "four", "four", "slabs"] },
+  // Three and four storeys of brick, close together.
+  O: { low: 8, high: 14, lots: ["four", "four", "slabs"] },
+  // Long low sheds round a yard.
+  H: { low: 6.5, high: 10, lots: ["yard"] },
+};
+
+/** From across the water a building is a plain box: the wall that comes closest to its own. */
+const toneOf = (p: Plan) => (p.style === "glass" ? 6 : { redbrick: 8, tanbrick: 1, greybrick: 3, stone: 5, plaster: 4 }[p.wall]);
+
 export function chunkData(cx: number, cz: number): ChunkData {
   const key = `${cx},${cz}`;
   const hit = cache.get(key);
   if (hit) return hit;
+  if (!isUrban(cx, cz)) {
+    const wild = wildData(cx, cz);
+    // The far pavement of a street with open land on one side has its lamps too.
+    for (const w of streetSides(cx, cz).walk) {
+      const alongX = w.w > w.d;
+      const out = alongX ? Math.sign(w.z - cz * CHUNK) : Math.sign(w.x - cx * CHUNK);
+      const rot = alongX ? (out > 0 ? -Math.PI / 2 : Math.PI / 2) : out > 0 ? 0 : Math.PI;
+      for (const t of [-BLOCK / 4, BLOCK / 4])
+        (wild.props.StreetLamp ??= []).push(alongX ? { x: cx * CHUNK + t, z: cz * CHUNK + out * (BLOCK / 2 + 0.9), rot, y: 0.08 } : { x: cx * CHUNK + out * (BLOCK / 2 + 0.9), z: cz * CHUNK + t, rot, y: 0.08 });
+    }
+    cache.set(key, wild);
+    return wild;
+  }
+  const zone = zoneOf(cx, cz);
+  const district = DISTRICT[zone] ?? DISTRICT.M!;
   const r = mulberry32(hash2(cx, cz, world.seed));
   const reserved = reservedChunks.has(key);
   const residential = residentialChunks.has(key);
-  const park = reserved || residential || r() < 0.12;
+  const park = reserved || residential || zone === "g";
   const homes: Neighbour[] = [];
   const buildings: Building[] = [];
   const trees: Tree[] = [];
   const ox = cx * CHUNK;
   const oz = cz * CHUNK;
-  // Downtown rises toward the north-east, the suburbs stay low.
-  const dist = Math.hypot(cx - 2, cz + 2);
-  const heightScale = Math.max(0.35, 1.6 - dist * 0.18);
+  const kind = district.lots[Math.floor(r() * district.lots.length)];
+  const height = () => district.low + r() * r() * (district.high - district.low) + r() * 2;
+  const build = (x: number, z: number, w: number, d: number, tall: number, streets: Face[]) => {
+    const plan = planBuilding({ x, z, w, d, h: tall, streets, seed: seedAt(x, z, world.seed) });
+    buildings.push({ x, z, w, d, h: plan.h, plan, tone: toneOf(plan) });
+  };
 
   if (!park) {
     const lot = BLOCK / 2;
-    for (let i = 0; i < 2; i++) {
-      for (let j = 0; j < 2; j++) {
-        if (r() < 0.12) {
-          trees.push({ x: ox + (i - 0.5) * lot, z: oz + (j - 0.5) * lot, s: 0.8 + r() * 0.6 });
-          continue;
+    if (kind === "tower") {
+      // One tower on a square, with trees round it.
+      build(ox, oz, 15, 15, district.high * (0.75 + r() * 0.35), [0, 1, 2, 3]);
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) if (r() < 0.85) trees.push({ x: ox + a * (BLOCK / 2 - 4), z: oz + b * (BLOCK / 2 - 4), s: 0.7 + r() * 0.35 });
+    } else if (kind === "slabs") {
+      const turn = r() < 0.5;
+      for (const s of [-1, 1]) {
+        // A terrace: two buildings wall to wall along the pavement.
+        const deep = r() < 0.5 ? 12 : 15;
+        const split = r() < 0.5 ? [15, 15] : [12, 15];
+        let t = -(split[0] + split[1]) / 2;
+        const tall = height() * 0.85;
+        for (const long of split) {
+          const [a, b] = [s * (STREET_WALL - deep / 2), t + long / 2];
+          build(ox + (turn ? a : b), oz + (turn ? b : a), turn ? deep : long, turn ? long : deep, tall + (r() - 0.5) * 6, [turn ? (s > 0 ? 0 : 1) : s > 0 ? 2 : 3]);
+          t += long;
         }
-        const w = snap(9 + r() * (lot - 12));
-        const d = snap(9 + r() * (lot - 12));
-        const tall = (6 + r() * r() * 60) * heightScale + 4;
-        // Fronts line up along the pavement on the two sides that face a street.
-        const x = ox + (i ? 1 : -1) * (STREET_WALL - w / 2);
-        const z = oz + (j ? 1 : -1) * (STREET_WALL - d / 2);
-        const streets: Face[] = [i ? 0 : 1, j ? 2 : 3];
-        const plan = planBuilding({ x, z, w, d, h: tall, streets, seed: seedAt(x, z, world.seed) });
-        buildings.push({ x, z, w, d, h: plan.h, plan });
+      }
+      for (const t of [-1, 0, 1]) trees.push({ x: ox + (turn ? 0 : t * 10), z: oz + (turn ? t * 10 : 0), s: 0.6 + r() * 0.3 });
+    } else if (kind === "yard") {
+      for (const e of [-1, 1]) build(ox + e * 7.5, oz - (STREET_WALL - 6), 15, 12, height(), [3]);
+      if (r() < 0.55) build(ox - 9 + r() * 2, oz + (STREET_WALL - 6), 15, 12, height() * 0.8, [2]);
+    } else {
+      for (let i = 0; i < 2; i++) {
+        for (let j = 0; j < 2; j++) {
+          if (r() < 0.1) {
+            trees.push({ x: ox + (i - 0.5) * lot, z: oz + (j - 0.5) * lot, s: 0.8 + r() * 0.6 });
+            continue;
+          }
+          // Old Town fills its lots; downtown leaves more air round each building.
+          const fill = zone === "O" ? 4 : 0;
+          const w = snap(9 + fill + r() * (lot - 12 - fill));
+          const d = snap(9 + fill + r() * (lot - 12 - fill));
+          // Fronts line up along the pavement on the two sides that face a street.
+          build(ox + (i ? 1 : -1) * (STREET_WALL - w / 2), oz + (j ? 1 : -1) * (STREET_WALL - d / 2), w, d, height(), [i ? 0 : 1, j ? 2 : 3]);
+        }
       }
     }
   } else if (residential) {
@@ -120,7 +183,9 @@ export function chunkData(cx: number, cz: number): ChunkData {
     const face = Math.atan2(sd.nx, sd.nz);
     const along = (t: number) => (sd.nx !== 0 ? { x: 0, z: t } : { x: t, z: 0 });
     const at = (out: number, t: number) => ({ x: ox + sd.nx * out + along(t).x, z: oz + sd.nz * out + along(t).z });
-    for (const t of [-BLOCK / 4, BLOCK / 4]) put("StreetLamp", { ...at(edge, t), rot: sd.rot });
+    // In front of a site the lamps stand out at the corners, clear of the guided tour's view of its sign.
+    const lampAt = sd.nz === 1 && siteChunks.has(`${cx},${cz}`) ? 16.5 : BLOCK / 4;
+    for (const t of [-lampAt, lampAt]) put("StreetLamp", { ...at(edge, t), rot: sd.rot });
     if (!reserved && !residential && r() < 0.5) {
       const t = (r() - 0.5) * BLOCK * 0.3;
       put("Bench", { ...at(edge - 0.7, t), rot: face });
@@ -149,12 +214,27 @@ export function chunkData(cx: number, cz: number): ChunkData {
   // One manhole in this chunk's +x road.
   put("Manhole", { x: ox + CHUNK / 2 + (r() - 0.5) * 4, z: oz + (r() - 0.5) * (BLOCK - 6), rot: r() * 6.28, y: 0.005 });
   put("Hydrant", { x: ox + edge - 0.3, z: oz - BLOCK / 2 + 3, rot: Math.PI / 2 });
-  put("TrafficLight", { x: ox + edge, z: oz + edge, rot: -Math.PI / 2 });
+  // Lights at each corner for the traffic coming up to it: one kind for each axis, as they take turns.
+  if (signalled(cx, cz)) put("TrafficLight", { x: ox + edge, z: oz + edge, rot: 0 });
+  if (signalled(cx - 1, cz - 1)) put("TrafficLight", { x: ox - edge, z: oz - edge, rot: Math.PI });
+  if (signalled(cx - 1, cz)) put("TrafficLightX", { x: ox - edge, z: oz + edge, rot: -Math.PI / 2 });
+  if (signalled(cx, cz - 1)) put("TrafficLightX", { x: ox + edge, z: oz - edge, rot: Math.PI / 2 });
 
   // What each building has on its walls and at their feet: air conditioners, fire escapes, lamps, rubbish.
   for (const b of buildings) for (const [k, list] of Object.entries(b.plan.props) as [PropName, Placement[]][]) for (const p of list) put(k, p);
+  // Containers stacked in a harbour yard, on the half of the block the sheds leave free.
+  if (kind === "yard" && !park) {
+    const free = buildings.length > 2 ? 3 : 10;
+    for (let row = 0; row < 2; row++)
+      for (let k = 0; k < (free > 3 ? 4 : 2); k++) {
+        const x = ox + (free > 3 ? -13 : 5) + k * 7.2;
+        const z = oz + 6.5 + row * 6.5;
+        const high = Math.floor(r() * 3.4);
+        for (let l = 0; l < high; l++) put(pick<PropName>(["ContainerRed", "ContainerBlue", "ContainerGreen"]), { x: x + (r() - 0.5) * 0.3, z, rot: Math.PI / 2, y: 0.11 + l * 2.6 });
+      }
+  }
   // Back lot between the four buildings: a burn barrel and junk, the city's hidden side.
-  if (!park && r() < 0.5) {
+  if (!park && kind === "four" && r() < 0.5) {
     put("BarrelStove", { x: ox, z: oz, rot: r() * 6.28 });
     // A car under a cover, left in the back lot (the streets stay clear for driving).
     if (r() < 0.45) put("CoveredCar", { x: ox + 4.2, z: oz + (r() - 0.5) * 3, rot: Math.PI / 2 + (r() - 0.5) * 0.4 });
@@ -195,20 +275,13 @@ export function chunkData(cx: number, cz: number): ChunkData {
   return data;
 }
 
-/**
- * Who has which shop is decided for a whole district at once (stores.ts), so no two are the same: the
- * mapped city, 9 x 9 blocks round the start, is one, and each 9 x 9 beyond it is another.
- */
-const DISTRICT = 9;
-const districts = new Set<string>();
-function openDistrict(cx: number, cz: number) {
-  const dx = Math.round(cx / DISTRICT);
-  const dz = Math.round(cz / DISTRICT);
-  if (districts.has(`${dx},${dz}`)) return;
-  districts.add(`${dx},${dz}`);
-  const units = [];
-  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (const b of chunkData(dx * DISTRICT + i, dz * DISTRICT + j).buildings) units.push(...b.plan.shops);
-  registerStores(openStores(units, hash2(dx, dz, world.seed + 303)));
+/** Who has which shop is decided for the whole island at once (stores.ts), so no two are the same. */
+let dealt = false;
+function openIsland() {
+  if (dealt) return;
+  dealt = true;
+  const units = ALL_CHUNKS.flatMap(([cx, cz]) => chunkData(cx, cz).buildings.flatMap((b) => b.plan.shops));
+  registerStores(openStores(units, hash2(0, 0, world.seed + 303)));
 }
 
 /* ---------- Shared geometry and materials ---------- */
@@ -217,6 +290,20 @@ function openDistrict(cx: number, cz: number) {
 export const STYLES = ["brick", "concrete", "stucco", "glass", "darkbrick", "redbrick"] as const;
 const FACADE_W = 12;
 const FACADE_H = 14;
+// Light tints so two brick towers side by side don't read as clones.
+export const TONES = [
+  { style: 0, tint: "#ffffff" },
+  { style: 0, tint: "#eadfd6" },
+  { style: 1, tint: "#ffffff" },
+  { style: 1, tint: "#dfe4ea" },
+  { style: 2, tint: "#ffffff" },
+  { style: 2, tint: "#f6e2cf" },
+  { style: 3, tint: "#ffffff" },
+  { style: 4, tint: "#ffffff" },
+  { style: 5, tint: "#ffffff" },
+  { style: 5, tint: "#f0e4dc" },
+];
+
 export function useFacadeTextures() {
   const urls = STYLES.flatMap((s) => ["albedo", "normal", "rough", "emit"].map((k) => `/textures/facade/${s}_${k}.jpg`));
   const tex = useTexture(urls);
@@ -311,7 +398,7 @@ type Mats = ReturnType<typeof useMaterials>;
  * patches a few metres wide use the same scan turned a quarter and shifted. Long cracks no longer repeat
  * side by side down every street.
  */
-function untile(m: THREE.MeshStandardMaterial, metres: number) {
+export function untile(m: THREE.MeshStandardMaterial, metres: number) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
@@ -387,12 +474,24 @@ const plane = new THREE.PlaneGeometry(1, 1);
 
 /* ---------- One chunk ---------- */
 
-const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: number; near: boolean; mats: Mats }) {
+const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: number; near: boolean; mats: Mats & { terrain: THREE.Material } }) {
   const data = chunkData(cx, cz);
   const ox = cx * CHUNK;
   const oz = cz * CHUNK;
 
-  const ground = (
+  const paint = (
+    <>
+      {roadX(cx, cz) && <mesh geometry={markingsGeometry("x")} material={mats.paint} position={[ox, 0.012, oz]} receiveShadow />}
+      {roadZ(cx, cz) && <mesh geometry={markingsGeometry("z")} material={mats.paint} position={[ox, 0.012, oz]} receiveShadow />}
+      {bridgeZ(cx, cz) && <mesh geometry={markingsGeometry("z", (v) => bridgeY(-2 * CHUNK + v))} material={mats.paint} position={[ox, 0.012, oz]} receiveShadow />}
+    </>
+  );
+  const ground = data.wild ? (
+    <>
+      <WildChunk cx={cx} cz={cz} near={near} mats={mats} />
+      {paint}
+    </>
+  ) : (
     <>
       {/* Road surface under the whole chunk; the block sits on top, leaving roads at the edges. */}
       <mesh geometry={plane} material={mats.asphalt} rotation-x={-Math.PI / 2} position={[ox, 0, oz]} scale={[CHUNK, CHUNK, 1]} receiveShadow />
@@ -404,7 +503,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
         scale={[BLOCK - (data.park ? 1 : 0), 0.04, BLOCK - (data.park ? 1 : 0)]}
         receiveShadow
       />
-      <mesh geometry={markingsGeometry()} material={mats.paint} position={[ox, 0.012, oz]} receiveShadow />
+      {paint}
     </>
   );
 
@@ -416,18 +515,22 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
         <RigidBody type="fixed" colliders={false}>
           {/* The kerb and the block are raised (paving top 0.08 m, block top 0.11 m): without these the body
               stood on the road plane under them and feet sank into the pavement and grass. */}
-          <CuboidCollider args={[(BLOCK + 3) / 2, 0.04, (BLOCK + 3) / 2]} position={[ox, 0.04, oz]} />
-          <CuboidCollider args={[BLOCK / 2, 0.055, BLOCK / 2]} position={[ox, 0.055, oz]} />
+          {!data.wild && (
+            <>
+              <CuboidCollider args={[(BLOCK + 3) / 2, 0.04, (BLOCK + 3) / 2]} position={[ox, 0.04, oz]} />
+              <CuboidCollider args={[BLOCK / 2, 0.055, BLOCK / 2]} position={[ox, 0.055, oz]} />
+            </>
+          )}
           {data.buildings.map((b, i) => (
             <BuildingColliders key={i} plan={b.plan} />
           ))}
           {data.trees.map((t, i) => (
-            <CuboidCollider key={`t${i}`} args={[0.25 * t.s, 1.5 * t.s, 0.25 * t.s]} position={[t.x, 1.5 * t.s, t.z]} />
+            <CuboidCollider key={`t${i}`} args={[0.25 * t.s, 1.5 * t.s, 0.25 * t.s]} position={[t.x, (t.y ?? 0) + 1.5 * t.s, t.z]} />
           ))}
           {(data.props.StreetLamp ?? []).map((p, i) => (
-            <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, 2.9, p.z]} />
+            <CuboidCollider key={`l${i}`} args={[0.12, 2.9, 0.12]} position={[p.x, (p.y ?? 0) + 2.9, p.z]} />
           ))}
-          {(data.props.TrafficLight ?? []).map((p, i) => (
+          {[...(data.props.TrafficLight ?? []), ...(data.props.TrafficLightX ?? [])].map((p, i) => (
             <CuboidCollider key={`tl${i}`} args={[0.14, 2.6, 0.14]} position={[p.x, 2.6, p.z]} />
           ))}
           {(Object.keys(data.props) as PropName[])
@@ -435,7 +538,7 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
             .flatMap((k) =>
               data.props[k]!.map((p, i) => {
                 const b = STREET[k];
-                return <CuboidCollider key={`${k}${i}`} args={[b.w / 2, b.h / 2, b.d / 2]} position={[p.x, b.h / 2 + 0.1, p.z]} rotation={[0, p.rot, 0]} />;
+                return <CuboidCollider key={`${k}${i}`} args={[(b.w * (p.s ?? 1)) / 2, (b.h * (p.s ?? 1)) / 2, (b.d * (p.s ?? 1)) / 2]} position={[p.x, (p.y ?? 0.1) + (b.h * (p.s ?? 1)) / 2, p.z]} rotation={[0, p.rot, 0]} />;
               }),
             )}
         </RigidBody>
@@ -444,14 +547,24 @@ const Chunk = memo(function Chunk({ cx, cz, near, mats }: { cx: number; cz: numb
   );
 });
 
+const CityFloor = memo(function CityFloor({ cx, cz }: { cx: number; cz: number }) {
+  return (
+    <RigidBody type="fixed" colliders={false}>
+      <CuboidCollider args={[CHUNK / 2, 0.5, CHUNK / 2]} position={[cx * CHUNK, -0.5, cz * CHUNK]} />
+    </RigidBody>
+  );
+});
+
 /* ---------- Streaming ---------- */
 
-const SMALL = new Set<PropName>(["Bench", "Hydrant", "TrashCan", "TrashCanRust", "TrashBag", "Cardboard", "Crate", "Barrel", "Tyre", "Manhole", "SecurityCam", "WallLamp", "BarrelStove", "UtilityBoxSmall"]);
+const SMALL = new Set<PropName>(["Bench", "Hydrant", "TrashCan", "TrashCanRust", "TrashBag", "Cardboard", "Crate", "Barrel", "Tyre", "Manhole", "SecurityCam", "WallLamp", "BarrelStove", "UtilityBoxSmall", "Sunbed", "Parasol", "HayBale"]);
 /** Props you bump into; the rest (rubbish, wall fittings) you walk through or can't reach. */
-const SOLID = new Set<PropName>(["Barrel", "Crate", "Tyre", "PottedPlant", "CafeSet", "WetFloorSign", "Bench", "UtilityBox", "UtilityBoxSmall", "CoveredCar", "Barrier", "BarrierLow", "PicnicTable", "Planter", "BarrelStove", "TrashCan", "TrashCanRust", "Hydrant"]);
+const SOLID = new Set<PropName>(["BoulderA", "BoulderB", "HayBale", "Sunbed", "LifeHut", "ContainerRed", "ContainerBlue", "ContainerGreen", "Sailboat", "Motorboat", "Lighthouse", "Barn", "Barrel", "Crate", "Tyre", "PottedPlant", "CafeSet", "WetFloorSign", "Bench", "UtilityBox", "UtilityBoxSmall", "CoveredCar", "Barrier", "BarrierLow", "PicnicTable", "Planter", "BarrelStove", "TrashCan", "TrashCanRust", "Hydrant"]);
 
 export default function City() {
-  const mats = useMaterials();
+  const city = useMaterials();
+  const land = useTerrainMaterials();
+  const mats = useMemo(() => ({ ...city, terrain: land.terrain }), [city, land]);
   const chunk = useGame((s) => s.chunk);
   const setChunk = useGame((s) => s.setChunk);
 
@@ -462,6 +575,7 @@ export default function City() {
   });
 
   const R = world.viewRadius - budget.viewRadiusCut;
+  setLoaded(chunk[0], chunk[1], R);
   const list: { cx: number; cz: number; near: boolean }[] = [];
   for (let dx = -R; dx <= R; dx++) {
     for (let dz = -R; dz <= R; dz++) {
@@ -471,20 +585,17 @@ export default function City() {
   }
 
   const plans = useMemo(() => {
-    for (const c of list) openDistrict(c.cx, c.cz);
+    openIsland();
     return list.flatMap((c) => chunkData(c.cx, c.cz).buildings.map((b) => b.plan));
   }, [chunk[0], chunk[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const floors: [number, number][] = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) floors.push([chunk[0] + dx, chunk[1] + dz]);
+
   const placements = useMemo(() => {
-    const out: Partial<Record<PropName, Placement[]>> = { Tree: [] };
+    const out: Partial<Record<PropName, Placement[]>> = {};
     for (const c of list) {
       const d = chunkData(c.cx, c.cz);
       const close = Math.max(Math.abs(c.cx - chunk[0]), Math.abs(c.cz - chunk[1])) <= 2;
-      for (const t of d.trees) {
-        // Three kinds of tree, picked by where each one stands: a street planted all the same looks stamped.
-        const k = hash2(Math.round(t.x * 10), Math.round(t.z * 10), 5) % 10;
-        const kind = k < 4 ? "Tree" : k < 8 || !d.park ? "TreeB" : "Conifer";
-        (out[kind] ??= []).push({ x: t.x, z: t.z, rot: (t.x * 7 + t.z * 13) % 6.28, s: t.s });
-      }
       for (const b of d.bushes) (out.Bush ??= []).push(b);
       for (const k of Object.keys(d.props) as PropName[]) {
         // Small props only near the player; lamps, cars and facade pieces everywhere you can see.
@@ -501,20 +612,16 @@ export default function City() {
       <Outdoors>
         <Props placements={placements} />
         <Buildings plans={plans} />
+        <Trees />
+        <Landscape far={land.far} />
         {list.map((c) => (
           <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
         ))}
-        {/* Distant ground, so the edge of the streamed city fades into fog instead of sky. */}
-        <mesh rotation-x={-Math.PI / 2} position={[chunk[0] * CHUNK, -0.03, chunk[1] * CHUNK]}>
-          <planeGeometry args={[1200, 1200]} />
-          <meshStandardMaterial color="#5a5048" />
-        </mesh>
       </Outdoors>
       <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
-      {/* One endless floor for physics. */}
-      <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[5000, 0.5, 5000]} position={[0, -0.5, 0]} />
-      </RigidBody>
+      {/* Something to stand on, two chunks out: walls and props only carry colliders one chunk out, but a car you
+          left behind still needs its road. The sea bed is terrain like the rest. */}
+      {floors.map(([cx, cz]) => (isUrban(cx, cz) ? <CityFloor key={`${cx},${cz}`} cx={cx} cz={cz} /> : <WildFloor key={`${cx},${cz}`} cx={cx} cz={cz} />))}
     </>
   );
 }

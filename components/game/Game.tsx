@@ -173,7 +173,7 @@ export default function Game() {
           frameloop={frozen ? "never" : "always"}
           shadows
           dpr={budget.dpr}
-          camera={{ fov: 60, near: 0.1, far: 420, position: [0, 6, 22] }}
+          camera={{ fov: 60, near: 0.1, far: 1100, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
           onCreated={({ gl, scene, camera }) => {
             Object.assign(window, { __three: { gl, scene, camera } }); // for scripts/room-shots.cjs and dump-rooms.cjs
@@ -190,7 +190,7 @@ export default function Game() {
               <Outdoors>
                 {!LOW && <Grass />}
                 <Neighborhood />
-                <Traffic />
+                <Traffic count={budget.traffic} />
               </Outdoors>
               <ContactBooth />
               <Cars />

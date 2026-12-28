@@ -1,16 +1,36 @@
 "use client";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import type * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 
 const Sky3D = lazy(() => import("./Sky3D"));
 
+/**
+ * The ambient occlusion pass draws the scene twice more to find what is see-through, and each time three.js
+ * would draw the shadow map and work out every object's place again. Nothing has moved since the main draw: skip both.
+ */
+type AoPass = { scene: THREE.Scene; renderTransparency?: (r: THREE.WebGLRenderer) => void; lean?: boolean };
+function lean(pass: AoPass | null) {
+  const full = pass?.renderTransparency;
+  if (!pass || !full || pass.lean) return;
+  pass.lean = true;
+  pass.renderTransparency = (r) => {
+    const shadows = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    pass.scene.matrixWorldAutoUpdate = false;
+    full.call(pass, r);
+    r.shadowMap.autoUpdate = shadows;
+    pass.scene.matrixWorldAutoUpdate = true;
+  };
+}
+
 /** Film look: ambient occlusion in the corners, bloom on lit windows and beacons, a warm grade. */
 function Chain({ sky }: { sky?: "low" | "medium" | "high" }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      <N8AO aoRadius={2.2} intensity={1.7} distanceFalloff={0.6} halfRes quality="performance" />
+      <N8AO ref={lean as never} aoRadius={2.2} intensity={1.7} distanceFalloff={0.6} halfRes quality="performance" />
       <>{sky && <Sky3D quality={sky} />}</>
       <Bloom mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.7} />
       <HueSaturation saturation={-0.04} />

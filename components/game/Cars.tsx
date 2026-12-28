@@ -6,20 +6,25 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { CuboidCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import type { DynamicRayCastVehicleController } from "@dimforge/rapier3d-compat";
 import { useGame } from "@/lib/store";
-import { live, threats } from "./shared";
-import { CAR_IDS, PARKED, SPECS, carKeys, carTouch, currentSpec, drive, type CarSpec, type ParkedCar } from "./vehicles";
+import { MOBILE, heldCamera, live, standing, threats } from "./shared";
+import { BIKES, CAR_IDS, PARKED, SPECS, carKeys, carTouch, currentSpec, drive, parkY, type CarSpec, type ParkedCar } from "./vehicles";
+import { WATER, floorY, groundY } from "./layout";
+import { aimLamp } from "./vehicles";
+import { Bike } from "./Bikes";
 import { registerLamp } from "./Lighting";
+import { vehicleNode } from "./rideModel";
 import { engineSound } from "./engineSound";
 
 const GRAVITY = 20; // the world's gravity, m/s²
 const REST = 0.32; // suspension rest length
 const ACTIVE_RANGE = 90; // cars further than this from the player don't simulate
+const SHOW_RANGE = MOBILE ? 110 : 190; // or draw, further than this
 
 /** The car's model with its own paint; wheels found by name so they can spin and steer. */
 function useCarModel(spec: CarSpec, color: string) {
   const { scene } = useGLTF(spec.file);
   return useMemo(() => {
-    const src = scene.getObjectByName(spec.node)!;
+    const src = vehicleNode(scene, spec.node);
     const root = src.clone(true);
     root.position.set(0, 0, 0);
     root.rotation.set(0, 0, 0);
@@ -40,7 +45,7 @@ function useCarModel(spec: CarSpec, color: string) {
         m.castShadow = false;
         head.push(mat);
       }
-      if (/Taillight|tail_?light|brake/i.test(name)) {
+      if (/Taillight|tail_?light|brake_?light/i.test(name)) {
         const mat = (m.material as THREE.MeshStandardMaterial).clone();
         mat.toneMapped = false;
         mat.emissive.set("#ff1a0a");
@@ -72,6 +77,8 @@ function Car({ car }: { car: ParkedCar }) {
   const spin = useRef<number[]>([0, 0, 0, 0]);
   const lights = useRef<THREE.Group>(null);
   const lastActive = useRef(false);
+  /** The last place it stood on dry land, and how long it has been in the water since. */
+  const dry = useRef({ x: car.x, z: car.z, yaw: car.heading, wet: 0 });
   const frame = useRef<{
     speed: number; abs: number; quat: THREE.Quaternion; fwd: THREE.Vector3; vel: THREE.Vector3; throttle: number; brake: number;
     steerIn: number; handbrake: boolean; reverse: boolean; mine: boolean; active: boolean;
@@ -106,7 +113,7 @@ function Car({ car }: { car: ParkedCar }) {
     if (!b || !ctrl) return;
     const dt = w.timestep;
     if (place && useGame.getState().driving === car.id) {
-      b.setTranslation({ x: place.x, y: 0.3, z: place.z }, true);
+      b.setTranslation({ x: place.x, y: floorY(place.x, place.z) + 0.3, z: place.z }, true);
       b.setRotation({ x: 0, y: Math.sin(place.yaw / 2), z: 0, w: Math.cos(place.yaw / 2) }, true);
       b.setLinvel({ x: 0, y: 0, z: 0 }, true);
       b.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -220,6 +227,10 @@ function Car({ car }: { car: ParkedCar }) {
     const b = body.current;
     const ctrl = vc.current;
     const f = frame.current;
+    if (b) {
+      const at = b.translation();
+      model.root.visible = Math.hypot(at.x - live.pos.x, at.z - live.pos.z) < SHOW_RANGE;
+    }
     if (!b || !ctrl || !f || !f.active) return;
     const dt = Math.min(rawDt, 1 / 20);
     const { speed, abs, quat, fwd, vel, throttle, brake, steerIn, handbrake, reverse, mine } = f;
@@ -263,9 +274,26 @@ function Car({ car }: { car: ParkedCar }) {
     threats.set("car:" + car.id, { x: p.x, z: p.z, vx: vel.x, vz: vel.z, r: 1.4, t: live.t });
     engineSound.update(drive.rpm / spec.redline, Math.abs(throttle), drive.boosting, drive.drifting ? Math.min(1, abs / 20) : 0, drive.horn);
 
+    // Driven into the water: it floods, and after a moment you are back where the road was dry.
+    const d = dry.current;
+    if (p.y < WATER + 0.1 && groundY(p.x, p.z) < WATER - 0.5) {
+      d.wet += dt;
+      b.setLinvel({ x: vel.x * 0.94, y: Math.max(vel.y, -0.9), z: vel.z * 0.94 }, true);
+      if (d.wet > 1.6) {
+        b.setTranslation({ x: d.x, y: floorY(d.x, d.z) + 0.5, z: d.z }, true);
+        b.setRotation({ x: 0, y: Math.sin(d.yaw / 2), z: 0, w: Math.cos(d.yaw / 2) }, true);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        d.wet = 0;
+      }
+    } else {
+      d.wet = 0;
+      if (Math.hypot(p.x - d.x, p.z - d.z) > 9 && groundY(p.x, p.z) > WATER + 1.2 && Math.abs(p.y - floorY(p.x, p.z)) < 0.6) Object.assign(d, { x: p.x, z: p.z, yaw: drive.yaw });
+    }
+
     // Flipped or stuck on its side: put it back on its wheels.
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
-    if (p.y < -10 || (up.y < 0.25 && abs < 1.5 && resetHeld.current > 1.2)) resetCar(b, drive.yaw);
+    if (p.y < groundY(p.x, p.z) - 3 || (up.y < 0.25 && abs < 1.5 && resetHeld.current > 1.2)) resetCar(b, drive.yaw);
 
     // ----- camera -----
     const target = new THREE.Vector3(p.x, p.y, p.z);
@@ -281,16 +309,20 @@ function Car({ car }: { car: ParkedCar }) {
     if (cam === 2 || cam === 3) {
       // Hood or bumper: rigidly on the car, looking down the road.
       const up3 = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
-      want = target.clone().addScaledVector(fwd, cam === 2 ? 0.35 : spec.half[2] + 0.15).addScaledVector(up3, cam === 2 ? 1.28 : 0.62);
+      // With the cab over the front wheels (van, truck, bus) there is no hood: ride at the windscreen, at the driver's eyes.
+      const cab = spec.seat[2] > 0.6;
+      want = target.clone().addScaledVector(fwd, cam === 3 || cab ? spec.half[2] + 0.15 : 0.35).addScaledVector(up3, cam === 3 ? 0.62 : cab ? spec.seat[1] + 1.35 : 1.28);
       look = want.clone().addScaledVector(fwd.clone().multiplyScalar(back), 10).addScaledVector(up3, cam === 2 ? -0.4 : 0);
       camPos.current.copy(want);
       camLook.current.copy(look);
     } else {
       const far = cam === 1;
-      const dist = (far ? 10.5 : 6.4) + Math.min(abs, 40) * 0.03;
-      const height = far ? 3.6 : 2.3;
+      // Further back and higher for the long and the tall, or the camera ends up inside the truck's box.
+      const over = Math.max(0, spec.boxY + spec.half[1] - 1.5);
+      const dist = (far ? 10.5 : 6.4) + Math.max(0, spec.half[2] - 2.5) * 2.4 + Math.min(abs, 40) * 0.03;
+      const height = (far ? 3.6 : 2.3) + over * 1.3;
       want = target.clone().addScaledVector(view, -dist).add(new THREE.Vector3(0, height, 0));
-      look = target.clone().add(new THREE.Vector3(0, 1.1, 0)).addScaledVector(view, 2.5);
+      look = target.clone().add(new THREE.Vector3(0, 1.1 + over * 0.6, 0)).addScaledVector(view, 2.5);
       // Keep the camera on this side of walls.
       const from = target.clone().add(new THREE.Vector3(0, 1.4, 0));
       const dir = want.clone().sub(from);
@@ -298,6 +330,7 @@ function Car({ car }: { car: ParkedCar }) {
       dir.normalize();
       const hit = world.castRay(new rapier.Ray(from, dir), len, true, undefined, undefined, undefined, b as never);
       if (hit) want = from.clone().addScaledVector(dir, Math.max(1.5, hit.timeOfImpact - 0.3));
+      want.y = Math.max(want.y, WATER + 0.5, floorY(want.x, want.z) + 0.5);
       if (!lastActive.current) camPos.current.copy(want);
       camPos.current.lerp(want, Math.min(1, dt * 7));
       camLook.current.lerp(look, Math.min(1, dt * 12));
@@ -309,6 +342,7 @@ function Car({ car }: { car: ParkedCar }) {
     camera.position.copy(camPos.current);
     if (drive.boosting) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.04, 0));
     camera.lookAt(camLook.current);
+    heldCamera(camera);
     lastActive.current = true;
   });
 
@@ -345,7 +379,7 @@ function Car({ car }: { car: ParkedCar }) {
       ref={body}
       type="dynamic"
       colliders={false}
-      position={[car.x, 0.2, car.z]}
+      position={[car.x, parkY(car) + 0.2, car.z]}
       rotation={[0, car.heading, 0]}
       canSleep
       ccd
@@ -361,13 +395,14 @@ function Car({ car }: { car: ParkedCar }) {
         {[-0.62, 0.62].map((x) => (
           <spotLight
             key={x}
+            ref={aimLamp}
             position={[x, 0.8, hz]}
             angle={0.5}
             penumbra={0.6}
-            distance={45}
-            intensity={60}
+            distance={60}
+            intensity={260}
             color="#fff1d6"
-            target-position={[x * 1.6, 0, hz + 18]}
+            target-position={[x * 0.6, -0.8, 18]}
           />
         ))}
       </group>
@@ -375,14 +410,22 @@ function Car({ car }: { car: ParkedCar }) {
   );
 }
 
+/** Half width and half length of each parked one. */
+const SIZES = new Map(PARKED.map((c) => [c.id, SPECS[c.spec] ? [SPECS[c.spec].half[0], SPECS[c.spec].half[2]] : [0.32, BIKES[c.spec].long]] as [string, [number, number]]));
+
 export const resetKey = { down: false };
 /** Playtest hook: move the driven car to a spot and heading. */
 let place: { x: number; z: number; yaw: number } | null = null;
 export const placeCar = (x: number, z: number, yaw: number) => (place = { x, z, yaw });
+export const takePlace = () => {
+  const p = place;
+  place = null;
+  return p;
+};
 
 function resetCar(b: Body, yaw: number) {
   const p = b.translation();
-  b.setTranslation({ x: p.x, y: Math.max(p.y, 0) + 1.2, z: p.z }, true);
+  b.setTranslation({ x: p.x, y: Math.max(p.y, floorY(p.x, p.z)) + 1.2, z: p.z }, true);
   b.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
   b.setLinvel({ x: 0, y: 0, z: 0 }, true);
   b.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -390,27 +433,37 @@ function resetCar(b: Body, yaw: number) {
 
 /** Every parked car, the "press F" check, and the keys used while driving. */
 export default function Cars() {
-  const bodies = useRef(new Map<string, THREE.Vector3>());
   const { world } = useRapier();
 
-  // Where each car is, for the enter check (read from the physics world by userData).
+  // Where each one is, for the enter check and for people and traffic to go round (read from the physics world by userData).
   useFrame(() => {
     const s = useGame.getState();
-    if (s.driving) return;
     let best: string | null = null;
-    let bestD = 3.4;
+    let bestD = 1.9;
     world.forEachRigidBody((rb) => {
       const id = (rb.userData as { car?: string } | undefined)?.car;
       if (!id) return;
+      if (id === s.driving) return void standing.delete(id);
       const t = rb.translation();
-      bodies.current.set(id, new THREE.Vector3(t.x, t.y, t.z));
-      const d = Math.hypot(t.x - live.pos.x, t.z - live.pos.z);
+      const q = rb.rotation();
+      const yaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+      const [hw, hl] = SIZES.get(id) ?? [0.9, 2.2];
+      const at = standing.get(id);
+      if (at) Object.assign(at, { x: t.x, y: t.y, z: t.z, yaw });
+      else standing.set(id, { x: t.x, y: t.y, z: t.z, yaw, hw, hl });
+      // How far you are from its side, not from its middle: a bus is long.
+      const dx = live.pos.x - t.x;
+      const dz = live.pos.z - t.z;
+      if (Math.abs(dx) + Math.abs(dz) > 12 || Math.abs(live.pos.y - t.y) > 2.5) return;
+      const along = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) - hl;
+      const across = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) - hw;
+      const d = Math.hypot(Math.max(0, along), Math.max(0, across));
       if (d < bestD) {
         bestD = d;
         best = id;
       }
     });
-    if (best !== s.nearCar) s.setNearCar(best);
+    if (!s.driving && best !== s.nearCar) s.setNearCar(best);
   });
 
   useEffect(() => {
@@ -484,7 +537,7 @@ export default function Cars() {
   return (
     <>
       {PARKED.map((c) => (
-        <Car key={c.id} car={c} />
+        BIKES[c.spec] ? <Bike key={c.id} car={c} spec={BIKES[c.spec]} /> : <Car key={c.id} car={c} />
       ))}
     </>
   );
@@ -497,7 +550,7 @@ export function enterCar(id: string) {
   drive.rpm = 900;
   drive.boost = 1;
   drive.lights = s.tod === "night";
-  engineSound.start();
+  engineSound.start(BIKES[PARKED.find((c) => c.id === id)?.spec ?? ""]?.engine ?? 1);
   s.setDriving(id);
   s.setNearCar(null);
 }
@@ -509,12 +562,14 @@ export function exitCar() {
   drive.horn = false;
   drive.id = null;
   drive.model = null;
+  drive.rider = null;
   engineSound.stop();
   s.setDriving(null);
   if (id) threats.delete("car:" + id);
 }
 
 useGLTF.preload("/models/cars.glb");
+useGLTF.preload("/models/rides.glb");
 
 // For automated playtests and the console.
-if (typeof window !== "undefined") Object.assign(window, { __drive: drive, __enterCar: enterCar, __exitCar: exitCar, __placeCar: placeCar, __carList: () => CAR_IDS.map((s) => [PARKED.find((c) => c.spec === s)?.id, s]).filter(([id]) => id) });
+if (typeof window !== "undefined") Object.assign(window, { __drive: drive, __enterCar: enterCar, __exitCar: exitCar, __placeCar: placeCar, __carList: () => [...CAR_IDS, ...Object.keys(BIKES)].map((s) => [PARKED.find((c) => c.spec === s)?.id, s]).filter(([id]) => id) });

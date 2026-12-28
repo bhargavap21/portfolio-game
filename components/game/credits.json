@@ -40,6 +40,59 @@
   "url": "https://polyhaven.com/a/concrete_pavers_02"
  },
  {
+  "id": "aerial_beach_01",
+  "name": "Aerial Beach 01",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Ground: sand",
+  "url": "https://polyhaven.com/a/aerial_beach_01"
+ },
+ {
+  "id": "rock_face_03",
+  "name": "Rock Face 03",
+  "authors": [
+   "Dario Barresi",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Ground: rock",
+  "url": "https://polyhaven.com/a/rock_face_03"
+ },
+ {
+  "id": "forest_ground_04",
+  "name": "Forest Ground 04",
+  "authors": [
+   "Rob Tuytel",
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Ground: soil",
+  "url": "https://polyhaven.com/a/forest_ground_04"
+ },
+ {
+  "id": "gravel_floor_02",
+  "name": "Gravel Floor 02",
+  "authors": [
+   "Jenelle van Heerden",
+   "Dimitrios Savva"
+  ],
+  "license": "CC0",
+  "use": "Ground: path",
+  "url": "https://polyhaven.com/a/gravel_floor_02"
+ },
+ {
+  "id": "wood_planks_dirt",
+  "name": "Wood Planks Dirt",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Ground: planks",
+  "url": "https://polyhaven.com/a/wood_planks_dirt"
+ },
+ {
   "id": "red_brick_03",
   "name": "Red Brick 03",
   "authors": [
@@ -942,6 +995,37 @@
   "license": "CC0",
   "use": "Prop: WetFloorSign",
   "url": "https://polyhaven.com/a/WetFloorSign_01"
+ },
+ {
+  "id": "boulder_01",
+  "name": "Boulder 01",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "license": "CC0",
+  "use": "Island: BoulderA",
+  "url": "https://polyhaven.com/a/boulder_01"
+ },
+ {
+  "id": "namaqualand_boulder_05",
+  "name": "Namaqualand Boulder 05",
+  "authors": [
+   "Jenelle van Heerden",
+   "Dario Barresi"
+  ],
+  "license": "CC0",
+  "use": "Island: BoulderB",
+  "url": "https://polyhaven.com/a/namaqualand_boulder_05"
+ },
+ {
+  "id": "ocean_buoy",
+  "name": "Ocean Buoy",
+  "authors": [
+   "Mateusz Sadek"
+  ],
+  "license": "CC0",
+  "use": "Island: Buoy",
+  "url": "https://polyhaven.com/a/ocean_buoy"
  },
  {
   "id": "herringbone_parquet",
