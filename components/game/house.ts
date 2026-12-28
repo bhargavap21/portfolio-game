@@ -147,6 +147,22 @@ export const UPPER: Box[] = [
   box(X0 + 0.12, X0 + 0.7, F2, F2 + 1.0, Z0 + 0.7, -4.26),
 ];
 
+/** Where you can sit in the house and its yard: [name, x, floor, z, the way you face, height over a chair's]. From blender/house.py. */
+export const SEATS: [string, number, number, number, number, number?][] = [
+  ["sofa:0", -9.55, F1, -0.9, 0],
+  ["sofa:1", -8.45, F1, -0.9, 0],
+  ["armchair", -11.02, F1, 0.9, Math.PI / 2],
+  ...[0, 1, 2, 3].map((i): [string, number, number, number, number] => {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    return [`dining:${i}`, -9 + Math.sin(a) * 0.78, F1, -5.6 + Math.cos(a) * 0.78, a + Math.PI];
+  }),
+  ["bed", -10.5, F2, 0.3, 0, 0.1],
+  ["bed-end", -9.2, F2, -0.4, Math.PI / 2],
+  ["closet", -8.6, F2, -6, 0],
+  ["guest-bed", 1.95, F2, 0, -Math.PI / 2, 0.1],
+  ["guest-chair", -1.1, F2, -2.2, Math.PI * 0.8],
+];
+
 /** Garage door, closed. */
 export const GARAGE_DOOR: Box = box(GDOOR[0], GDOOR[1], 0.13, GDOOR[2], Z1 - 0.12, Z1 - 0.04);
 

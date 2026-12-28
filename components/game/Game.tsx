@@ -23,14 +23,12 @@ import Weather from "./Weather";
 import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
 import Loading from "./Loading";
 import ShopMenu from "./buildings/ShopMenu";
-import { openShop } from "./buildings/shopping";
 import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
 import { engineSound } from "./engineSound";
-import { LOW, budget, doors } from "./shared";
-import { talkTo } from "./npcTalk";
+import { LOW, budget } from "./shared";
+import { actionFor } from "./interact";
 import { startTour } from "./Tour";
-import { requestSit, seatsNear, sitting } from "./seats";
 
 export default function Game() {
   const keyMap = useMemo<KeyboardControlsEntry[]>(
@@ -94,20 +92,7 @@ export default function Game() {
       switch (e.code) {
         case "KeyE":
           if (s.openRef) s.open(null);
-          else if (s.nearby?.action === "door" && !s.overlay) {
-            const d = doors.get(s.nearby.id);
-            if (d) d.want = !d.want;
-          } else if (s.nearby?.action === "shop" && !s.overlay) openShop(s.nearby.ref);
-          else if (s.nearby && !s.overlay) {
-            s.visit(s.nearby.id);
-            s.open(s.nearby.ref);
-            document.exitPointerLock?.();
-          } else if (s.seated) sitting.stand = true;
-          else if (s.nearNpc != null && !s.overlay) talkTo(s.nearNpc);
-          else if (s.nearSeat && !s.overlay) {
-            const seat = seatsNear(s.player.x, s.player.z, 3).find((x) => x.id === s.nearSeat);
-            if (seat) requestSit(seat);
-          }
+          else if (!s.overlay) actionFor(s)?.run();
           break;
         case "KeyR":
           if (s.openRef === "resume") s.open(null);
@@ -145,17 +130,30 @@ export default function Game() {
           break;
       }
     };
+    // A key let go while another window has the focus never says so, and you'd walk off on your own when you
+    // come back: let go of every key on the way out.
+    const down = new Set<string>();
+    const onHold = (e: KeyboardEvent) => void (e.type === "keydown" ? down.add(e.code) : down.delete(e.code));
+    // A button clicked with the mouse keeps the focus, and Space (jump) would press it again.
+    const onClick = (e: MouseEvent) => e.detail > 0 && (e.target as Element | null)?.closest?.("button")?.blur();
     // Switching tabs or windows pauses the game.
     const onAway = () => {
+      for (const code of [...down]) window.dispatchEvent(new KeyboardEvent("keyup", { code }));
       const s = useGame.getState();
       if (s.started && !s.overlay && !s.openRef) s.setOverlay("pause");
     };
     const onVis = () => document.hidden && onAway();
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onHold, true);
+    window.addEventListener("keyup", onHold, true);
+    window.addEventListener("click", onClick);
     window.addEventListener("blur", onAway);
     document.addEventListener("visibilitychange", onVis);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onHold, true);
+      window.removeEventListener("keyup", onHold, true);
+      window.removeEventListener("click", onClick);
       window.removeEventListener("blur", onAway);
       document.removeEventListener("visibilitychange", onVis);
     };

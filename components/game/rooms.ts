@@ -14,7 +14,7 @@ import { blueprintTexture, boardTexture, chalkTexture, chipsTexture, flowTexture
 export type Surface = "wood" | "parquet" | "marble" | "concrete" | "plaster" | "slats" | "brick" | "weave" | "plywood";
 /** A scanned surface, its colour (over 1 brightens a dark scan) and metres per tile. */
 export type Finish = { kind: Surface; tint: string; gain?: number; tile: number; shine?: number };
-export type Plane = { tex: THREE.Texture; w: number; h: number; pos: [number, number, number]; rot: number; frame?: boolean; glow?: number };
+export type Plane = { tex: THREE.Texture; w: number; h: number; pos: [number, number, number]; rot: number; frame?: boolean; glow?: number; paper?: boolean };
 export type Room = {
   kit: RoomKit;
   floor: Finish;
@@ -38,7 +38,7 @@ const CONCRETE = (gain: number, tint = "#ffffff"): Finish => ({ kind: "concrete"
 const SECTION: Record<string, string> = { experience: "Work", projects: "Project", leadership: "Leadership", education: "Education" };
 const PI = Math.PI;
 
-type Item = { tex: THREE.Texture; w: number; h: number; y?: number; frame?: boolean; glow?: number };
+type Item = { tex: THREE.Texture; w: number; h: number; y?: number; frame?: boolean; glow?: number; paper?: boolean };
 
 export function buildRoom(poi: Poi, entry: Entry): Room {
   const R = new RoomKit(shellOf(poi));
@@ -50,7 +50,7 @@ export function buildRoom(poi: Poi, entry: Entry): Room {
 
   // ---------- walls ----------
   const section = poi.ref.split(":")[0];
-  const bullets: Item[] = entry.bullets.map((b, i) => ({ tex: boardTexture(i + 1, b, c), w: 2.2, h: (2.2 * 704) / 1024, frame: true, glow: 0.12 }));
+  const bullets: Item[] = entry.bullets.map((b, i) => ({ tex: boardTexture(i + 1, b, c), w: 2.2, h: (2.2 * 704) / 1024, frame: true, glow: 0.45, paper: true }));
   const flow = (w = 4.6): Item[] => (ex.flow ? [{ tex: flowTexture(ex.flow, c, ex.loop), w, h: (w * 640) / 2048, frame: true, glow: 0.45 }] : []);
   const stats = (w = 1.9): Item[] => (ex.stats ? [{ tex: statsTexture(ex.stats, c), w, h: w, frame: true, glow: 0.4 }] : []);
   const grid = (w = 4.4): Item[] => (ex.grid ? [{ tex: gridTexture(ex.grid, c), w, h: (w * 1152) / 2048, frame: true, glow: 0.5 }] : []);
@@ -60,11 +60,11 @@ export function buildRoom(poi: Poi, entry: Entry): Room {
     const gap = (z1 - z0 - used) / Math.max(1, items.length);
     let z = z0 + gap / 2;
     for (const it of items) {
-      walls.push({ tex: it.tex, w: it.w, h: it.h, pos: [side * X, it.y ?? y, z + it.w / 2], rot: side > 0 ? -PI / 2 : PI / 2, frame: it.frame, glow: it.glow });
+      walls.push({ tex: it.tex, w: it.w, h: it.h, pos: [side * X, it.y ?? y, z + it.w / 2], rot: side > 0 ? -PI / 2 : PI / 2, frame: it.frame, glow: it.glow, paper: it.paper });
       z += it.w + gap;
     }
   };
-  const onBack = (it: Item, x: number, y: number) => walls.push({ tex: it.tex, w: it.w, h: it.h, pos: [x, y, zb], rot: 0, frame: it.frame, glow: it.glow });
+  const onBack = (it: Item, x: number, y: number) => walls.push({ tex: it.tex, w: it.w, h: it.h, pos: [x, y, zb], rot: 0, frame: it.frame, glow: it.glow, paper: it.paper });
   /** The site's name, role and dates; a project's stack under it. Returns the height of its lower edge. */
   const hero = (w: number, bottom: number, x = 0) => {
     const hh = (w * 768) / 2048;
@@ -374,8 +374,8 @@ const SITES: Record<string, (c: Ctx) => void> = {
     R.shelf(-X + 2.1, zb + 0.35, 0, "workshop");
     R.put("ToolCart", -2.6, -0.6, 0.3);
     R.put("Toolbox", -2.75, -0.6, 0.5, 0.92, 0.9);
-    R.put("Shelves", X - 0.4, 4.4, -PI / 2);
-    for (const [z, y] of [[4, 0.03], [4.9, 0.03]]) R.put("Box", X - 0.4, z, 0.2, y);
+    R.put("Shelves", X - 0.4, 7.6, -PI / 2); // past the last board
+    for (const [z, y] of [[7.2, 0.03], [8.1, 0.03]]) R.put("Box", X - 0.4, z, 0.2, y);
     R.put("Cabinet", -X + 0.3, 4.6, PI / 2);
     R.lounge(-X + 0.65, 8, PI / 2, "Armchair", "CoffeeTable");
     R.plant(X - 0.7, zf - 0.7);
@@ -457,7 +457,7 @@ const SITES: Record<string, (c: Ctx) => void> = {
     room.side = ply;
     room.ceiling = "#a9a59b";
     room.lamp = "#ffdcae";
-    onBack({ tex: whiteboardTexture([entry.heading, [entry.subheading, entry.dates, entry.meta].filter(Boolean).join(" · "), ...entry.bullets], color), w: 4.2, h: 2.1, frame: true, glow: 0.14 }, -4.3, 2.1);
+    onBack({ tex: whiteboardTexture([entry.heading, [entry.subheading, entry.dates, entry.meta].filter(Boolean).join(" · "), ...entry.bullets], color), w: 4.2, h: 2.1, frame: true, glow: 0.45, paper: true }, -4.3, 2.1);
     onBack({ tex: blueprintTexture(entry.heading, entry.dates ?? ""), w: 2.5, h: 1.67, frame: true, glow: 0.16 }, 1.7, 2.05);
     hang(-1, [...flow(3.6), ...stats(1.5)], zb + 0.5, 3.6, 2.1);
     // Studs along the hoarding, on the side with nothing hung on it.
@@ -636,7 +636,9 @@ const SITES: Record<string, (c: Ctx) => void> = {
         R.solid(0, 0, 2.1, 2, 0.4);
       });
     }
-    for (const z of [-4.6, -2.9, -1.2]) R.shelf(-X + 0.3, z, PI / 2);
+    // Shelves stand clear of the grid of questions on the left wall.
+    for (const x of [-6.3, -5.1]) R.shelf(x, zb + 0.35, 0);
+    R.shelf(-3.9, zf - 0.35, PI);
     for (const z of [-3.8, -1.6]) R.desk(X - 0.9, z, -PI / 2, { screens: 2, cells: [1, 0, 3] });
     R.put("CubeShelf", -X + 0.8, zb + 0.24);
     R.put("CubeShelf", -X + 1.95, zb + 0.24);

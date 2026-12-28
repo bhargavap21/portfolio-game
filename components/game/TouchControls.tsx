@@ -2,13 +2,11 @@
 import { cycleWeather, skipTime } from "./atmosphere";
 import { useEffect, useRef, useState } from "react";
 import { useGame } from "@/lib/store";
-import { doors, touch } from "./shared";
+import { touch } from "./shared";
 import { bikeOf, carTouch } from "./vehicles";
 import { TouchDrive } from "./DriveHud";
 import { enterCar } from "./Cars";
-import { talkTo } from "./npcTalk";
-import { openShop } from "./buildings/shopping";
-import { requestSit, seatsNear, sitting } from "./seats";
+import { useAction } from "./interact";
 
 const R = 56; // stick travel in px
 
@@ -21,13 +19,10 @@ export default function TouchControls() {
   const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);
   const base = useRef<{ x: number; y: number; id: number } | null>(null);
   const look = useRef<{ x: number; y: number; id: number } | null>(null);
-  const nearby = useGame((s) => s.nearby);
-  const nearNpc = useGame((s) => s.nearNpc);
+  const action = useAction();
   const started = useGame((s) => s.started && !s.tour);
   const driving = useGame((s) => s.driving);
   const nearCar = useGame((s) => s.nearCar);
-  const nearSeat = useGame((s) => s.nearSeat);
-  const seated = useGame((s) => s.seated);
 
   useEffect(() => {
     const coarse = window.matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("touch");
@@ -92,46 +87,14 @@ export default function TouchControls() {
         <TouchDrive />
       ) : (
       <div className="touch-buttons">
-        {nearCar && !nearby && (
+        {nearCar && (
           <button className="touch-btn primary" onClick={() => enterCar(nearCar)}>
             {bikeOf(nearCar) ? "Ride" : "Drive"}
           </button>
         )}
-        {nearby && (
-          <button
-            className="touch-btn primary"
-            onClick={() => {
-              if (nearby.action === "door") {
-                const d = doors.get(nearby.id);
-                if (d) d.want = !d.want;
-                return;
-              }
-              if (nearby.action === "shop") return openShop(nearby.ref);
-              s().visit(nearby.id);
-              s().open(nearby.ref);
-            }}
-          >
-            {nearby.action === "door" ? "Door" : nearby.action === "shop" ? "Buy" : "Read"}
-          </button>
-        )}
-        {!nearby && nearNpc != null && (
-          <button className="touch-btn primary" onClick={() => talkTo(nearNpc)}>
-            Talk
-          </button>
-        )}
-        {!nearby && nearNpc == null && (nearSeat || seated) && (
-          <button
-            className="touch-btn primary"
-            onClick={() => {
-              if (seated) sitting.stand = true;
-              else {
-                const g = s();
-                const seat = seatsNear(g.player.x, g.player.z, 3).find((x) => x.id === nearSeat);
-                if (seat) requestSit(seat);
-              }
-            }}
-          >
-            {seated ? "Stand" : "Sit"}
+        {action && (
+          <button className="touch-btn primary" onClick={action.run}>
+            {action.button}
           </button>
         )}
         <button className="touch-btn" onClick={() => s().setOverlay("map")}>
