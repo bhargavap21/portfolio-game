@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { openings } from "./frontage";
+import { storeOf } from "./stores";
 import { BASE_Y, FRONT_H, GROUND, NORMALS, solids, type Hole, type Plan, type WallKind } from "./plan";
 
 /** Poly Haven wall scans (scripts/wall-textures.py) and the size of one tile, in metres. */
-export const WALL_TILE: Record<WallKind, number> = { redbrick: 3, tanbrick: 2, greybrick: 2, stone: 3, plaster: 2 };
+export const WALL_TILE: Record<WallKind, number> = { redbrick: 3, tanbrick: 2, greybrick: 2, stone: 3, plaster: 2, darkbrick: 1.05, mixedbrick: 1.7, paintedbrick: 1.8, concrete: 2, siding: 1.57, boards: 1.8, metal: 2, tile: 2, clay: 2.5, slate: 1.5 };
 export const WALL_KINDS = Object.keys(WALL_TILE) as WallKind[];
 export const wallUrls = WALL_KINDS.flatMap((k) => ["albedo", "normal", "arm"].map((m) => `/textures/walls/${k}_${m}.webp`));
 
@@ -83,6 +85,15 @@ export class Quads {
       this.col.push(this.c.r, this.c.g, this.c.b);
     });
     for (let i = 2; i < p.length; i++) this.idx.push(b, b + i - 1, b + i);
+  }
+  /** A flat piece at any angle, counter-clockwise from outside, its texture level with the ground. */
+  flat(p: number[][], tile = 2) {
+    const [a, b, c] = [new THREE.Vector3(...p[0]), new THREE.Vector3(...p[1]), new THREE.Vector3(...p[2])];
+    const n = b.clone().sub(a).cross(c.sub(a)).normalize();
+    const u = Math.abs(n.y) > 0.999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(n).normalize();
+    const v = n.clone().cross(u);
+    const q = new THREE.Vector3();
+    this.quad(p, n.toArray(), p.map((e) => [q.set(e[0], e[1], e[2]).dot(u) / tile, q.dot(v) / tile]));
   }
   /** An upright box, textured at `tile` metres; leave out the faces nobody sees. */
   box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tile = 2, skip = "") {
@@ -172,14 +183,32 @@ export function wallGeometry(p: Plan) {
     }
     rect(u, L / 2, y0, y1);
   };
-  const parapet = p.style === "apartment" ? 0.7 : 0.9;
+  // Some shops have no front of their own, only a door and windows in the wall (frontage.ts).
+  const cut = (h: Hole): Hole[] => {
+    const unit = h.open && p.shops.find((s) => s.face === h.face && Math.abs(s.u - (h.u0 + h.u1) / 2) < 0.01);
+    const store = unit && storeOf(unit);
+    const list = store && openings(store);
+    return list ? list.map((o) => ({ face: h.face, tier: -1, u0: unit.u + o.x0, u1: unit.u + o.x1, y0: o.y0 ? o.y0 + BASE_Y : 0, y1: o.y1 + BASE_Y, arch: o.arch || undefined })) : [h];
+  };
   for (let f = 0; f < 4; f++) {
-    face(lower, WALL_TILE[p.base.wall], f, (f < 2 ? p.w : p.d) / 2, f < 2 ? p.d : p.w, 0, GROUND, p.holes.filter((h) => h.tier === -1 && h.face === f));
+    face(lower, WALL_TILE[p.base.wall], f, (f < 2 ? p.w : p.d) / 2, f < 2 ? p.d : p.w, 0, GROUND, p.holes.filter((h) => h.tier === -1 && h.face === f).flatMap(cut));
+    if (p.bare) continue;
     p.tiers.forEach((t, i) => {
-      face(upper, WALL_TILE[p.wall], f, (f < 2 ? t.w : t.d) / 2, f < 2 ? t.d : t.w, t.y0, t.y0 + t.h + parapet, p.holes.filter((h) => h.tier === i && h.face === f));
+      const holes = p.holes.filter((h) => h.tier === i && h.face === f);
+      const top = t.y0 + t.h + p.parapet;
+      const rows = p.staggered ? t.floors : 1;
+      for (let k = 0; k < rows; k++) {
+        const a = t.y0 + k * p.storey;
+        const b = k === rows - 1 ? top : a + p.storey;
+        face(upper, WALL_TILE[p.wall], f, (f < 2 ? t.w : t.d) / 2, f < 2 ? t.d : t.w, a, b, rows > 1 ? holes.filter((h) => h.y0 >= a && h.y0 < b) : holes);
+      }
     });
   }
-  return { upper: upper.build(), lower: lower === upper ? null : lower.build(), parapet };
+  const roof = new Quads();
+  const tile = { wall: WALL_TILE[p.wall], roof: p.roofSkin ? WALL_TILE[p.roofSkin.wall] : 2 };
+  for (const b of p.boxes) if (b.mat) (b.mat === "wall" ? upper : roof).box(b.x0, b.x1, b.y0, b.y1, b.z0, b.z1, tile[b.mat]);
+  for (const q of p.polys) if (q.mat) (q.mat === "wall" ? upper : roof).flat(q.p, tile[q.mat]);
+  return { upper: upper.build(), lower: lower === upper ? null : lower.build(), roof: roof.idx.length ? roof.build() : null };
 }
 
 /** Stone and lead: string courses, piers, copings, plinth, roofs, and the dark core that keeps light from shining through. */
@@ -193,8 +222,13 @@ export function trimGeometry(p: Plan) {
     g.box(x - thick, x, y0, y1, -z + thick, z - thick, 2, "lfk");
     g.box(-x, -x + thick, y0, y1, -z + thick, z - thick, 2, "rfk");
   };
-  const parapet = p.style === "apartment" ? 0.7 : 0.9;
-  g.color(p.trim);
+  const parapet = p.parapet;
+  // The plaster under all trim is a mid grey: lift a colour to land where it was asked to.
+  const kit = !p.boxes.length;
+  const paint = (c: string) => new THREE.Color(c).multiplyScalar(kit ? 1 : 1.9);
+  for (const b of p.boxes) if (!b.mat) g.color(paint(b.color)).box(b.x0, b.x1, b.y0, b.y1, b.z0, b.z1);
+  for (const q of p.polys) if (!q.mat) g.color(paint(q.color)).flat(q.p);
+  g.color(paint(p.trim));
   // Where the ground floor ends: a moulded string course.
   ring(p.w, p.d, GROUND - 0.16, GROUND + 0.06, 0.09);
   ring(p.w, p.d, GROUND + 0.06, GROUND + 0.14, 0.15);
@@ -225,7 +259,7 @@ export function trimGeometry(p: Plan) {
     const top = t.y0 + t.h;
     const x = t.w / 2;
     const z = t.d / 2;
-    g.color(p.trim);
+    g.color(paint(p.trim));
     if (p.style === "deco") {
       // Piers run the height of the tower and break its skyline.
       for (let f = 0; f < 4; f++) {
@@ -252,6 +286,10 @@ export function trimGeometry(p: Plan) {
       for (let k = 1; k < t.floors; k++) ring(t.w, t.d, t.y0 + k * 3 - 0.07, t.y0 + k * 3 + 0.07, 0.03);
     }
     // Coping, the inside of the parapet, the roof.
+    if (!parapet) {
+      if (p.flat) g.color("#4a4b4c").quad([[-x, top + 0.045, z], [x, top + 0.045, z], [x, top + 0.045, -z], [-x, top + 0.045, -z]], [0, 1, 0], [[0, 0], [t.w / 2, 0], [t.w / 2, t.d / 2], [0, t.d / 2]]);
+      return;
+    }
     ring(t.w, t.d, top + parapet, top + parapet + 0.08, 0.05, 0.36);
     g.color(new THREE.Color(p.trim).multiplyScalar(0.6));
     const y1 = top + parapet;
@@ -268,6 +306,7 @@ export function trimGeometry(p: Plan) {
   for (const s of solids(p)) {
     const c = 0.3;
     const up = s.y0 > 1;
+    if (up && p.bare) continue;
     const inset = (v: number, edge: number) => (Math.abs(Math.abs(v) - edge) < 0.01 ? v - Math.sign(v) * c : v);
     const t = up ? p.tiers.find((q) => Math.abs(q.w / 2 - s.x1) < 0.01 && Math.abs(q.d / 2 - s.z1) < 0.01) ?? p.tiers[0] : { w: p.w, d: p.d };
     g.box(inset(s.x0, t.w / 2), inset(s.x1, t.w / 2), up ? s.y0 : BASE_Y, up ? s.y1 - 0.95 : FRONT_H - 0.25, inset(s.z0, t.d / 2), inset(s.z1, t.d / 2), 2, up ? "t" : "bt");

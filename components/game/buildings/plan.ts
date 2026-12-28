@@ -1,6 +1,7 @@
 import { hash2, mulberry32 } from "@/lib/rng";
 import type { Placement, PropName } from "../Props";
 import kit from "../citykit.json";
+import { KINDS, type Box, type KindName, type Pane, type Poly, type Words } from "./facades";
 
 /**
  * A building, designed from a seed: which parts of the kit go where, its shops, and what is bolted to its
@@ -14,7 +15,7 @@ export type PartName = keyof typeof kit;
 export type Face = 0 | 1 | 2 | 3;
 export const NORMALS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** Everything sits on a 3 m bay and a 3 m storey, over a taller ground floor. */
+/** Lots, shops and the kit's own parts sit on a 3 m bay and a 3 m storey, over a taller ground floor. The kinds in facades.ts have bays and storeys of their own. */
 export const BAY = 3;
 export const STOREY = 3;
 export const GROUND = 4.2;
@@ -24,8 +25,9 @@ export const ROOM_D = 7.5;
 /** The pavement the ground floor stands on. */
 export const BASE_Y = 0.11;
 
-export type Style = "apartment" | "loft" | "modern" | "deco" | "glass";
-export type WallKind = "redbrick" | "tanbrick" | "greybrick" | "stone" | "plaster";
+/** The first five are put together from the kit (blender/city_kit.py); the rest are built in facades.ts. */
+export type Style = "apartment" | "loft" | "modern" | "deco" | "glass" | KindName;
+export type WallKind = "redbrick" | "tanbrick" | "greybrick" | "stone" | "plaster" | "darkbrick" | "mixedbrick" | "paintedbrick" | "concrete" | "siding" | "boards" | "metal" | "tile" | "clay" | "slate";
 
 /** A part standing on a wall: `u` along the face from its middle (right as you look at it), `y` its foot. */
 export type Fitting = { part: PartName; face: Face; tier: number; u: number; y: number };
@@ -48,7 +50,7 @@ export type ShopUnit = {
   u: number;
 };
 
-export type Lot = { x: number; z: number; w: number; d: number; h: number; streets: Face[]; seed: number };
+export type Lot = { x: number; z: number; w: number; d: number; h: number; streets: Face[]; seed: number; /** What kind of building; left out, its height decides. */ style?: Style };
 export type Plan = {
   x: number;
   z: number;
@@ -70,6 +72,24 @@ export type Plan = {
   /** Roof clutter, in world coordinates. */
   roof: { part: PartName; x: number; y: number; z: number; rot: number; poster?: number }[];
   props: Partial<Record<PropName, Placement[]>>;
+  streets: Face[];
+  /** Height of an upstairs storey, and of the wall standing above the roof. */
+  storey: number;
+  parapet: number;
+  /** A flat roof to stand things on, and how high it is if not at the top of the walls. */
+  flat: boolean;
+  roofY?: number;
+  /** A pitched roof's rise and which way its ridge runs, for the plain shape seen from across the water. */
+  pitch?: { rise: number; alongX: boolean; hip: boolean };
+  roofSkin?: { wall: WallKind; tint: string };
+  /** Upstairs has no walls or core of its own (a car park): `boxes` are all there is. */
+  bare?: boolean;
+  /** Windows that don't line up from floor to floor: the wall is cut a storey at a time. */
+  staggered?: boolean;
+  boxes: Box[];
+  polys: Poly[];
+  panes: Pane[];
+  words: Words[];
 };
 
 /** The hole each part needs, how far back its glass sits, and which frame the glass shader paints from afar. */
@@ -86,11 +106,19 @@ const OPENINGS: Partial<Record<PartName, { x: number; y0: number; y1: number; de
   Casement: { x: 0.85, y0: 0.85, y1: 2.8, depth: 0.2, kind: 8 },
 };
 
+/** Each door's opening: half its width, and its height. */
+const DOORWAYS: Partial<Record<PartName, [number, number]>> = { AptDoor: [0.52, 2.46], LoftDoor: [0.79, 2.22], Garage: [1.54, 2.63] };
+/** The windows each style has at pavement level. */
+const STREET_WIN: Record<Style, PartName> = {
+  apartment: "AptWin", loft: "LoftWin", modern: "ModWin", deco: "Casement", glass: "Curtain", bayfront: "AptWin", brutal: "ModWin", ribbon: "ModWin", siding: "AptWin",
+  gable: "LoftWin", mission: "LoftArch", civic: "Casement", carpark: "ModWin", shed: "LoftWin", grid: "ModWin", cinema: "Casement", hotel: "Casement",
+};
+
 /** Whole metres of the bay grid, 9 to 15: what a lot's building measures once it is on the grid. */
 export const snap = (v: number) => Math.min(15, Math.max(9, Math.round(v / BAY) * BAY));
 
 type Look = { wall: WallKind; tint: string; frame: string; trim: string };
-const LOOKS: Record<Style, Look[]> = {
+const LOOKS: Record<Exclude<Style, KindName>, Look[]> = {
   apartment: [
     { wall: "redbrick", tint: "#ffffff", frame: "#efe9da", trim: "#cfc4ad" },
     { wall: "redbrick", tint: "#c9a9a0", frame: "#2f3a35", trim: "#8d8375" },
@@ -99,18 +127,25 @@ const LOOKS: Record<Style, Look[]> = {
     { wall: "plaster", tint: "#c9b28c", frame: "#5e6f66", trim: "#e6d9bd" },
     { wall: "plaster", tint: "#7f93a0", frame: "#e9e6dc", trim: "#dfdccf" },
     { wall: "greybrick", tint: "#ffffff", frame: "#23282c", trim: "#b9b3a6" },
+    { wall: "mixedbrick", tint: "#ffffff", frame: "#efe9da", trim: "#cdbfa4" },
+    { wall: "paintedbrick", tint: "#8a9a86", frame: "#f1ece0", trim: "#e2dccb" },
+    { wall: "darkbrick", tint: "#e4d8cc", frame: "#e6dfd0", trim: "#c9bda6" },
   ],
   loft: [
     { wall: "redbrick", tint: "#f2ddd2", frame: "#2a2f33", trim: "#a39a8c" },
     { wall: "tanbrick", tint: "#e9d9c4", frame: "#33483f", trim: "#a89c86" },
     { wall: "redbrick", tint: "#9d8078", frame: "#6f7a80", trim: "#7f786e" },
     { wall: "greybrick", tint: "#d9cdbf", frame: "#4d2f28", trim: "#9c958a" },
+    { wall: "paintedbrick", tint: "#f0ebe0", frame: "#1f2224", trim: "#c9c3b6" },
+    { wall: "darkbrick", tint: "#cfc4b8", frame: "#8a3a2a", trim: "#8d8578" },
   ],
   modern: [
     { wall: "plaster", tint: "#ece8de", frame: "#2b2e31", trim: "#c9c6be" },
     { wall: "greybrick", tint: "#8f8a86", frame: "#1c1e20", trim: "#77746f" },
     { wall: "plaster", tint: "#6d6a66", frame: "#1d1f21", trim: "#8c8a85" },
     { wall: "plaster", tint: "#d8a679", frame: "#36322e", trim: "#d9d3c5" },
+    { wall: "tile", tint: "#7d8b86", frame: "#e6e4dc", trim: "#dcdad0" },
+    { wall: "mixedbrick", tint: "#f2e2d4", frame: "#2a2c2e", trim: "#d9d3c5" },
   ],
   deco: [
     { wall: "stone", tint: "#f3eada", frame: "#2f3b38", trim: "#ddd2ba" },
@@ -125,10 +160,19 @@ const LOOKS: Record<Style, Look[]> = {
 };
 const DOORS = ["#5b1f1c", "#1f3d33", "#22304a", "#2a2623", "#6b4a26"];
 
+/** Which look went where so far, so the next building in the same style takes the one last seen furthest away. */
+const worn = new Map<Look, { x: number; z: number }[]>();
+function farthest<T extends Look>(looks: readonly T[], x: number, z: number, r: () => number): T {
+  const gap = (l: Look) => Math.min(400, ...(worn.get(l) ?? []).map((p) => Math.hypot(p.x - x, p.z - z))) * (0.9 + 0.2 * r());
+  const best = looks.map((l) => ({ l, d: gap(l) })).sort((a, b) => b.d - a.d)[0].l;
+  worn.set(best, [...(worn.get(best) ?? []), { x, z }]);
+  return best;
+}
+
 const cache = new Map<string, Plan>();
 
 export function planBuilding(lot: Lot): Plan {
-  const key = [lot.x, lot.z, lot.w, lot.d, lot.h, lot.seed, lot.streets.join("")].join("|");
+  const key = [lot.x, lot.z, lot.w, lot.d, lot.h, lot.seed, lot.streets.join(""), lot.style ?? ""].join("|");
   const hit = cache.get(key);
   if (hit) return hit;
   const plan = design(lot);
@@ -142,15 +186,18 @@ function design(lot: Lot): Plan {
   const { x, z } = lot;
   const w = snap(lot.w);
   const d = snap(lot.d);
-  const floors = Math.max(1, Math.round((lot.h - GROUND - 0.8) / STOREY));
-
   const roll = r();
-  const style: Style =
+  let floors = Math.max(1, Math.round((lot.h - GROUND - 0.8) / STOREY));
+  const style: Style = lot.style ? lot.style :
     floors >= 10 ? (roll < 0.45 ? "glass" : roll < 0.85 ? "deco" : "modern")
     : floors >= 6 ? (roll < 0.3 ? "apartment" : roll < 0.5 ? "loft" : roll < 0.72 ? "modern" : roll < 0.9 ? "deco" : "glass")
     : roll < 0.45 ? "apartment" : roll < 0.75 ? "loft" : roll < 0.93 ? "modern" : "deco";
-  const look = pick(LOOKS[style]);
-  const base = style === "deco" || (style === "apartment" && r() < 0.35) ? { wall: "stone" as const, tint: style === "deco" ? "#e9dfcc" : look.trim } : { wall: look.wall, tint: look.tint };
+  const kind = style in KINDS ? KINDS[style as KindName] : null;
+  const skin = kind ? farthest(kind.skins, x, z, r) : null;
+  const look = skin ?? farthest(LOOKS[style as Exclude<Style, KindName>], x, z, r);
+  const storey = kind ? pick(kind.storey) : STOREY;
+  if (kind) floors = Math.min(kind.floors[1], Math.max(kind.floors[0], Math.round((lot.h - GROUND - 0.8) / storey)));
+  const base = kind?.base ? kind.base : style === "deco" || (style === "apartment" && r() < 0.35) ? { wall: "stone" as const, tint: style === "deco" ? "#e9dfcc" : look.trim } : { wall: look.wall, tint: look.tint };
 
   // Tall buildings step back, the way a city's zoning makes them.
   const tiers: Tier[] = [];
@@ -158,18 +205,18 @@ function design(lot: Lot): Plan {
   let tw = w;
   let td = d;
   let y = GROUND;
-  const steps = style === "deco" && floors >= 6 ? 2 : style !== "loft" && floors >= 9 ? 1 : 0;
+  const steps = style === "deco" && floors >= 6 ? 2 : style === "hotel" && floors >= 7 ? 1 : style === "ribbon" ? 0 : style !== "loft" && floors >= 9 ? 1 : 0;
   for (let s = 0; s <= steps && left > 0; s++) {
     const n = s === steps ? left : Math.max(2, Math.round(left * (s ? 0.55 : 0.6)));
-    tiers.push({ w: tw, d: td, y0: y, h: n * STOREY, floors: n });
-    y += n * STOREY;
+    tiers.push({ w: tw, d: td, y0: y, h: n * storey, floors: n });
+    y += n * storey;
     left -= n;
     if (tw > 9) tw -= BAY;
     if (td > 9) td -= BAY;
     if (tw === tiers[s].w && td === tiers[s].d) {
       tiers[s].floors += left;
-      tiers[s].h += left * STOREY;
-      y += left * STOREY;
+      tiers[s].h += left * storey;
+      y += left * storey;
       left = 0;
     }
   }
@@ -178,6 +225,7 @@ function design(lot: Lot): Plan {
   const plan: Plan = {
     x, z, w, d, h, seed: lot.seed, style, wall: look.wall, tint: look.tint, base, frame: look.frame, trim: look.trim, door: pick(DOORS),
     tiers, fittings: [], holes: [], shops: [], roof: [], props: {},
+    streets: lot.streets, storey, parapet: kind ? kind.parapet : style === "apartment" ? 0.7 : 0.9, flat: kind ? kind.flat : true, roofSkin: skin?.roof, staggered: style === "grid", boxes: [], polys: [], panes: [], words: [],
   };
   const len = (f: Face, t: Tier | null = null) => (f < 2 ? (t?.d ?? d) : (t?.w ?? w));
   const put = (k: PropName, p: Placement) => (plan.props[k] ??= []).push(p);
@@ -212,7 +260,8 @@ function design(lot: Lot): Plan {
     plan.holes.push({ face: f, tier: -1, u0: u - size / 2, u1: u + size / 2, y0: 0, y1: FRONT_H, open: true });
     plan.shops.push({ id: `${Math.round(p.x * 10)},${Math.round(p.z * 10)}`, size, x: p.x, z: p.z, rot: p.rot, seed: Math.floor(r() * 1e9), face: f, u });
   };
-  if (main !== null && r() < 0.92) {
+  // A bank or a library has its ground floor to itself.
+  if (main !== null && style !== "civic" && r() < 0.92) {
     const L = len(main);
     const flip = r() < 0.5;
     const runs: (6 | 9 | 3)[] = L === 9 ? (r() < 0.75 ? [9] : [6, 3]) : L === 12 ? (r() < 0.6 ? [9, 3] : [6, 6]) : r() < 0.6 ? [9, 6] : [6, 3, 6];
@@ -254,7 +303,7 @@ function design(lot: Lot): Plan {
       if (free.length) {
         const i = free[Math.floor(r() * free.length)];
         const u = uOf(f, i, 1);
-        const loft = style === "loft" || style === "glass" || style === "modern";
+        const loft = !["apartment", "deco", "bayfront", "siding", "gable", "mission", "hotel"].includes(style);
         if (loft) plan.fittings.push({ part: "LoftDoor", face: f, tier: -1, u, y: 0.02 });
         else {
           plan.fittings.push({ part: "Stoop", face: f, tier: -1, u, y: 0 }, { part: "AptDoor", face: f, tier: -1, u, y: 0.51 });
@@ -288,9 +337,16 @@ function design(lot: Lot): Plan {
     for (let i = 0; i < n; i++) {
       if (taken[f][i] || depthOf(f, i)) continue;
       if (!onStreet && r() < 0.45) continue;
-      const part: PartName = style === "loft" ? "LoftWin" : style === "apartment" ? "AptWin" : style === "deco" ? "Casement" : style === "glass" ? "Curtain" : "ModWin";
+      if (style === "carpark") continue;
+      const part = STREET_WIN[style];
       open(part, f, -1, uOf(f, i, 1), style === "glass" ? 0.6 : 0.95);
     }
+  }
+
+  // The doors stand back in the wall, so the wall has to be open in front of them.
+  for (const f of plan.fittings) {
+    const o = f.tier === -1 && DOORWAYS[f.part];
+    if (o) plan.holes.push({ face: f.face, tier: -1, u0: f.u - o[0], u1: f.u + o[0], y0: f.y, y1: f.y + o[1] });
   }
 
   // ---------- upstairs ----------
@@ -299,7 +355,8 @@ function design(lot: Lot): Plan {
   const loftMain: PartName = r() < 0.6 ? "LoftArch" : "LoftWin";
   const balconies = Math.floor(r() * 3);
   const escapeFace = style === "apartment" || style === "loft" ? ([0, 1, 2, 3] as Face[]).find((f) => !streets.includes(f) && r() < 0.6) : undefined;
-  tiers.forEach((t, ti) => {
+  kind?.build({ p: plan, r, streets: streets.length ? streets : [2], main: main ?? 2, skin: skin! });
+  if (!kind) tiers.forEach((t, ti) => {
     for (const f of [0, 1, 2, 3] as Face[]) {
       const n = len(f, t) / BAY;
       const onStreet = streets.includes(f);
@@ -339,17 +396,19 @@ function design(lot: Lot): Plan {
 
   // ---------- roof ----------
   const top = tiers[tiers.length - 1];
-  const ry = top.y0 + top.h + 0.05;
+  const ry = plan.roofY ?? top.y0 + top.h + 0.05;
+  if (!plan.flat) return plan;
   const spot = (part: PartName, fx: number, fz: number, rot: number, poster?: number) => plan.roof.push({ part, x: x + fx * (top.w / 2 - 2.4), y: ry, z: z + fz * (top.d / 2 - 2.4), rot, poster });
   const q = () => (Math.floor(r() * 4) * Math.PI) / 2;
-  spot("StairHead", -0.7, -0.6, q());
+  if (!plan.roofY || style === "brutal") spot("StairHead", -0.7, -0.6, q());
+  if (style === "carpark") return plan;
   if ((style === "apartment" || style === "loft" || style === "deco") && floors >= 3 && r() < 0.6) spot("WaterTank", 0.7, 0.55, q());
   else spot("AirHandler", 0.6, 0.6, q());
   if (top.w * top.d > 100) spot("AirHandler", 0.7, -0.7, q());
   spot("Vents", -0.3, 0.7, q());
   if (r() < 0.6) spot("Aerial", -0.9, 0.2, q());
   // A billboard over a low building's street front.
-  if (main !== null && floors <= 5 && r() < 0.4) {
+  if (main !== null && !plan.words.length && !plan.roofY && floors <= 5 && r() < 0.3) {
     const [nx, nz] = NORMALS[main];
     plan.roof.push({ part: "Billboard", x: x + nx * (top.w / 2 - 1), y: ry, z: z + nz * (top.d / 2 - 1), rot: Math.atan2(nx, nz), poster: Math.floor(r() * 4) });
   }

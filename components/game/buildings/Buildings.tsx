@@ -1,5 +1,5 @@
 "use client";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF, useTexture } from "@react-three/drei";
@@ -11,8 +11,9 @@ import kit from "../citykit.json";
 import { NORMALS, solids, type PartName, type Plan } from "./plan";
 import { trimGeometry, wallGeometry, wallMaterials, wallUrls } from "./walls";
 import Shops from "./Shops";
-import { posterMaterial } from "./signs";
-import { runWork, useWork } from "./work";
+import { nameMaterial, posterMaterial } from "./signs";
+import { unregisterGlow } from "../Lighting";
+import { queueWork, runWork, useWork } from "./work";
 
 /**
  * Every building in view, from its plan. Walls with real openings are one mesh a building; the glass in
@@ -69,7 +70,7 @@ function Parts({ plans }: { plans: Plan[] }) {
           (lod ? far : near).forEach((piece, k) => {
             const key = `${q.part}|${lod}|${k}`;
             count.set(key, (count.get(key) ?? 0) + 1);
-            jobs.push({ key, piece, m: q.m, i, tint: piece.slot ? tints[piece.slot] : null });
+            jobs.push({ key, piece, m: q.m, i, tint: piece.slot ? tints[q.part === "AptDoor" ? "door" : piece.slot] : null });
           });
         }
       }
@@ -127,11 +128,13 @@ function Windows({ plans }: { plans: Plan[] }) {
   const mat = useMemo(() => windowMaterial(rooms), [rooms]);
   const mesh = useMemo(() => {
     const list = plans.flatMap((p) => p.holes.filter((h) => h.glass).map((h) => ({ p, h })));
+    const loose = plans.flatMap((p) => p.panes.map((q) => ({ p, q })));
+    const n = list.length + loose.length;
     const g = new THREE.PlaneGeometry(1, 1);
-    const rect = new Float32Array(list.length * 4);
-    const win = new Float32Array(list.length * 4);
-    const tint = new Float32Array(list.length * 3);
-    const m = new THREE.InstancedMesh(g, mat, list.length);
+    const rect = new Float32Array(n * 4);
+    const win = new Float32Array(n * 4);
+    const tint = new Float32Array(n * 3);
+    const m = new THREE.InstancedMesh(g, mat, n);
     const o = new THREE.Matrix4();
     const c = new THREE.Color();
     const s = new THREE.Matrix4();
@@ -146,6 +149,14 @@ function Windows({ plans }: { plans: Plan[] }) {
       m.setMatrixAt(i, o.multiply(s.makeScale(w, ht, 1)));
       rect.set([-w / 2, h.y0 - h.glass!.floor, w, ht], i * 4);
       win.set([h.glass!.kind, ((p.seed % 997) + i * 13.37) % 1000, 0, 0], i * 4);
+      c.set(p.frame).toArray(tint, i * 3);
+    });
+    loose.forEach(({ p, q }, k) => {
+      const i = list.length + k;
+      o.makeRotationY(q.rot).setPosition(p.x + q.x, q.y, p.z + q.z);
+      m.setMatrixAt(i, o.multiply(s.makeScale(q.w, q.h, 1)));
+      rect.set([-q.w / 2, q.y - q.h / 2 - q.floor, q.w, q.h], i * 4);
+      win.set([q.kind, ((p.seed % 991) + k * 17.31) % 1000, 0, 0], i * 4);
       c.set(p.frame).toArray(tint, i * 3);
     });
     g.setAttribute("aRect", new THREE.InstancedBufferAttribute(rect, 4));
@@ -163,14 +174,14 @@ function Windows({ plans }: { plans: Plan[] }) {
   return <primitive object={mesh} />;
 }
 
-const shells = new WeakMap<Plan, { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry | null; trim: THREE.BufferGeometry }>();
+const shells = new WeakMap<Plan, { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry | null; roof: THREE.BufferGeometry | null; trim: THREE.BufferGeometry }>();
 const Shell = memo(function Shell({ p, mats }: { p: Plan; mats: ReturnType<typeof wallMaterials> }) {
   const g = useWork(p, () => shells.get(p), () => shells.set(p, { ...wallGeometry(p), trim: trimGeometry(p) }));
   // Out of view its buffers leave the graphics card; three sends them again if you come back.
   useEffect(
     () => () => {
       const s = shells.get(p);
-      for (const b of [s?.upper, s?.lower, s?.trim]) b?.dispose();
+      for (const b of [s?.upper, s?.lower, s?.roof, s?.trim]) b?.dispose();
     },
     [p],
   );
@@ -179,10 +190,44 @@ const Shell = memo(function Shell({ p, mats }: { p: Plan; mats: ReturnType<typeo
     <group position={[p.x, 0, p.z]}>
       <mesh geometry={g.upper} material={mats.wall(p.wall, p.tint)} castShadow receiveShadow />
       {g.lower && <mesh geometry={g.lower} material={mats.wall(p.base.wall, p.base.tint)} castShadow receiveShadow />}
+      {g.roof && p.roofSkin && <mesh geometry={g.roof} material={mats.wall(p.roofSkin.wall, p.roofSkin.tint)} castShadow receiveShadow />}
       <mesh geometry={g.trim} material={mats.trim} castShadow receiveShadow />
     </group>
   );
 });
+
+/** The names on the buildings themselves: cut in stone, painted on tin, lit up on a roof. */
+function Names({ p }: { p: Plan }) {
+  const [mats, setMats] = useState<THREE.MeshStandardMaterial[]>([]);
+  useEffect(() => {
+    const made: THREE.MeshStandardMaterial[] = [];
+    const cancel = queueWork(p, () => {
+      made.push(...p.words.map(nameMaterial));
+      setMats(made);
+    });
+    return () => {
+      cancel();
+      for (const m of made) {
+        unregisterGlow(m);
+        m.map?.dispose();
+        m.dispose();
+      }
+      setMats([]);
+    };
+  }, [p]);
+  return (
+    <group position={[p.x, 0, p.z]}>
+      {mats.map((m, i) => {
+        const w = p.words[i];
+        return (
+          <mesh key={i} position={[w.x, w.y, w.z]} rotation-y={w.rot} material={m}>
+            <planeGeometry args={[w.w, w.h]} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
 
 function Posters({ plans }: { plans: Plan[] }) {
   const list = useMemo(() => plans.flatMap((p) => p.roof.filter((r) => r.poster !== undefined)), [plans]);
@@ -211,6 +256,7 @@ export default function Buildings({ plans }: { plans: Plan[] }) {
       ))}
       <Windows plans={plans} />
       <Parts plans={plans} />
+      {plans.map((p) => p.words.length > 0 && <Names key={`${p.x},${p.z}`} p={p} />)}
       <Posters plans={plans} />
       <Shops shops={shops} />
     </>

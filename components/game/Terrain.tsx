@@ -11,7 +11,8 @@ import {
   type RoadPoint,
 } from "./layout";
 import { pontoons } from "./wilds";
-import { chunkData, TONES, untile, useFacadeTextures, useGroundTextures } from "./City";
+import { untile, useGroundTextures } from "./City";
+import { makeSkyline } from "./Skyline";
 import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
 
@@ -563,44 +564,6 @@ function farGeometry() {
   return gridGeometry(-half, -half, n, FAR_STEP, at, (i, j) => Math.max(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)) > WATER - 1.5, true);
 }
 
-/** Every building on the island as plain boxes in a few draw calls; those near you hide for the real ones. */
-function useSkyline() {
-  const tex = useFacadeTextures();
-  return useMemo(() => {
-    const byTone = new Map<number, { x: number; z: number; w: number; d: number; h: number }[]>();
-    for (const [cx, cz] of ALL_CHUNKS) for (const b of chunkData(cx, cz).buildings) (byTone.get(b.tone) ?? byTone.set(b.tone, []).get(b.tone)!).push(b);
-    const out: THREE.InstancedMesh[] = [];
-    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    for (const [tone, list] of byTone) {
-      const { style, tint } = TONES[tone];
-      const m = new THREE.MeshStandardMaterial({ color: tint, map: tex[style].map, emissiveMap: tex[style].emissiveMap, emissive: "#ffd39a", emissiveIntensity: 0.9, roughness: 0.85, metalness: style === 3 ? 0.35 : 0 });
-      registerGlow(m, 1.6);
-      m.onBeforeCompile = (sh) => {
-        Object.assign(sh.uniforms, loaded);
-        sh.vertexShader = sh.vertexShader
-          .replace("#include <common>", `#include <common>\n${IN_LOADED}`)
-          // One facade tile per 12 x 14 m, measured from the instance's own size.
-          .replace("#include <uv_vertex>", `#include <uv_vertex>
-            vec3 sz = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-            vec2 fuv = abs(normal.y) > 0.5 ? vec2(0.0) : vec2(uv.x * (abs(normal.x) > 0.5 ? sz.z : sz.x) / 12.0, uv.y * sz.y / 14.0);
-            #ifdef USE_MAP
-              vMapUv = fuv;
-            #endif
-            #ifdef USE_EMISSIVEMAP
-              vEmissiveMapUv = fuv;
-            #endif`)
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nif (inLoaded(instanceMatrix[3].xz)) transformed = vec3(0.0, -1.0, 0.0);");
-      };
-      const im = new THREE.InstancedMesh(box, m, list.length);
-      const mt = new THREE.Matrix4();
-      list.forEach((b, i) => im.setMatrixAt(i, mt.makeScale(b.w, b.h, b.d).setPosition(b.x, 0, b.z)));
-      im.frustumCulled = false;
-      out.push(im);
-    }
-    return out;
-  }, [tex]);
-}
-
 /* ---------- All of it ---------- */
 
 export function useTerrainMaterials() {
@@ -613,7 +576,7 @@ export function useTerrainMaterials() {
 export default function Landscape({ far }: { far: THREE.Material }) {
   const ground = useGroundTextures();
   const ex = useExtraTextures();
-  const skyline = useSkyline();
+  const skyline = useMemo(makeSkyline, []);
   const sea = useRef<THREE.Mesh>(null);
 
   const built = useMemo(() => {

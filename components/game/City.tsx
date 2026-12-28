@@ -19,7 +19,7 @@ import { wetten } from "./Weather";
 import StreetLights from "./StreetLights";
 import Outdoors from "./Outdoors";
 import Buildings, { BuildingColliders } from "./buildings/Buildings";
-import { planBuilding, seedAt, snap, type Face, type Plan } from "./buildings/plan";
+import { planBuilding, seedAt, snap, type Face, type Plan, type Style } from "./buildings/plan";
 import { openStores, registerStores } from "./buildings/stores";
 import { markingsGeometry, markingsMaterial } from "./RoadMarkings";
 
@@ -28,7 +28,7 @@ const siteChunks = new Set(world.pois.map((p) => chunkOf(p.position[0], p.positi
 /* ---------- Deterministic chunk layout ---------- */
 
 /** A building's footprint and height (what the map draws) and its design (buildings/plan.ts). */
-export type Building = { x: number; z: number; w: number; d: number; h: number; plan: Plan; /** Which wall it wears from far off (TONES). */ tone: number };
+export type Building = { x: number; z: number; w: number; d: number; h: number; plan: Plan };
 /** `y` and `kind` are given on open land; on city blocks a tree stands on the block and its kind follows from where. */
 export type Tree = { x: number; z: number; s: number; y?: number; kind?: TreeKind };
 
@@ -69,10 +69,24 @@ const DISTRICT: Partial<Record<Zone, District>> = {
   H: { low: 6.5, high: 10, lots: ["yard"] },
 };
 
-/** From across the water a building is a plain box: the wall that comes closest to its own. */
-const toneOf = (p: Plan) => (p.style === "glass" ? 6 : { redbrick: 8, tanbrick: 1, greybrick: 3, stone: 5, plaster: 4 }[p.wall]);
+/**
+ * What gets built where. Lots take their kind from a district's list in turn, a block east being five further
+ * on and a block south nine, so the same kind doesn't come up twice on a block or facing itself across a street.
+ */
+const KINDS: Partial<Record<Zone, Style[]>> = {
+  D: ["glass", "brutal", "hotel", "deco", "ribbon", "grid", "cinema", "glass", "deco", "modern", "civic", "brutal", "glass", "hotel", "carpark", "ribbon", "deco"],
+  M: ["apartment", "ribbon", "bayfront", "loft", "mission", "grid", "hotel", "gable", "brutal", "siding", "modern", "cinema", "bayfront", "deco", "carpark", "apartment", "civic"],
+  O: ["siding", "gable", "bayfront", "mission", "loft", "apartment", "siding", "civic", "gable", "bayfront", "ribbon", "siding", "mission", "deco", "gable", "cinema", "bayfront"],
+  H: ["shed", "loft", "shed", "siding", "shed", "ribbon", "shed"],
+};
 
+let planned = false;
 export function chunkData(cx: number, cz: number): ChunkData {
+  // All blocks are laid out together and in the same order every time: a building's look depends on those before it.
+  if (!planned) {
+    planned = true;
+    for (const [a, b] of ALL_CHUNKS) chunkData(a, b);
+  }
   const key = `${cx},${cz}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -102,9 +116,12 @@ export function chunkData(cx: number, cz: number): ChunkData {
   const oz = cz * CHUNK;
   const kind = district.lots[Math.floor(r() * district.lots.length)];
   const height = () => district.low + r() * r() * (district.high - district.low) + r() * 2;
+  const deck = KINDS[zone] ?? KINDS.M!;
+  let turn = 5 * cx + 9 * cz;
   const build = (x: number, z: number, w: number, d: number, tall: number, streets: Face[]) => {
-    const plan = planBuilding({ x, z, w, d, h: tall, streets, seed: seedAt(x, z, world.seed) });
-    buildings.push({ x, z, w, d, h: plan.h, plan, tone: toneOf(plan) });
+    const style = deck[((turn++ % deck.length) + deck.length) % deck.length];
+    const plan = planBuilding({ x, z, w, d, h: tall, streets, seed: seedAt(x, z, world.seed), style });
+    buildings.push({ x, z, w, d, h: plan.h, plan });
   };
 
   if (!park) {
@@ -284,26 +301,15 @@ function openIsland() {
   registerStores(openStores(units, hash2(0, 0, world.seed + 303)));
 }
 
+/** For playtests: every building's plan. */
+if (typeof window !== "undefined") Object.assign(window, { __plans: () => ALL_CHUNKS.flatMap(([cx, cz]) => chunkData(cx, cz).buildings.map((b) => b.plan)) });
+
 /* ---------- Shared geometry and materials ---------- */
 
 /** Baked in Blender by blender/facades.py: a 4 x 4 bay wall section, 12 m x 14 m. */
 export const STYLES = ["brick", "concrete", "stucco", "glass", "darkbrick", "redbrick"] as const;
 const FACADE_W = 12;
 const FACADE_H = 14;
-// Light tints so two brick towers side by side don't read as clones.
-export const TONES = [
-  { style: 0, tint: "#ffffff" },
-  { style: 0, tint: "#eadfd6" },
-  { style: 1, tint: "#ffffff" },
-  { style: 1, tint: "#dfe4ea" },
-  { style: 2, tint: "#ffffff" },
-  { style: 2, tint: "#f6e2cf" },
-  { style: 3, tint: "#ffffff" },
-  { style: 4, tint: "#ffffff" },
-  { style: 5, tint: "#ffffff" },
-  { style: 5, tint: "#f0e4dc" },
-];
-
 export function useFacadeTextures() {
   const urls = STYLES.flatMap((s) => ["albedo", "normal", "rough", "emit"].map((k) => `/textures/facade/${s}_${k}.jpg`));
   const tex = useTexture(urls);

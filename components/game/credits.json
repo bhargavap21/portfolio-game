@@ -142,7 +142,7 @@
    "Dimitrios Savva"
   ],
   "license": "CC0",
-  "use": "Facade: darkbrick",
+  "use": "Facade: darkbrick; Building walls",
   "url": "https://polyhaven.com/a/dark_brick_wall"
  },
  {
@@ -268,7 +268,7 @@
    "Rob Tuytel"
   ],
   "license": "CC0",
-  "use": "House: roof",
+  "use": "House: roof; Building walls",
   "url": "https://polyhaven.com/a/grey_roof_tiles_02"
  },
  {
@@ -320,7 +320,7 @@
    "Amal Kumar"
   ],
   "license": "CC0",
-  "use": "House: painted brick",
+  "use": "House: painted brick; Building walls",
   "url": "https://polyhaven.com/a/painted_brick"
  },
  {
@@ -340,7 +340,7 @@
    "Amal Kumar"
   ],
   "license": "CC0",
-  "use": "House: clay roof",
+  "use": "House: clay roof; Building walls",
   "url": "https://polyhaven.com/a/clay_roof_tiles_02"
  },
  {
@@ -1500,6 +1500,67 @@
   "license": "CC0",
   "use": "Building walls",
   "url": "https://polyhaven.com/a/painted_plaster_wall"
+ },
+ {
+  "id": "mixed_brick_wall",
+  "name": "Mixed Brick Wall",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/mixed_brick_wall"
+ },
+ {
+  "id": "concrete_wall_006",
+  "name": "Concrete Wall 006",
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/concrete_wall_006"
+ },
+ {
+  "id": "weathered_plank_siding",
+  "name": "Weathered Plank Siding",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/weathered_plank_siding"
+ },
+ {
+  "id": "white_planks_clean",
+  "name": "White Planks Clean",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/white_planks_clean"
+ },
+ {
+  "id": "box_profile_metal_sheet",
+  "name": "Box Profile Metal Sheet",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/box_profile_metal_sheet"
+ },
+ {
+  "id": "rectangular_facade_tiles",
+  "name": "Rectangular Facade Tiles",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "license": "CC0",
+  "use": "Building walls",
+  "url": "https://polyhaven.com/a/rectangular_facade_tiles"
  },
  {
   "id": "wood_floor",

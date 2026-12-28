@@ -1,4 +1,5 @@
 import { mulberry32 } from "@/lib/rng";
+import { FACES, SMALLS, SUITS, laysFor, type Finish, type Logo } from "./logos";
 import type { ShopUnit } from "./plan";
 import { TRADES, TRADE_IDS, type Trade } from "./trades";
 
@@ -9,8 +10,10 @@ import { TRADES, TRADE_IDS, type Trade } from "./trades";
  * with whatever units the map has. `audit` lists any that still look alike.
  */
 
-export type SignKind = "painted" | "raised" | "lightbox" | "neon" | "board" | "script" | "plate";
-export type FrontKind = "timber" | "steel" | "tiled" | "plain" | "bay" | "roller";
+/** How the sign is made and where it goes: on the fascia, standing on the canopy or along the awning. */
+export type SignKind = "painted" | "raised" | "lightbox" | "neon" | "board" | "plate" | "canopy" | "awning";
+/** How the front is built. `masonry` and `arch` are openings in the building's own wall (frontage.ts `openings`). */
+export type FrontKind = "timber" | "steel" | "tiled" | "plain" | "bay" | "roller" | "masonry" | "arch" | "stone" | "glassbox" | "slat" | "deco";
 export type AwningKind = "none" | "stripe" | "solid" | "scallop" | "flat";
 export type FloorKind = "planks" | "checker" | "tiles" | "concrete" | "parquet";
 
@@ -23,8 +26,7 @@ export type Brand = {
   paint: string;
   second: string;
   ink: string;
-  sign: SignKind;
-  font: number;
+  logo: Logo;
   /** Colours of what is on its shelves. */
   packs: [string, string, string];
   joinery: string;
@@ -37,8 +39,20 @@ export type Store = ShopUnit & {
   awning: AwningKind;
   /** Which third of the front the door is in: -1, 0 or 1. */
   door: -1 | 0 | 1;
-  /** A sign on a bracket over the pavement. */
-  blade: 0 | 1 | 2;
+  /** What the front itself is painted or made of, what the sign is lettered on, and in what. */
+  sign: SignKind;
+  shell: string;
+  field: string;
+  ink: string;
+  /** A sign on a bracket over the pavement: none, round, square, a hanging shingle; and what is on it. */
+  blade: 0 | 1 | 2 | 3;
+  bladeArt: "icon" | "mono" | "name";
+  /** A sign as tall as a storey, end on to the street. */
+  tall: boolean;
+  /** 0..1: how tall the glass is (the rest is fascia), and how big the sign on it. */
+  rise: number;
+  loud: number;
+  signAt: -1 | 0 | 1;
   /** Which arrangement of its trade's window and room it has (fitout.ts). */
   layout: number;
   display: number;
@@ -54,9 +68,39 @@ const PACKS = ["#c0392b", "#2e6da4", "#e0a526", "#3d8b57", "#7b4b94", "#d9682b",
 const JOINERY = ["#8a6242", "#5b3d28", "#b58d62", "#d8cfbd", "#3a3431", "#6f7f78", "#a0764c", "#454b52", "#c7a77c"];
 const WALLS = ["#e6dfcf", "#cfd8cf", "#d9c3ad", "#b7c4c9", "#ece8df", "#c9b7a3", "#8d9a8a", "#a9bcc0", "#d8b9ae", "#6d7f86", "#e3cf9f", "#7a5f58"];
 const FLOORS: FloorKind[] = ["planks", "checker", "tiles", "concrete", "parquet"];
-const SIGNS: SignKind[] = ["painted", "raised", "lightbox", "neon", "board", "script", "plate"];
-const FRONTS: FrontKind[] = ["timber", "steel", "tiled", "plain", "bay", "roller"];
-export const FONTS = 9;
+/** Most fronts are the colour of what they are made of; `null` is the shop's own paint, for the few that shout. */
+const SHELLS: Record<FrontKind, (string | null)[]> = {
+  timber: ["#1c1d1f", "#22302b", "#1f2a38", "#3c1f1f", "#e6e0d1", "#5a4632", "#76857a", "#2f4a43", null, null],
+  bay: ["#1f2a38", "#e9e4d8", "#33423a", "#4a2c2a", "#22211f", null, null],
+  steel: ["#1b1c1e", "#2c2f31", "#dcdcd8", "#54585a", null],
+  tiled: ["#e7e4da", "#1f3d35", "#23282d", "#8f3a2a", "#b8c4bd", null],
+  plain: ["#e4dfd3", "#c9c4b8", "#8d8a84", "#3a3b3c", "#d8c3a5", null],
+  roller: ["#6d7276", "#3a3f42", "#b9bcb9", null],
+  masonry: ["#1c1d1f", "#e9e4d6", "#24332d", "#2a2f38", null],
+  arch: ["#1c1d1f", "#2b3a33", "#5a4632", "#e9e4d6"],
+  stone: ["#cfc7b6", "#b9b2a4", "#99948b", "#dcd7cc"],
+  glassbox: ["#1b1c1e", "#d9dcdc", "#4b4f52", "#efeee9"],
+  slat: ["#9a6b42", "#6b452b", "#3a2a20", "#b98d5e"],
+  deco: ["#151618", "#1f332c", "#3a1720", "#ddd5c0"],
+};
+const FRONTS = Object.keys(SHELLS) as FrontKind[];
+/** Which signs a front can carry. */
+const THIN = new Set(["poiret-one", "montserrat", "cormorant-garamond", "sacramento", "amatic-sc"]);
+const SIGNS: Record<FrontKind, SignKind[]> = {
+  timber: ["painted", "painted", "raised", "board", "awning"],
+  bay: ["painted", "board", "plate", "raised"],
+  steel: ["raised", "lightbox", "neon", "canopy", "board"],
+  tiled: ["raised", "lightbox", "neon", "plate", "painted"],
+  plain: ["raised", "raised", "lightbox", "awning", "plate", "painted"],
+  roller: ["lightbox", "painted", "board", "neon"],
+  masonry: ["board", "awning", "plate", "lightbox"],
+  arch: ["board", "plate", "neon", "plate"],
+  stone: ["raised", "raised", "painted", "awning"],
+  glassbox: ["canopy", "canopy", "raised", "neon"],
+  slat: ["raised", "neon", "raised", "board"],
+  deco: ["neon", "raised", "raised"],
+};
+const FINISHES: Finish[] = ["flat", "flat", "flat", "flat", "shade", "outline", "two"];
 export const LAYOUTS = 6;
 export const DISPLAYS = 4;
 
@@ -64,14 +108,18 @@ export const DISPLAYS = 4;
 const HEADS = ["Bram", "Tol", "Wex", "Quil", "Dor", "Fen", "Hal", "Jun", "Kes", "Lun", "Mar", "Nor", "Osk", "Pel", "Rud", "Sab", "Tam", "Ver", "Wil", "Yar", "Cob", "Ess", "Gar", "Ivo", "Zel"];
 const TAILS = ["bury", "ick", "ona", "wen", "more", "stead", "lake", "ova", "field", "etti", "dale", "shaw", "ander", "low", "grove", "oux"];
 
-type Chain = { name: string; tag: string; trade: Trade; paint: string; second: string; ink: string; sign: SignKind; font: number };
+/** Shops named after where they are, by the island's own districts and corners. */
+const PLACES = ["Harbour", "Riverside", "Old Town", "Midtown", "Lakeside", "Corner", "Union", "Station", "Seaview", "Parkside", "Bridge Street", "Northside", "Southgate", "Quayside", "Hillcrest", "Market Row", "Eastbank", "Meadow", "Lighthouse", "Island", "Central", "Westgate", "Mill Lane", "Beacon", "Crescent", "Orchard", "Foundry", "Garrison", "Chapel Street", "Canal"];
+
+type Chain = { name: string; tag: string; trade: Trade; paint: string; second: string; ink: string; sign: SignKind; logo: Logo };
+const face = (id: string) => FACES.findIndex((f) => f.id === id);
 /** The chains: same name, colours and sign wherever they are; the building, size, front and layout change. */
 const CHAINS: Chain[] = [
-  { name: "Kettle & Clover", tag: "coffee, properly", trade: "cafe", paint: "#14523f", second: "#f1e3b8", ink: "#f1e3b8", sign: "raised", font: 0 },
-  { name: "Parsnip", tag: "everyday groceries", trade: "grocery", paint: "#e87722", second: "#fff4e0", ink: "#ffffff", sign: "lightbox", font: 1 },
-  { name: "Sudsy's", tag: "wash · dry · go", trade: "laundry", paint: "#1c7fc0", second: "#ffd23f", ink: "#ffd23f", sign: "lightbox", font: 2 },
-  { name: "Big Ladle", tag: "noodles in five", trade: "noodles", paint: "#b3141c", second: "#ffd8a0", ink: "#ffe9c2", sign: "neon", font: 5 },
-  { name: "Tack & Timber", tag: "hardware, since breakfast", trade: "hardware", paint: "#23272b", second: "#f0b51c", ink: "#f0b51c", sign: "board", font: 1 },
+  { name: "Kettle & Clover", tag: "coffee, properly", trade: "cafe", paint: "#14523f", second: "#f1e3b8", ink: "#f1e3b8", sign: "raised", logo: { face: face("fraunces"), small: 0, lay: "split", finish: "flat" } },
+  { name: "Parsnip", tag: "everyday groceries", trade: "grocery", paint: "#e87722", second: "#fff4e0", ink: "#ffffff", sign: "lightbox", logo: { face: face("titan-one"), small: 5, lay: "line", finish: "flat" } },
+  { name: "Sudsy's", tag: "wash · dry · go", trade: "laundry", paint: "#1c7fc0", second: "#ffd23f", ink: "#ffd23f", sign: "lightbox", logo: { face: face("pacifico"), small: 1, lay: "swash", finish: "flat" } },
+  { name: "Big Ladle", tag: "noodles in five", trade: "noodles", paint: "#b3141c", second: "#ffd8a0", ink: "#ffe9c2", sign: "neon", logo: { face: face("righteous"), small: 1, lay: "line", finish: "open" } },
+  { name: "Tack & Timber", tag: "hardware, since breakfast", trade: "hardware", paint: "#23272b", second: "#f0b51c", ink: "#f0b51c", sign: "board", logo: { face: face("alfa-slab-one"), small: 1, lay: "stack", finish: "flat" } },
 ];
 /** Metres between two shops of one chain, at least; and between two shops of one trade. */
 export const CHAIN_GAP = 140;
@@ -84,7 +132,7 @@ export const lum = (hex: string) => {
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 /** Two paints you would call the same colour from across the road. */
-const samePaint = (a: string, b: string) => {
+export const samePaint = (a: string, b: string) => {
   const [p, q] = [rgb(a), rgb(b)];
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.16;
 };
@@ -131,12 +179,21 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
 
   const names = Object.fromEntries(TRADE_IDS.map((t) => [t, shuffled(TRADES[t].brands)])) as Record<Trade, string[]>;
   const surnames = shuffled(HEADS.flatMap((h) => TAILS.map((t) => h + t)));
+  const places = shuffled(PLACES);
   const dress = (trade: Trade): Pick<Brand, "packs" | "joinery" | "walls" | "floor"> => {
     const p = shuffled(PACKS);
     const floors: FloorKind[] = trade === "laundry" || trade === "barber" ? ["checker", "tiles"] : trade === "noodles" || trade === "grocery" ? ["tiles", "concrete", "checker"] : FLOORS;
     return { packs: [p[0], p[1], p[2]], joinery: pick(JOINERY), walls: pick(WALLS), floor: pick(floors) };
   };
-  const chainBrands = new Map(CHAINS.map((c) => [c.name, { ...c, chain: true, ...dress(c.trade) } satisfies Brand]));
+  const chainBrands = new Map(CHAINS.map(({ sign: _, ...c }) => [c.name, { ...c, chain: true, ...dress(c.trade) } satisfies Brand]));
+
+  /** How often each typeface and front has been used: the least used goes next. */
+  const used = new Map<string | number, number>();
+  const use = (k: string | number) => used.set(k, (used.get(k) ?? 0) + 1);
+  const rare = <T extends string | number>(list: readonly T[], near: Set<string | number>) => {
+    const by = list.map((k) => ({ k, n: (used.get(k) ?? 0) + (near.has(k) ? 6 : 0) + r() * 1.6 })).sort((a, b) => a.n - b.n);
+    return by[0].k;
+  };
 
   const trades: Trade[] = [];
   for (const u of order) {
@@ -155,24 +212,51 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
     let bestScore = Infinity;
     let name = "";
     if (!chain) {
-      const own = names[trade].length && r() < 0.6 ? names[trade].pop()! : null;
-      const sur = own ? "" : surnames.pop() ?? `No. ${out.length + 1}`;
-      name = own ?? `${sur} ${pick(TRADES[trade].endings)}`.replace(" &", " &");
+      // Real streets are mostly surnames and places, with a joke here and there.
+      const own = names[trade].length && r() < 0.4 ? names[trade].pop()! : null;
+      const sur = own ? "" : surnames.pop()!;
+      const end = pick(TRADES[trade].endings);
+      const how = r();
+      name = own ?? (how < 0.3 ? `${sur} ${end}` : how < 0.5 ? `${sur}'s` : how < 0.62 ? `${sur} & ${surnames.pop()!}` : how < 0.72 ? `${"ABCDEFGHJKLMNPRSTW"[Math.floor(r() * 18)]}. ${sur}` : `${places.pop() ?? sur} ${end}`);
     }
     // Try a few looks and keep the one least like any other shop, near ones above all.
+    const nearFaces = new Set<string | number>(near.map((o) => o.brand.logo.face));
+    const nearFronts = new Set<string | number>(near.map((o) => o.front));
+    const faces = SUITS[trade].flatMap((h) => FACES.flatMap((f, i) => (f.hand === h ? [i] : [])));
     for (let k = 0; k < 90 && bestScore > 0; k++) {
       const paint = pick(PAINTS);
-      const sign = pick(SIGNS);
+      const front = rare(FRONTS, nearFronts);
+      let sign = pick(SIGNS[front]);
+      const f = rare(faces, nearFaces);
+      // Hairline letters vanish on cloth: those shops get the other sign their front can carry.
+      if (sign === "awning" && THIN.has(FACES[f].id)) sign = SIGNS[front].find((k) => k !== "awning")!;
+      const lays = laysFor(name || "x", f);
+      // An awning's edge is long and low.
+      const lay = sign === "awning" ? (lays.includes("spaced") && r() < 0.4 ? "spaced" : "line") : pick(lays);
+      const hand = FACES[f].hand;
+      const finish = hand === "fine" || lay === "oval" || lay === "block" || lay === "tiles" || lay === "spaced" ? "flat" : pick(FINISHES);
       const brand: Brand = chain
         ? chainBrands.get(chain.name)!
-        : { name, tag: pick(TRADES[trade].tags), trade, chain: false, paint, second: pick(SECONDS.filter((c) => Math.abs(lum(c) - lum(paint)) > 0.25)), ink: pick(inksFor(paint)), sign, font: Math.floor(r() * FONTS), ...dress(trade) };
+        : { name, tag: pick(TRADES[trade].tags), trade, chain: false, paint, second: pick(SECONDS.filter((c) => Math.abs(lum(c) - lum(paint)) > 0.25)), ink: pick(inksFor(paint)), logo: { face: f, small: Math.floor(r() * SMALLS), lay, finish }, ...dress(trade) };
+      if (chain) sign = chain.sign;
+      let awning: AwningKind = sign === "awning" ? pick(["solid", "stripe"] as const) : sign === "canopy" ? "flat" : r() < TRADES[trade].awning * 0.75 ? pick(["stripe", "solid", "scallop", "flat"] as const) : "none";
+      if (front === "bay" || front === "glassbox" || (front === "arch" && awning !== "flat")) awning = sign === "canopy" ? "flat" : "none";
+      const shell = chain && front !== "stone" && front !== "slat" ? (pick(SHELLS[front]) ?? chain.paint) : pick(SHELLS[front]) ?? paint;
       const store: Store = {
         ...u,
         brand,
-        front: pick(FRONTS),
-        awning: r() < TRADES[trade].awning ? pick(["stripe", "solid", "scallop", "flat"] as const) : "none",
+        front,
+        awning,
         door: pick([-1, 0, 1] as const),
-        blade: Math.floor(r() * 3) as 0 | 1 | 2,
+        sign,
+        ...letteredOn(brand, sign, shell, r()),
+        shell,
+        blade: r() < 0.42 ? 0 : pick([1, 2, 3] as const),
+        bladeArt: pick(["icon", "mono", "name", "name"] as const),
+        tall: !chain && r() < 0.13,
+        rise: r(),
+        loud: r(),
+        signAt: pick([-1, 0, 0, 1] as const),
         layout: Math.floor(r() * LAYOUTS),
         display: Math.floor(r() * DISPLAYS),
       };
@@ -186,7 +270,7 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
           if (o.brand.trade === trade && samePaint(o.brand.paint, brand.paint)) score += 1;
         }
         const d = dist(o, u);
-        if (d < 75) score += (samePaint(o.brand.paint, brand.paint) ? 4 : 0) + (o.front === store.front ? 1 : 0) + (o.brand.sign === brand.sign ? 1 : 0) + (d < 16 && o.awning === store.awning && o.awning !== "none" ? 1 : 0);
+        if (d < 75) score += (samePaint(o.brand.paint, brand.paint) ? 2 : 0) + (samePaint(o.shell, store.shell) ? 1 : 0) + (o.front === store.front ? 3 : 0) + (o.brand.logo.face === brand.logo.face ? 4 : 0) + (o.brand.logo.lay === brand.logo.lay ? 1 : 0) + (o.sign === sign ? 1 : 0) + (d < 16 && o.awning === store.awning && o.awning !== "none" ? 1 : 0);
       }
       if (score < bestScore) {
         bestScore = score;
@@ -194,19 +278,35 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
       }
     }
     out.push(best!);
+    use(best!.front);
+    use(best!.brand.logo.face);
   }
   return out;
+}
+
+/** What a sign is lettered on and in what colour: often the brand's own on something neutral, sometimes the other way round. */
+function letteredOn(b: Brand, sign: SignKind, shell: string, roll: number): { field: string; ink: string } {
+  let field = shell;
+  if (sign === "neon") field = "#17181b";
+  if (sign === "lightbox") field = b.chain || roll < 0.45 ? b.paint : roll < 0.8 ? "#f4f1e8" : "#1c1d1f";
+  if (sign === "board") field = b.chain ? b.paint : roll < 0.35 ? "#23211f" : roll < 0.6 ? b.paint : roll < 0.8 ? "#ece5d3" : "#5b3f2a";
+  if (sign === "plate") field = b.chain || roll < 0.5 ? b.paint : b.second;
+  if (sign === "awning") field = b.paint;
+    if (b.chain && contrast(b.ink, field) > 3) return { field, ink: b.ink };
+  const own = [b.paint, b.second].filter((c) => contrast(c, field) > 4.2);
+  const ink = own.length && roll * 7 % 1 < 0.6 ? own[0] : inksFor(field)[Math.floor(roll * 97) % inksFor(field).length];
+  return { field, ink };
 }
 
 /** How many of the eight things you tell shops apart by two shops share. */
 export function alike(a: Store, b: Store) {
   return (
-    +(a.brand.trade === b.brand.trade) + +(a.brand.paint === b.brand.paint) + +(a.brand.sign === b.brand.sign) + +(a.brand.font === b.brand.font) +
+    +(a.brand.trade === b.brand.trade) + +samePaint(a.shell, b.shell) + +(a.sign === b.sign) + +(a.brand.logo.face === b.brand.logo.face) +
     +(a.front === b.front) + +(a.awning === b.awning) + +(a.door === b.door && a.size === b.size) + +(a.brand.trade === b.brand.trade && a.display === b.display && a.layout === b.layout)
   );
 }
 /** The three things you see first: what it sells, its colour and how the front is built. Share all three and nothing else helps. */
-export const twins = (a: Store, b: Store) => a.brand.trade === b.brand.trade && a.front === b.front && samePaint(a.brand.paint, b.brand.paint);
+export const twins = (a: Store, b: Store) => a.brand.trade === b.brand.trade && a.front === b.front && samePaint(a.shell, b.shell) && samePaint(a.brand.paint, b.brand.paint);
 /** Two shops sharing this many look like the same shop. */
 export const ALIKE = 5;
 
