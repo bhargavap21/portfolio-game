@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
-import { later } from "./Stages";
+import { later } from "./later";
 import { useFrame } from "@react-three/fiber";
 import street from "./street-props.json";
 import wild from "./wild-props.json";

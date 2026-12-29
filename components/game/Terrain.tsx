@@ -10,7 +10,9 @@ import {
   type RoadPoint,
 } from "./layout";
 import { pontoons } from "./wilds";
-import { useImages } from "./images";
+import { lateImage, useImages } from "./images";
+import { later } from "./later";
+import { inSlices } from "@/lib/slices";
 import { untile, useGroundTextures } from "./City";
 import { makeSkyline } from "./Skyline";
 import { registerGlow } from "./Lighting";
@@ -30,7 +32,23 @@ export const IN_LOADED = /* glsl */ `
 
 /* ---------- Ground material ---------- */
 
-const EXTRA = ["sand", "rock", "soil", "path", "planks"] as const;
+const EXTRA = ["sand", "rock", "soil"] as const;
+/** For the park's paths, the pier and the quays, all a walk away: blank for the first moment. */
+const LATE = ["path", "planks"] as const;
+type Ground = { albedo: THREE.Texture; normal: THREE.Texture };
+let late: Record<(typeof LATE)[number], Ground> | null = null;
+const lateTextures = () =>
+  (late ??= Object.fromEntries(
+    LATE.map((s) => {
+      const get = (k: "albedo" | "normal") =>
+        lateImage(`/textures/ground/${s}_${k}.webp`, (t) => {
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = 8;
+          t.colorSpace = k === "normal" ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        });
+      return [s, { albedo: get("albedo"), normal: get("normal") }];
+    }),
+  ) as Record<(typeof LATE)[number], Ground>);
 function useExtraTextures() {
   const tex = useImages(EXTRA.flatMap((s) => ["albedo", "normal"].map((k) => `/textures/ground/${s}_${k}.webp`)), (t, i) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -38,7 +56,7 @@ function useExtraTextures() {
     t.colorSpace = i % 2 ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   });
   return useMemo(() => {
-    return Object.fromEntries(EXTRA.map((s, i) => [s, { albedo: tex[i * 2], normal: tex[i * 2 + 1] }])) as Record<(typeof EXTRA)[number], { albedo: THREE.Texture; normal: THREE.Texture }>;
+    return { ...lateTextures(), ...(Object.fromEntries(EXTRA.map((s, i) => [s, { albedo: tex[i * 2], normal: tex[i * 2 + 1] }])) as Record<(typeof EXTRA)[number], Ground>) };
   }, [tex]);
 }
 
@@ -467,23 +485,41 @@ function woodParts(): Part[] {
 const MAP_SIZE = 430;
 const DEPTH_N = LOW ? 216 : 288;
 let depthTex: THREE.DataTexture | null = null;
-/** The water's depth and its openness over the whole island, for its colour, waves and shoreline foam. */
+/**
+ * The water's depth and its openness over the whole island, for its colour, waves and shoreline foam. Every fourth
+ * point to begin with, and the rest filled in once you are walking.
+ */
 function depthTexture() {
   if (depthTex) return depthTex;
   const data = new Uint8Array(DEPTH_N * DEPTH_N * 2);
-  for (let j = 0; j < DEPTH_N; j++) {
+  const read = (i: number, j: number) => {
+    const x = ((i + 0.5) / DEPTH_N) * 2 * MAP_SIZE - MAP_SIZE;
+    const z = ((j + 0.5) / DEPTH_N) * 2 * MAP_SIZE - MAP_SIZE;
+    const o = (j * DEPTH_N + i) * 2;
+    data[o] = Math.max(0, Math.min(255, ((WATER + 1 - roughY(x, z)) / 6) * 255));
+    // How much this is open sea: waves, foam and blue water; the river and the lakes are calm and green.
+    data[o + 1] = 255 * smooth(12, -30, inland(x, z));
+  };
+  for (let j = 0; j < DEPTH_N; j++)
     for (let i = 0; i < DEPTH_N; i++) {
-      const x = ((i + 0.5) / DEPTH_N) * 2 * MAP_SIZE - MAP_SIZE;
-      const z = ((j + 0.5) / DEPTH_N) * 2 * MAP_SIZE - MAP_SIZE;
-      data[(j * DEPTH_N + i) * 2] = Math.max(0, Math.min(255, ((WATER + 1 - roughY(x, z)) / 6) * 255));
-      // How much this is open sea: waves, foam and blue water; the river and the lakes are calm and green.
-      data[(j * DEPTH_N + i) * 2 + 1] = 255 * smooth(12, -30, inland(x, z));
+      if (!(i % 4) && !(j % 4)) read(i, j);
+      else {
+        const from = ((j - (j % 4)) * DEPTH_N + i - (i % 4)) * 2;
+        data[(j * DEPTH_N + i) * 2] = data[from];
+        data[(j * DEPTH_N + i) * 2 + 1] = data[from + 1];
+      }
     }
-  }
-  depthTex = new THREE.DataTexture(data, DEPTH_N, DEPTH_N, THREE.RGFormat, THREE.UnsignedByteType);
-  depthTex.minFilter = depthTex.magFilter = THREE.LinearFilter;
-  depthTex.needsUpdate = true;
-  return depthTex;
+  const tex = (depthTex = new THREE.DataTexture(data, DEPTH_N, DEPTH_N, THREE.RGFormat, THREE.UnsignedByteType));
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  later(() =>
+    inSlices(
+      (function* () {
+        for (let j = 0; j < DEPTH_N; j++, yield) for (let i = 0; i < DEPTH_N; i++) read(i, j);
+      })(),
+    ).then(() => (tex.needsUpdate = true)),
+  );
+  return tex;
 }
 
 const waterTime = { value: 0 };

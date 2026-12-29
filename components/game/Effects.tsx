@@ -75,10 +75,10 @@ function onlyNumbers(bloom: BloomEffect | null) {
 }
 
 /** Film look: ambient occlusion in the corners, bloom on lit windows and beacons, a warm grade. */
-function Chain({ sky }: { sky?: "low" | "medium" | "high" }) {
+function Chain({ sky, corners }: { sky?: "low" | "medium" | "high"; corners: boolean }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      <N8AO ref={lean as never} aoRadius={2.2} intensity={1.7} distanceFalloff={0.6} halfRes quality="performance" />
+      <>{corners && <N8AO ref={lean as never} aoRadius={2.2} intensity={1.7} distanceFalloff={0.6} halfRes quality="performance" />}</>
       <>{sky && <Sky3D quality={sky} />}</>
       <Bloom ref={onlyNumbers as never} mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.7} />
       <HueSaturation saturation={-0.04} />
@@ -125,13 +125,15 @@ export default function Effects() {
   const skyLeft = !q && step < STEPS.length - 1;
   // For playtests: how far the sky has stepped down.
   useEffect(() => void Object.assign(window, { __skyStep: step }), [step]);
+  // Ambient occlusion is many shaders to build: once there are buildings for it to shade.
+  const corners = useGame((s) => s.stage > 1);
   const all = useGame((s) => s.stage > LAST);
   const sky = q === "dome" || !all ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
   return (
     <>
       {all && (skyLeft || dpr > 1) && <StepDown onSlow={() => (skyLeft ? setStep((n) => n + 1) : setDpr(Math.max(1, dpr - 0.25)))} />}
-      <Suspense fallback={<Chain />}>
-        <Chain sky={sky} />
+      <Suspense fallback={<Chain corners={corners} />}>
+        <Chain sky={sky} corners={corners} />
       </Suspense>
     </>
   );

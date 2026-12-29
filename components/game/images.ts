@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import { useLoader } from "@react-three/fiber";
 import { asset } from "@/lib/assets";
+import { later } from "./later";
 
 // Everything three.js fetches (models, textures) asks for the fingerprinted address.
 THREE.DefaultLoadingManager.setURLModifier(asset);
@@ -51,7 +52,22 @@ export function useImages(urls: string[], dress?: (t: THREE.Texture, i: number) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tex]);
 }
-useImages.preload = (urls: string[]) => urls.forEach((u) => useLoader.preload(Pictures, [u]));
+const pictures = new Pictures();
+useImages.preload = (urls: string[]) => urls.forEach((u) => pictures.load(u, undefined, undefined, () => {}));
+
+/** A texture that is blank until its file arrives: for things too far off, at first, to see the difference. */
+export function lateImage(url: string, dress: (t: THREE.Texture) => void) {
+  const t = new THREE.Texture();
+  dress(t);
+  later(() =>
+    pictures.load(url, (from) => {
+      t.image = from.image;
+      t.flipY = from.flipY;
+      t.needsUpdate = true;
+    }),
+  );
+  return t;
+}
 
 /** The same picture with its own repeat or wrapping. A plain clone marks the picture as changed, and it is sent to the graphics card again. */
 export function share(src: THREE.Texture) {

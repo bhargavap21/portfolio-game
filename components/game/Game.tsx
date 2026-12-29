@@ -1,4 +1,5 @@
 "use client";
+import "./first";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";

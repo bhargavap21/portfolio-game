@@ -3,6 +3,7 @@ import { Suspense, createContext, startTransition, useCallback, useContext, useE
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGame } from "@/lib/store";
+import { go } from "./later";
 
 /**
  * The world comes in stages, so you can walk as soon as there is ground to walk on. Stage 0 is what that takes: the
@@ -17,10 +18,6 @@ export const LAST = 5;
 type Pass = { stage: number; expect: (at: number) => void; settle: (at: number) => void };
 const Ctx = createContext<Pass | null>(null);
 
-/** Downloads that wait until the first stage has all of its own. */
-const waiting: (() => void)[] = [];
-let open = false;
-export const later = (fetch: () => void) => (open ? fetch() : void waiting.push(fetch));
 
 export function Stages({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState(0);
@@ -29,8 +26,7 @@ export function Stages({ children }: { children: ReactNode }) {
   const settle = useCallback((at: number) => {
     if (--left.current[at] > 0) return;
     if (at === 0) {
-      open = true;
-      waiting.splice(0).forEach((f) => f());
+      go();
     }
     useGame.getState().setStage(at + 1);
     // A transition: React builds it in slices and lets frames through in between.

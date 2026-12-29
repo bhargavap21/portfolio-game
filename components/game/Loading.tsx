@@ -18,7 +18,9 @@ export default function Loading() {
   const started = useGame((s) => s.started);
   const done = useGame((s) => s.stage > need);
   useEffect(() => {
-    if (done) useGame.getState().setReady();
+    if (!done) return;
+    useGame.getState().setReady();
+    performance.mark("playable");
   }, [done]);
 
   if (done) return null;

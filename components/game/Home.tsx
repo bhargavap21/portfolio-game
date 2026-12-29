@@ -12,7 +12,8 @@ import Marker from "./Marker";
 import { Lamp } from "./Lamps";
 import { registerSeats, unregisterSeats } from "./seats";
 import { useSurface } from "./City";
-import { Stage, later } from "./Stages";
+import { later } from "./later";
+import { Stage } from "./Stages";
 import { registerLamp } from "./Lighting";
 import { GARAGE_DOOR, GROUND, H, SEATS, STAIR_ANGLE, STAIR_BLOCKS, STAIR_RUN, UPPER, UPSTAIRS_Y, inGarage, inHouse, type Box } from "./house";
 

@@ -19,10 +19,11 @@ const WALL: Record<NeighbourKind, string> = { A: "brick", B: "painted_brick", C:
 export const DRIVE: Record<NeighbourKind, { x: number; w: number } | null> = { A: null, B: { x: 6.2, w: 2.8 }, C: { x: 6.6, w: 3.4 } };
 
 /** Every neighbour, from the residential chunks' seeded layout. */
-const HOMES: Neighbour[] = [...residentialChunks].flatMap((k) => {
+let all: Neighbour[] | null = null;
+const homes = () => (all ??= [...residentialChunks].flatMap((k) => {
   const [cx, cz] = k.split(",").map(Number);
   return chunkData(cx, cz).homes;
-});
+}));
 
 function matrixOf(h: Neighbour, local?: THREE.Matrix4) {
   const m = new THREE.Matrix4().makeRotationY(h.yaw).setPosition(h.x, 0, h.z);
@@ -82,7 +83,7 @@ function Grounds() {
   const { drives, hedges } = useMemo(() => {
     const drives: THREE.Matrix4[] = [];
     const hedges: THREE.Matrix4[] = [];
-    for (const h of HOMES) {
+    for (const h of homes()) {
       const d = DRIVE[h.kind];
       const s = h.yaw === 0 ? 1 : -1;
       if (d) {
@@ -143,7 +144,7 @@ function Grounds() {
 export default function Neighborhood() {
   const byKind = useMemo(() => {
     const m: Record<NeighbourKind, Neighbour[]> = { A: [], B: [], C: [] };
-    for (const h of HOMES) m[h.kind].push(h);
+    for (const h of homes()) m[h.kind].push(h);
     return m;
   }, []);
   return (
@@ -151,7 +152,7 @@ export default function Neighborhood() {
       {(Object.keys(byKind) as NeighbourKind[]).map((k) => (byKind[k].length ? <Design key={k} kind={k} homes={byKind[k]} /> : null))}
       <Grounds />
       <RigidBody type="fixed" colliders={false}>
-        {HOMES.map((h, i) => (
+        {homes().map((h, i) => (
           <CuboidCollider key={i} args={[h.w / 2, 3, h.d / 2]} position={[h.x + (h.kind === "C" ? (h.yaw === 0 ? 2.1 : -2.1) : 0), 3, h.z]} />
         ))}
       </RigidBody>
