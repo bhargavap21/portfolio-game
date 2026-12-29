@@ -11,6 +11,8 @@
  * over the game. "All in place" is when the last of the city has come in round you. Drawing is skipped (`--draw` keeps it): a cloud machine has no graphics card, and drawing in
  * software takes seconds a frame. So the graphics card's own share is missing from every number here.
  *
+ * --read 3000 presses Explore 3 s after the page is asked for, like someone who reads the first screen, not at once.
+ *
  * Frames: draw calls and triangles sent per frame, and the main thread's milliseconds per frame. No frame rate:
  * open `/?bench` on a real device for that. Appends one line of JSON per run to --out (default /tmp/perf.jsonl).
  */
@@ -34,6 +36,7 @@ const OUT = arg("out", "/tmp/perf.jsonl");
 const RUNS = Number(arg("runs", 3));
 const ONLY = arg("only", "");
 const DRAW = process.argv.includes("--draw");
+const READ = Number(arg("read", 0));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mbps = (n) => (n * 1e6) / 8;
 
@@ -77,7 +80,7 @@ function front(port, upstream) {
 }
 
 /** In the page before anything else: count what is drawn, time each frame, and note when you can walk. */
-function probe({ draw }) {
+function probe({ draw, read }) {
   const S = (window.__perf = { calls: 0, tris: 0, texBytes: 0, frames: [], marks: [], links: 0 });
   const P = WebGL2RenderingContext.prototype;
   const add = (mode, n, k) => {
@@ -127,13 +130,14 @@ function probe({ draw }) {
   const tick = () => {
     const now = performance.now();
     const button = [...document.querySelectorAll(".intro button")].find((b) => /Explore/.test(b.textContent));
-    if (button && !S.intro) {
-      S.intro = now;
+    if (button) S.intro ??= now;
+    if (button && !S.click && now >= read) {
+      S.click = now;
       button.click();
       return void raf(tick);
     }
     const g = window.__game;
-    if (S.intro && g && !document.querySelector(".loading") && !document.querySelector(".intro")) {
+    if (S.click && g && !document.querySelector(".loading") && !document.querySelector(".intro")) {
       if (!S.from) {
         S.from = g.pos.toArray();
         window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS", key: "s", bubbles: true }));
@@ -176,7 +180,7 @@ async function open(browser, p, url, context) {
     await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: p.rtt, downloadThroughput: p.down, uploadThroughput: p.down / 4 });
     if (p.cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: p.cpu });
   }
-  await page.addInitScript(probe, { draw: DRAW });
+  await page.addInitScript(probe, { draw: DRAW, read: READ });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(url, { waitUntil: "commit" });
@@ -211,7 +215,7 @@ const contextOf = (browser, phone) => {
           for (const list of [first, again]) {
             const { page, net, errors } = await open(browser, p, `${base}/`, context);
             await page.waitForFunction(() => window.__perf?.whole, null, { timeout: 240000, polling: 100 }).catch(() => {});
-            const s = await page.evaluate(() => ({ intro: window.__perf.intro, playable: window.__perf.playable, whole: window.__perf.whole, hitch: Math.max(0, ...(window.__perf.long ?? []).filter((l) => l.t > window.__perf.playable).map((l) => l.ms)), busy: (window.__perf.long ?? []).reduce((a, l) => a + l.ms, 0) }));
+            const s = await page.evaluate(() => ({ intro: window.__perf.intro, playable: window.__perf.playable, wait: window.__perf.playable - window.__perf.click, whole: window.__perf.whole, hitch: Math.max(0, ...(window.__perf.long ?? []).filter((l) => l.t > window.__perf.playable).map((l) => l.ms)), busy: (window.__perf.long ?? []).reduce((a, l) => a + l.ms, 0) }));
             const n = net();
             list.push({ ...s, ...n });
             if (errors.length) console.log("page errors:", [...new Set(errors)].slice(0, 4));
@@ -223,9 +227,9 @@ const contextOf = (browser, phone) => {
           }
           await browser.close();
         }
-        const of = (l) => ({ playable: Math.round(median(l.map((x) => x.playable ?? 1e9))), whole: Math.round(median(l.map((x) => x.whole ?? 1e9))), hitch: Math.round(median(l.map((x) => x.hitch))), intro: Math.round(median(l.map((x) => x.intro ?? 1e9))), busy: Math.round(median(l.map((x) => x.busy))), mb: +(median(l.map((x) => x.bytes)) / 1048576).toFixed(2), requests: median(l.map((x) => x.requests)) });
+        const of = (l) => ({ playable: Math.round(median(l.map((x) => x.playable ?? 1e9))), whole: Math.round(median(l.map((x) => x.whole ?? 1e9))), hitch: Math.round(median(l.map((x) => x.hitch))), intro: Math.round(median(l.map((x) => x.intro ?? 1e9))), wait: Math.round(median(l.map((x) => x.wait ?? 1e9))), busy: Math.round(median(l.map((x) => x.busy))), mb: +(median(l.map((x) => x.bytes)) / 1048576).toFixed(2), requests: median(l.map((x) => x.requests)) });
         record.load[name] = { first: of(first), again: of(again) };
-        for (const [k, v] of Object.entries(record.load[name])) console.log(`${name.padEnd(32)} ${k.padEnd(6)} playable ${(v.playable / 1000).toFixed(2)} s  all in place ${(v.whole / 1000).toFixed(2)} s  longest freeze after ${v.hitch} ms  intro ${(v.intro / 1000).toFixed(2)} s  main thread busy ${(v.busy / 1000).toFixed(2)} s  ${v.mb} MB in ${v.requests} requests`);
+        for (const [k, v] of Object.entries(record.load[name])) console.log(`${name.padEnd(32)} ${k.padEnd(6)} playable ${(v.playable / 1000).toFixed(2)} s (${(v.wait / 1000).toFixed(2)} s after the click)  all in place ${(v.whole / 1000).toFixed(2)} s  longest freeze after ${v.hitch} ms  intro ${(v.intro / 1000).toFixed(2)} s  main thread busy ${(v.busy / 1000).toFixed(2)} s  ${v.mb} MB in ${v.requests} requests`);
       }
     if (ONLY !== "load") {
       record.frames = {};

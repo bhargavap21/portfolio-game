@@ -100,6 +100,15 @@ npm run build && node scripts/dump-rooms.cjs --only mobius   # records the room 
 node scripts/room-shots.cjs --only mobius --out /tmp/rooms   # fixed-camera pictures and draw counts
 ```
 
+After rebuilding people, props, vehicles or the house, pack them; the game expects the extra far and shadow shapes:
+
+```bash
+node scripts/pack-people.mjs     # after people.py / player.py
+node scripts/pack-far.mjs        # after any prop script: simpler shapes for a distance
+node scripts/pack-vehicles.mjs   # after cars.py / rides.py: one shape for each vehicle's shadow
+node scripts/split-home.mjs      # after house.py: furniture goes to home-inside.glb
+```
+
 Plants and the crowd's extra motions:
 
 ```bash
@@ -406,6 +415,11 @@ and these rows from the build scripts.
 - `/resume` is the same content as a plain page and works with JavaScript off.
 - Limits: the city is procedural beyond the hand-placed sites. You can go into the house, the ten landmarks
   and every shop on the street; the floors above the shops, and lobbies, are pictures behind the glass. There is no audio.
+
+## Speed
+
+What loading and a frame cost, before and after each round of work: [docs/performance.md](docs/performance.md).
+Open `/?bench` on a device to see its own frame rate.
 
 ## Working on this with Claude
 

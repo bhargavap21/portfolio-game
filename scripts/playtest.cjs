@@ -9,6 +9,7 @@
  *
  * --keys is a comma list of steps. "w:1500" holds W for 1.5 s; "Shift+w:1500" sprints;
  * a step without a time ("m", "Escape") is a single press. Exits 1 on any page error.
+ * --early starts walking at once, while the city is still filling in.
  * --tod dawn|day|sunset|night or an hour (14.5) sets the clock; --weather clear|rain|storm|fog|... the weather; --size 1280x720 the viewport; --quality high turns post on.
  */
 const { spawn } = require("node:child_process");
@@ -71,6 +72,8 @@ async function waitFor(url, tries = 60) {
     await page.getByText("Explore the city").click({ timeout: 30000 });
     // Wait for the loading screen (models, textures, sky) to clear before the first step.
     await page.waitForFunction(() => !document.querySelector(".loading"), null, { timeout: 240000 });
+    // Then for the rest of the city, unless the first seconds are what you want to see (--early).
+    if (!process.argv.includes("--early")) await require("./game-page.cjs").filled(page);
     await sleep(2000);
 
     const where = () =>

@@ -45,8 +45,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const q = new URLSearchParams({ q: arg("quality", "high"), weather: "clear" });
     if (arg("at", "")) q.set("at", arg("at", ""));
     await page.goto(`${base}/?${q}`);
-    await page.getByText("ENTER THE CITY").click({ timeout: 30000 });
+    await page.getByText("Explore the city").click({ timeout: 30000 });
     await page.waitForFunction(() => !document.querySelector(".loading"), null, { timeout: 240000 });
+    await require("./game-page.cjs").filled(page);
     await sleep(1500);
     // Tilt the camera up so the sky is in frame (synthetic drag: headless has no pointer lock).
     await page.evaluate((turn) => {

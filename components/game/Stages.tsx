@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { unstable_forceFrameRate } from "scheduler";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGame } from "@/lib/store";
@@ -18,6 +19,8 @@ export const LAST = 5;
 type Pass = { stage: number; expect: (at: number) => void; settle: (at: number) => void };
 const Ctx = createContext<Pass | null>(null);
 
+/** Milliseconds a frame may spend on building: a few, or a share of the frame where frames are long anyway. */
+let share = 5;
 
 export function Stages({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState(0);
@@ -25,13 +28,17 @@ export function Stages({ children }: { children: ReactNode }) {
   const expect = useCallback((at: number) => void (left.current[at] = (left.current[at] ?? 0) + 1), []);
   const settle = useCallback((at: number) => {
     if (--left.current[at] > 0) return;
-    if (at === 0) {
-      go();
-    }
+    if (at === 0) go();
     useGame.getState().setStage(at + 1);
     // A transition: React builds it in slices and lets frames through in between.
     startTransition(() => setStage(at + 1));
   }, []);
+  useFrame((_, dt) => {
+    const now = Math.min(60, Math.max(5, dt * 1000 * 0.15));
+    share += (now - share) * 0.2;
+    // React gives way after 5 ms by default; at a second a frame it would take minutes to build a street.
+    unstable_forceFrameRate(share < 8 ? 0 : Math.round(1000 / share));
+  });
   const pass = useMemo(() => ({ stage, expect, settle }), [stage, expect, settle]);
   return <Ctx.Provider value={pass}>{children}</Ctx.Provider>;
 }
@@ -77,7 +84,7 @@ function Reveal({ at, children, done }: { at: number; children: ReactNode; done:
     const w = work.current;
     if (!w || w.step === "shown") return;
     if (w.step === "make") {
-      const until = performance.now() + (useGame.getState().ready ? 5 : 80);
+      const until = performance.now() + (useGame.getState().ready ? share : 80);
       // Shaders first: they compile on other threads while the pictures go over.
       while (w.meshes.length && performance.now() < until) {
         const some = w.meshes.splice(0, 6);
