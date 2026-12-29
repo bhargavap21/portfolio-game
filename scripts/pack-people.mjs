@@ -20,6 +20,7 @@ import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extension
 import { prune, quantize, resample, dedup } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
+import { thin } from "./mesh-tools.mjs";
 
 const DIR = path.join(import.meta.dirname, "..", "public", "models", "people");
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -95,30 +96,6 @@ function simplify(m, ratio, error, cards) {
   const [out] = MeshoptSimplifier.simplifyWithAttributes(m.index, m.position, 3, m.normal, 3, [0.25, 0.25, 0.25], null, target, error, []);
   return out;
 }
-/** Keep an even spread of the connected pieces (hair cards) until `ratio` of the triangles is left. */
-function thin(m, ratio) {
-  const root = Int32Array.from({ length: m.position.length / 3 }, (_, i) => i);
-  const find = (i) => {
-    while (root[i] !== i) i = root[i] = root[root[i]];
-    return i;
-  };
-  for (let t = 0; t < m.index.length; t += 3) for (const k of [1, 2]) root[find(m.index[t + k])] = find(m.index[t]);
-  const pieces = new Map();
-  for (let t = 0; t < m.index.length; t += 3) {
-    const r = find(m.index[t]);
-    if (!pieces.has(r)) pieces.set(r, []);
-    pieces.get(r).push(m.index[t], m.index[t + 1], m.index[t + 2]);
-  }
-  const all = [...pieces.values()];
-  const out = [];
-  let want = 0;
-  for (const p of all) {
-    want += p.length * ratio;
-    if (out.length < want) out.push(...p);
-  }
-  return Uint32Array.from(out);
-}
-
 /** Only the vertices the index uses. */
 function compact(m) {
   const to = new Map();

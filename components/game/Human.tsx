@@ -482,6 +482,27 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     });
     return c;
   }, [scene, rest, pack, variant, id]);
+  const phone = useRef<THREE.Mesh | null>(null);
+  const helmet = useRef<{ group: THREE.Group; mat: THREE.MeshPhysicalMaterial } | null>(null);
+  // Fifty bones a person, and nothing in them is drawn unless they hold a phone or wear a helmet: keep the renderer,
+  // which looks at every object several times a frame, out of them.
+  const hips = useMemo(() => {
+    const h = body.getObjectByName("Hips")!;
+    h.visible = id === PLAYER; // what you buy goes in your hand (Shops.tsx)
+    return h;
+  }, [body, id]);
+  const carries = () => void (hips.visible = id === PLAYER || !!phone.current?.visible || !!helmet.current?.group.visible);
+  // Someone whose pose isn't being worked out keeps the matrices they have, if nobody can see them.
+  const doze = useRef({ asleep: false, missed: false });
+  useMemo(() => {
+    const go = THREE.Object3D.prototype.updateMatrixWorld;
+    body.updateMatrixWorld = function (force) {
+      const r = doze.current;
+      if (r.asleep) return void (r.missed = true);
+      go.call(this, force || r.missed);
+      r.missed = false;
+    };
+  }, [body]);
   /** The meshes that have simpler versions, and which one is showing. */
   const lod = useMemo(() => {
     const list: { mesh: THREE.SkinnedMesh; geos: THREE.BufferGeometry[] }[] = [];
@@ -504,8 +525,6 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     return { head: h as THREE.Object3D | null, neck: n as THREE.Object3D | null, cur: 0, shins, tucked: false };
   }, [body]);
 
-  const phone = useRef<THREE.Mesh | null>(null);
-  const helmet = useRef<{ group: THREE.Group; mat: THREE.MeshPhysicalMaterial } | null>(null);
   const riding = useRef<RidePose | null>(null);
   const bones = useMemo(() => {
     const m = new Map<string, THREE.Object3D>();
@@ -672,7 +691,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     () => ({
       update(frame, speed, look = 0) {
         // Further off they get simpler; out of sight, or too far to tell, their pose is worked out less often.
-        const at = body.matrixWorld.elements;
+        const at = (body.parent ?? body).matrixWorld.elements;
         const d = Math.hypot(at[12] - camera.position.x, at[13] + 1 - camera.position.y, at[14] - camera.position.z);
         const l = lodFor(d, lod.now);
         if (l !== lod.now) {
@@ -681,9 +700,13 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         }
         lod.lag += frame;
         if (id !== PLAYER && !lod.wake) {
-          const every = inView(camera, gl.info.render.frame, at[12], at[13], at[14]) ? (d < 25 ? 1 : d < 50 ? 2 : 3) : d < 25 ? 3 : 8;
-          if (++lod.tick % every) return;
+          const seen = inView(camera, gl.info.render.frame, at[12], at[13], at[14]);
+          const every = seen ? (d < 25 ? 1 : d < 50 ? 2 : 3) : d < 25 ? 3 : 8;
+          const skip = ++lod.tick % every !== 0;
+          doze.current.asleep = skip && !seen && d > 25;
+          if (skip) return;
         }
+        doze.current.asleep = false;
         lod.wake = false;
         const dt = Math.min(lod.lag, 0.25);
         lod.lag = 0;
@@ -776,6 +799,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           hand.add(phone.current);
         }
         if (phone.current) phone.current.visible = on;
+        carries();
       },
       ride: (pose) => void (riding.current = pose),
       helmet(color) {
@@ -794,6 +818,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           helmet.current.group.visible = !!color;
           if (color) helmet.current.mat.color.set(color);
         }
+        carries();
       },
     }),
     [rig, joints, body, bones, lod, camera, gl], // eslint-disable-line react-hooks/exhaustive-deps

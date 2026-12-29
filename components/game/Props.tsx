@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
@@ -8,6 +8,7 @@ import wild from "./wild-props.json";
 import { registerFoliage, registerLamp } from "./Lighting";
 import { lightsAt } from "./roads";
 import { live } from "./shared";
+import { Scatter } from "./cull";
 
 /** Where one prop stands: position, yaw, uniform scale, and height (walls; default the kerb top). */
 export type Placement = { x: number; z: number; rot: number; s?: number; y?: number; /** Street lamps: how far the light reaches on the ground, and whether that ground slopes. */ pool?: number; slope?: boolean };
@@ -18,7 +19,17 @@ export const STREET = { ...street, ...wild } as unknown as Record<string, { w: n
 const GREENS = new Set(["TreeB", "Conifer", "Bush", "Flowers"]);
 const fileOf = (name: string) => (name in wild ? "/models/wild.glb" : GREENS.has(name) ? "/models/greens.glb" : name === "Tree" ? "/models/trees.glb" : name in STREET ? "/models/street.glb" : "/models/props.glb");
 
-export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean; name: string };
+export type Part = { geometry: THREE.BufferGeometry; material: THREE.Material; local: THREE.Matrix4; shadow: boolean; name: string; /** The same part with fewer triangles, for a distance (scripts/pack-far.mjs). */ far?: THREE.BufferGeometry };
+
+/** The simpler twin of a mesh: node X has X__far beside it, and a node of several materials is a group of meshes. */
+function farOf(m: THREE.Mesh): THREE.BufferGeometry | undefined {
+  const twin = (o: THREE.Object3D) => o.parent?.children.find((c) => c.name === `${o.name}__far`);
+  const own = twin(m) as THREE.Mesh | undefined;
+  if (own?.isMesh) return own.geometry;
+  const group = m.parent && twin(m.parent);
+  return (group?.children[m.parent!.children.indexOf(m)] as THREE.Mesh | undefined)?.geometry;
+}
+const isFar = (o: THREE.Object3D) => /__far$/.test(o.name) || /__far$/.test(o.parent?.name ?? "");
 
 /**
  * Flatten a prop's node into its meshes, each with its transform relative to the prop's root.
@@ -39,7 +50,7 @@ export function partsOf(root: THREE.Object3D): Part[] {
   const out: Part[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
+    if (!m.isMesh || isFar(m)) return;
     const glow = /Glow|light_/.test(o.name) || (m.material as THREE.MeshStandardMaterial).emissiveIntensity > 0;
     const material = (m.material as THREE.MeshStandardMaterial).clone();
     if (glow) material.toneMapped = false;
@@ -99,37 +110,30 @@ export function partsOf(root: THREE.Object3D): Part[] {
         );
       };
     }
-    out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow, name: `${o.name} ${material.name}` });
+    out.push({ geometry: m.geometry, material, local: inv.clone().multiply(m.matrixWorld), shadow: !glow, name: `${o.name} ${material.name}`, far: farOf(m) });
   });
   return out;
 }
 
 export function PartInstances({ part, placements, shadow = true }: { part: Part; placements: Placement[]; shadow?: boolean }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
+  const [group, setGroup] = useState<THREE.Group | null>(null);
   useLayoutEffect(() => {
-    const mesh = ref.current;
-    if (!mesh) return;
+    if (!group) return;
+    const all = new Float32Array(placements.length * 16);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
-    placements.forEach((p, i) => {
-      const s = p.s ?? 1;
-      m.compose(new THREE.Vector3(p.x, p.y ?? 0.11, p.z), q.setFromAxisAngle(up, p.rot), new THREE.Vector3(s, s, s));
-      mesh.setMatrixAt(i, m.multiply(part.local));
-    });
-    mesh.count = placements.length;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  }, [placements, part]);
-  return (
-    <instancedMesh
-      ref={ref}
-      args={[part.geometry, part.material, Math.max(1, placements.length)]}
-      castShadow={shadow && part.shadow}
-      receiveShadow
-      frustumCulled={false}
-    />
-  );
+    const at = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    placements.forEach((p, i) => m.compose(at.set(p.x, p.y ?? 0.11, p.z), q.setFromAxisAngle(up, p.rot), size.setScalar(p.s ?? 1)).multiply(part.local).toArray(all, i * 16));
+    const s = new Scatter(part.geometry, part.material, all, { far: part.far, shadow: shadow && part.shadow });
+    group.add(...s.meshes);
+    return () => {
+      group.remove(...s.meshes);
+      s.dispose();
+    };
+  }, [group, placements, part, shadow]);
+  return <group ref={setGroup} />;
 }
 
 /* ---------- Traffic lights ---------- */
@@ -188,7 +192,7 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
       {(Object.keys(all) as PropName[]).flatMap((name) => {
         const list = all[name]!;
         if (!list.length) return [];
-        return parts(name).map((part, i) => <PartInstances key={`${name}${i}-${list.length}`} part={part} placements={list} />);
+        return parts(name).map((part, i) => <PartInstances key={`${name}${i}`} part={part} placements={list} />);
       })}
     </>
   );

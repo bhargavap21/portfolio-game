@@ -9,10 +9,10 @@ import { useGame } from "@/lib/store";
 import { MOBILE, heldCamera, live, standing, threats } from "./shared";
 import { BIKES, CAR_IDS, PARKED, SPECS, carKeys, carTouch, currentSpec, drive, parkY, type CarSpec, type ParkedCar } from "./vehicles";
 import { WATER, floorY, groundY } from "./layout";
-import { aimLamp } from "./vehicles";
+import { shine } from "./Lamps";
 import { Bike } from "./Bikes";
 import { registerLamp } from "./Lighting";
-import { vehicleNode } from "./rideModel";
+import { castFrom, vehicleNode } from "./rideModel";
 import { engineSound } from "./engineSound";
 
 const GRAVITY = 20; // the world's gravity, m/s²
@@ -54,6 +54,7 @@ function useCarModel(spec: CarSpec, color: string) {
         tail.push(mat);
       }
     });
+    castFrom(scene, spec.node, root);
     head.forEach((h) => registerLamp(h, 2.5));
     const wheels = spec.wheelNodes.map((n) => root.getObjectByName(n) ?? null);
     return { root, wheels, head, tail };
@@ -75,7 +76,10 @@ function Car({ car }: { car: ParkedCar }) {
   const orbit = useRef(0);
   const orbitIdle = useRef(0);
   const spin = useRef<number[]>([0, 0, 0, 0]);
-  const lights = useRef<THREE.Group>(null);
+  const beams = useMemo(
+    () => [-0.62, 0.62].map((x) => ({ at: new THREE.Vector3(x, 0.8, spec.half[2]), to: new THREE.Vector3(x * 1.6, 0, spec.half[2] + 18), angle: 0.5, penumbra: 0.6, distance: 60, intensity: 260 })),
+    [spec],
+  );
   const lastActive = useRef(false);
   /** The last place it stood on dry land, and how long it has been in the water since. */
   const dry = useRef({ x: car.x, z: car.z, yaw: car.heading, wet: 0 });
@@ -251,7 +255,7 @@ function Car({ car }: { car: ParkedCar }) {
     // Lights: brake lights glow on the brake, reverse or handbrake; headlights by the L key.
     const braking = mine && (brake > 0.1 || handbrake || reverse);
     model.tail.forEach((m) => (m.emissiveIntensity = braking ? 4 : drive.lights && mine ? 1.2 : 0.25));
-    if (lights.current) lights.current.visible = mine && drive.lights;
+    shine(model.root, mine && drive.lights, beams);
 
     if (!mine) {
       if (lastActive.current) lastActive.current = false;
@@ -391,21 +395,6 @@ function Car({ car }: { car: ParkedCar }) {
       <CuboidCollider args={spec.half} position={[0, spec.boxY, 0]} mass={spec.mass * 0.3} friction={0.4} />
       <CuboidCollider args={[spec.half[0] * 0.8, 0.06, hz * 0.8]} position={[0, 0.42, 0]} mass={spec.mass * 0.7} friction={0.4} />
       <primitive object={model.root} />
-      <group ref={lights} visible={false}>
-        {[-0.62, 0.62].map((x) => (
-          <spotLight
-            key={x}
-            ref={aimLamp}
-            position={[x, 0.8, hz]}
-            angle={0.5}
-            penumbra={0.6}
-            distance={60}
-            intensity={260}
-            color="#fff1d6"
-            target-position={[x * 0.6, -0.8, 18]}
-          />
-        ))}
-      </group>
     </RigidBody>
   );
 }

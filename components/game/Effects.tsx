@@ -1,6 +1,6 @@
 "use client";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode, type BloomEffect } from "postprocessing";
@@ -8,21 +8,51 @@ import { ToneMappingMode, type BloomEffect } from "postprocessing";
 const Sky3D = lazy(() => import("./Sky3D"));
 
 /**
- * The ambient occlusion pass draws the scene twice more to find what is see-through, and each time three.js
- * would draw the shadow map and work out every object's place again. Nothing has moved since the main draw: skip both.
+ * Ambient occlusion has to know what is see-through, or glass is shaded like the wall behind it. The library finds
+ * out by walking the whole world five times a frame and drawing it twice more. The picture just drawn already has
+ * the list, so draw those few things alone, in a scene that borrows them and the lights.
  */
-type AoPass = { scene: THREE.Scene; renderTransparency?: (r: THREE.WebGLRenderer) => void; lean?: boolean };
+type AoPass = {
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  configuration: { transparencyAware: boolean };
+  autoDetectTransparency: boolean;
+  renderTransparency: (r: THREE.WebGLRenderer) => void;
+  lean?: boolean;
+};
 function lean(pass: AoPass | null) {
-  const full = pass?.renderTransparency;
-  if (!pass || !full || pass.lean) return;
+  if (!pass?.renderTransparency || pass.lean) return;
   pass.lean = true;
+  pass.configuration.transparencyAware = true;
+  pass.autoDetectTransparency = false;
+  const full = pass.renderTransparency;
+  const real = pass.scene;
+  const few = new THREE.Scene();
+  few.matrixWorldAutoUpdate = false;
+  let lights: THREE.Object3D[] = [];
+  let count = 0;
+  // What the library shows and hides in turn: things that don't write depth, then things that do.
+  let list: THREE.Object3D[] = [];
+  few.traverse = (each) => list.forEach(each);
   pass.renderTransparency = (r) => {
+    if (count++ % 240 === 0) {
+      lights = [];
+      real.traverse((o) => void ((o as THREE.Light).isLight && lights.push(o)));
+    }
+    const drawn = r.renderLists.get(real, 0).transparent as { object: THREE.Object3D }[];
+    list = [...new Set(drawn.map((d) => d.object))];
+    few.children = [...lights, ...list];
+    few.fog = real.fog;
+    few.environment = real.environment;
+    few.environmentIntensity = real.environmentIntensity;
+    few.environmentRotation = real.environmentRotation;
     const shadows = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
-    pass.scene.matrixWorldAutoUpdate = false;
+    pass.scene = few;
     full.call(pass, r);
+    pass.scene = real;
     r.shadowMap.autoUpdate = shadows;
-    pass.scene.matrixWorldAutoUpdate = true;
+    few.children = [];
   };
 }
 

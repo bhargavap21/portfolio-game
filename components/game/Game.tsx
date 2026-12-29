@@ -19,6 +19,7 @@ import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
 import Effects from "./Effects";
 import LampPool from "./Lamps";
+import { cullBefore } from "./cull";
 import Lighting from "./Lighting";
 import Weather from "./Weather";
 import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
@@ -179,6 +180,7 @@ export default function Game() {
           camera={{ fov: 60, near: 0.1, far: 1100, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
           onCreated={({ gl, scene, camera }) => {
+            cullBefore(scene, camera);
             Object.assign(window, { __three: { gl, scene, camera } }); // for scripts/room-shots.cjs and dump-rooms.cjs
             // With post-processing on, tone mapping happens in the last effect instead.
             gl.toneMapping = LOW ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;

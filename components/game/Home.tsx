@@ -33,11 +33,14 @@ function useHouse() {
     let roof: THREE.Object3D | null = null;
     let garageRoof: THREE.Object3D | null = null;
     let door: THREE.Object3D | null = null;
+    /** What is in the rooms: 200,000 triangles nobody can make out from down the street. */
+    const inside: THREE.Object3D[] = [];
     for (const child of [...scene.children]) {
       if (child.name.startsWith("Nbr_")) continue;
       const c = child.clone(true);
       root.add(c);
       if (c.name.startsWith("U_")) upper.push(c);
+      if (/^[GU]_furniture|^G_garage/.test(c.name)) inside.push(c);
       if (c.name === "Roof") roof = c;
       if (c.name === "GarageRoof") garageRoof = c;
       if (c.name === "GarageDoor") door = c;
@@ -66,7 +69,7 @@ function useHouse() {
         else mat.emissiveIntensity = 2.2;
       }
     });
-    return { root, upper, roof: roof as THREE.Object3D | null, garageRoof: garageRoof as THREE.Object3D | null, door: door as THREE.Object3D | null };
+    return { root, upper, inside, roof: roof as THREE.Object3D | null, garageRoof: garageRoof as THREE.Object3D | null, door: door as THREE.Object3D | null };
   }, [scene]);
 }
 useGLTF.preload(HOME_GLB);
@@ -106,6 +109,16 @@ export default function Home() {
     const downstairs = inside && p.y < UPSTAIRS_Y;
     if (house.roof) house.roof.visible = !inside;
     for (const u of house.upper) u.visible = !downstairs;
+    const away = Math.hypot(camera.position.x, camera.position.z);
+    for (const u of house.inside) {
+      u.visible = away < 46 && !(downstairs && u.name.startsWith("U_"));
+      // Its shadows fall indoors: only worth drawing for someone there to see them.
+      const shade = Math.hypot(p.x, p.z) < 18;
+      if (u.userData.shade !== shade) {
+        u.userData.shade = shade;
+        u.traverse((o) => void ((o as THREE.Mesh).isMesh && !/Screen|LampShade/.test(`${o.parent?.name} ${o.name}`) && (o.castShadow = shade)));
+      }
+    }
     const ub = upperBody.current;
     if (ub) {
       if (downstairs) cameraSkip.add(ub.handle);

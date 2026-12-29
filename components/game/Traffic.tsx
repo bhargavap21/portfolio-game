@@ -10,7 +10,7 @@ import { floorY } from "./layout";
 import { BOX, ROADS, inTurn, lightsAt, onRoad, turnBetween, type Junction, type Road, type Spot, type Turn } from "./roads";
 import { BIKES, PAINTS, SPECS, TAXI, currentBike, currentSpec, drive, type BikeSpec, type CarSpec } from "./vehicles";
 import { registerLamp } from "./Lighting";
-import { vehicleNode } from "./rideModel";
+import { castFrom, vehicleNode } from "./rideModel";
 import { poseBike, useBikeModel } from "./Bikes";
 import Human, { HUMANS, type HumanHandle, type Variant } from "./Human";
 import { variantFor } from "./Pedestrians";
@@ -334,6 +334,7 @@ function useTrafficCar(spec: CarSpec, color: string) {
         tail.push(t);
       }
     });
+    castFrom(scene, spec.node, c);
     const wheels = spec.wheelNodes.map((n) => c.getObjectByName(n)).filter((w): w is THREE.Object3D => !!w);
     return { root: c, wheels, tail };
   }, [scene, spec, color]);
