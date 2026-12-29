@@ -9,6 +9,7 @@ import { useGame } from "@/lib/store";
 import { CLOSET, DESK, cameraSkip, live } from "./shared";
 import { drive } from "./vehicles";
 import Marker from "./Marker";
+import { Lamp } from "./Lamps";
 import { registerSeats, unregisterSeats } from "./seats";
 import { useSurface } from "./City";
 import { registerLamp } from "./Lighting";
@@ -172,9 +173,9 @@ export default function Home() {
       <Outdoors>
         <primitive object={house.root} />
       </Outdoors>
-      <pointLight position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
-      <pointLight position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
-      <pointLight position={[7.7, 2.7, -2]} intensity={4} distance={9} decay={1.6} color="#e8eeff" />
+      <Lamp position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
+      <Lamp position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
+      <Lamp position={[7.7, 2.7, -2]} intensity={4} distance={9} decay={1.6} color="#e8eeff" />
 
       <Marker x={DESK.x} z={DESK.z} y={H.F1 + 0.05} color="#ffb347" small />
       <Marker x={CLOSET.x} z={CLOSET.z} y={H.F2 + 0.05} color="#ffb347" small />

@@ -12,6 +12,7 @@ import { DOOR_H, DOOR_W, FLOOR_Y, WALL, frontOf, shellOf, type Shell } from "./s
 import { hoardingTexture } from "./textures";
 import { phoneTexture, screenTexture, screensTexture, tickerTexture } from "./signage";
 import { budget, live } from "./shared";
+import { addLamp, newLamp } from "./Lamps";
 import { registerSeats, unregisterSeats, type Seat } from "./seats";
 import type { MatKey, Name, RoomKit, Screen } from "./roomKit";
 import { buildRoom, keycap, type Finish, type Plane, type Room } from "./rooms";
@@ -751,7 +752,11 @@ export function InteriorLights() {
     if (fetchNow) useGLTF.preload("/models/interior.glb");
   }, [fetchNow]);
   const n = Math.max(1, Math.min(2, budget.realLights - 1));
-  const refs = useRef<(THREE.PointLight | null)[]>([]);
+  const lights = useMemo(() => Array.from({ length: n }, () => newLamp("#ffe9cc", 20, 1.6)), [n]);
+  useEffect(() => {
+    const off = lights.map(addLamp);
+    return () => off.forEach((f) => f());
+  }, [lights]);
   useFrame(() => {
     let best: Poi | null = null;
     let bd = 30;
@@ -762,8 +767,7 @@ export function InteriorLights() {
         best = p;
       }
     }
-    refs.current.forEach((l, i) => {
-      if (!l) return;
+    lights.forEach((l, i) => {
       if (!best) {
         l.intensity = 0;
         return;
@@ -771,16 +775,10 @@ export function InteriorLights() {
       const s = shellOf(best);
       const { zb, zf } = roomOf(s);
       const z = i === 0 ? zb + (zf - zb) * 0.3 : zb + (zf - zb) * 0.72;
-      l.position.set(best.position[0], s.h - 0.5, best.position[2] + z);
+      l.pos.set(best.position[0], s.h - 0.5, best.position[2] + z);
       l.distance = Math.max(s.w, s.d) * 1.1;
       l.intensity = (s.h * s.h * 4.5) / n;
     });
   });
-  return (
-    <>
-      {Array.from({ length: n }).map((_, i) => (
-        <pointLight key={i} ref={(l) => void (refs.current[i] = l)} color="#ffe9cc" intensity={0} decay={1.6} />
-      ))}
-    </>
-  );
+  return null;
 }

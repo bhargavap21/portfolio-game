@@ -145,6 +145,8 @@ export const budget = {
   crowd: MOBILE ? 12 : 30,
   traffic: MOBILE ? 11 : 24,
   realLights: MOBILE ? 2 : 6,
+  /** Real point lights shared by every lamp there is (Lamps.tsx). */
+  pointLights: MOBILE ? 3 : 8,
   /** Raindrops drawn around the camera in a downpour. */
   rain: MOBILE ? 2500 : 8000,
 };

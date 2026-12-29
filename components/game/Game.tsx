@@ -18,6 +18,7 @@ import Outdoors from "./Outdoors";
 import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
 import Effects from "./Effects";
+import LampPool from "./Lamps";
 import Lighting from "./Lighting";
 import Weather from "./Weather";
 import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
@@ -183,6 +184,7 @@ export default function Game() {
             gl.toneMapping = LOW ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
           }}
         >
+          <LampPool />
           <Lighting shadowSize={budget.shadowSize} />
           <Weather drops={budget.rain} />
           <Suspense fallback={null}>

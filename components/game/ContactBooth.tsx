@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGLTF, Html } from "@react-three/drei";
+import { Lamp } from "./Lamps";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { useGame } from "@/lib/store";
 import Marker from "./Marker";
@@ -94,7 +95,7 @@ export default function ContactBooth() {
         <boxGeometry args={[W, 0.42, 0.03]} />
       </mesh>
       {phone && <primitive object={phone} position={[0, 1.05, -h + 0.03]} scale={1.15} />}
-      <pointLight position={[0, H - 0.15, 0]} intensity={1.6} distance={4} color="#d8f0ff" />
+      <Lamp position={[0, H - 0.15, 0]} intensity={1.6} distance={4} color="#d8f0ff" />
       <Marker x={0} z={CONTACT.z - bz} color="#7fd3ff" small />
       {near && !reading && (
         <Html position={[0, H + 0.8, 0]} center zIndexRange={[5, 0]}>
