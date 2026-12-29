@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { KeyboardControls, type KeyboardControlsEntry } from "@react-three/drei";
@@ -30,7 +30,11 @@ import { LOW, budget } from "./shared";
 import { actionFor } from "./interact";
 import { startTour } from "./Tour";
 
+/** The speed test, `/?bench` (Bench.tsx). */
+const Bench = lazy(() => import("./Bench"));
+
 export default function Game() {
+  const [bench] = useState(() => new URLSearchParams(window.location.search).has("bench"));
   const keyMap = useMemo<KeyboardControlsEntry[]>(
     () => [
       { name: "forward", keys: ["KeyW", "ArrowUp"] },
@@ -204,6 +208,11 @@ export default function Game() {
       <Wardrobe />
       <ShopMenu />
       <Loading />
+      {bench && (
+        <Suspense fallback={null}>
+          <Bench />
+        </Suspense>
+      )}
     </div>
   );
 }
