@@ -77,9 +77,9 @@ def set_pixels(img, arr):
     img.pixels.foreach_set(arr.astype(np.float32).ravel())
 
 
-def save(img, path, fmt="JPEG", quality=88):
+def save(img, path, fmt=None, quality=88):
     """Write raw pixels (no view transform), so albedo stays albedo."""
     bpy.context.scene.render.image_settings.quality = quality
     img.filepath_raw = path
-    img.file_format = fmt
+    img.file_format = fmt or ("WEBP" if str(path).endswith(".webp") else "JPEG")
     img.save()
