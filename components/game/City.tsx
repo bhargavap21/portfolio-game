@@ -1,12 +1,13 @@
 "use client";
-import { memo, useMemo } from "react";
+import { memo, use, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { useTexture } from "@react-three/drei";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { inSlices } from "@/lib/slices";
 import { hash2, mulberry32 } from "@/lib/rng";
 import { world } from "@/lib/content";
 import { useGame } from "@/lib/store";
+import { share, useImages } from "./images";
 import { BLOCK, CHUNK, ROAD, budget, chunkOf, live, reservedChunks, residentialChunks } from "./shared";
 import { ALL_CHUNKS, bridgeY, bridgeZ, isUrban, roadX, roadZ, zoneOf, type Zone } from "./layout";
 import { signalled } from "./roads";
@@ -16,6 +17,7 @@ import Trees from "./Trees";
 import Props, { STREET, type Placement, type PropName } from "./Props";
 import { registerGlow } from "./Lighting";
 import { wetten } from "./Weather";
+import { Stage } from "./Stages";
 import StreetLights from "./StreetLights";
 import Outdoors from "./Outdoors";
 import Buildings, { BuildingColliders } from "./buildings/Buildings";
@@ -293,12 +295,11 @@ export function chunkData(cx: number, cz: number): ChunkData {
 }
 
 /** Who has which shop is decided for the whole island at once (stores.ts), so no two are the same. */
-let dealt = false;
+let dealt: Promise<void> | null = null;
 function openIsland() {
-  if (dealt) return;
-  dealt = true;
+  if (dealt) return dealt;
   const units = ALL_CHUNKS.flatMap(([cx, cz]) => chunkData(cx, cz).buildings.flatMap((b) => b.plan.shops));
-  registerStores(openStores(units, hash2(0, 0, world.seed + 303)));
+  return (dealt = inSlices(openStores(units, hash2(0, 0, world.seed + 303))).then(registerStores));
 }
 
 /** For playtests: every building's plan. */
@@ -311,16 +312,14 @@ export const STYLES = ["brick", "concrete", "stucco", "glass", "darkbrick", "red
 const FACADE_W = 12;
 const FACADE_H = 14;
 export function useFacadeTextures() {
-  const urls = STYLES.flatMap((s) => ["albedo", "normal", "rough", "emit"].map((k) => `/textures/facade/${s}_${k}.jpg`));
-  const tex = useTexture(urls);
+  const urls = STYLES.flatMap((s) => ["albedo", "normal", "rough", "emit"].map((k) => `/textures/facade/${s}_${k}.webp`));
+  const tex = useImages(urls, (t, i) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    const kind = i % 4;
+    t.colorSpace = kind === 0 || kind === 3 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  });
   return useMemo(() => {
-    tex.forEach((t, i) => {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      const kind = i % 4;
-      t.colorSpace = kind === 0 || kind === 3 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.needsUpdate = true;
-    });
     return STYLES.map((_, s) => ({ map: tex[s * 4], normalMap: tex[s * 4 + 1], roughnessMap: tex[s * 4 + 2], emissiveMap: tex[s * 4 + 3] }));
   }, [tex]);
 }
@@ -330,14 +329,12 @@ const SURFACES = ["asphalt", "sidewalk", "grass", "plaza"] as const;
 /** Albedo, normal and ARM (AO, roughness, metal) for each scanned ground surface. */
 export function useGroundTextures() {
   const urls = SURFACES.flatMap((s) => ["albedo", "normal", "arm"].map((k) => `/textures/ground/${s}_${k}.webp`));
-  const tex = useTexture(urls);
+  const tex = useImages(urls, (t, i) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    t.colorSpace = i % 3 === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  });
   return useMemo(() => {
-    tex.forEach((t, i) => {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      t.colorSpace = i % 3 === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.needsUpdate = true;
-    });
     const out = {} as Record<(typeof SURFACES)[number], { albedo: THREE.Texture; normal: THREE.Texture; arm: THREE.Texture }>;
     SURFACES.forEach((s, k) => (out[s] = { albedo: tex[k * 3], normal: tex[k * 3 + 1], arm: tex[k * 3 + 2] }));
     return out;
@@ -353,9 +350,8 @@ export function useSurface(kind: (typeof SURFACES)[number], w: number, d: number
   return useMemo(() => {
     const t = ground[kind];
     const maps = [t.albedo, t.normal, t.arm].map((src) => {
-      const c = src.clone();
+      const c = share(src);
       c.repeat.set(w / metres, d / metres);
-      c.needsUpdate = true;
       return c;
     });
     const m = new THREE.MeshStandardMaterial({ map: maps[0], normalMap: maps[1], aoMap: maps[2], roughnessMap: maps[2], metalnessMap: maps[2], metalness: 1, roughness: 1 });
@@ -371,9 +367,8 @@ function useMaterials() {
       const t = ground[kind];
       const rep = span / metres;
       const maps = [t.albedo, t.normal, t.arm].map((src) => {
-        const c = src.clone();
+        const c = share(src);
         c.repeat.set(rep, rep);
-        c.needsUpdate = true;
         return c;
       });
       return new THREE.MeshStandardMaterial({
@@ -567,6 +562,12 @@ const SMALL = new Set<PropName>(["Bench", "Hydrant", "TrashCan", "TrashCanRust",
 /** Props you bump into; the rest (rubbish, wall fittings) you walk through or can't reach. */
 const SOLID = new Set<PropName>(["BoulderA", "BoulderB", "HayBale", "Sunbed", "LifeHut", "ContainerRed", "ContainerBlue", "ContainerGreen", "Sailboat", "Motorboat", "Lighthouse", "Barn", "Barrel", "Crate", "Tyre", "PottedPlant", "CafeSet", "WetFloorSign", "Bench", "UtilityBox", "UtilityBoxSmall", "CoveredCar", "Barrier", "BarrierLow", "PicnicTable", "Planter", "BarrelStove", "TrashCan", "TrashCanRust", "Hydrant"]);
 
+/** Buildings, once their shops have tenants. */
+function Streets({ plans }: { plans: Plan[] }) {
+  use(openIsland());
+  return <Buildings plans={plans} />;
+}
+
 export default function City() {
   const city = useMaterials();
   const land = useTerrainMaterials();
@@ -591,7 +592,6 @@ export default function City() {
   }
 
   const plans = useMemo(() => {
-    openIsland();
     return list.flatMap((c) => chunkData(c.cx, c.cz).buildings.map((b) => b.plan));
   }, [chunk[0], chunk[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const floors: [number, number][] = [];
@@ -616,15 +616,21 @@ export default function City() {
   return (
     <>
       <Outdoors>
-        <Props placements={placements} />
-        <Buildings plans={plans} />
-        <Trees />
+        <Stage at={1}>
+          <Streets plans={plans} />
+        </Stage>
+        <Stage at={2}>
+          <Props placements={placements} />
+          <Trees />
+        </Stage>
         <Landscape far={land.far} />
         {list.map((c) => (
           <Chunk key={`${c.cx},${c.cz}`} cx={c.cx} cz={c.cz} near={c.near} mats={mats} />
         ))}
       </Outdoors>
-      <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
+      <Stage at={2}>
+        <StreetLights lamps={placements.StreetLamp ?? []} realLights={budget.realLights} />
+      </Stage>
       {/* Something to stand on, two chunks out: walls and props only carry colliders one chunk out, but a car you
           left behind still needs its road. The sea bed is terrain like the rest. */}
       {floors.map(([cx, cz]) => (isUrban(cx, cz) ? <CityFloor key={`${cx},${cz}`} cx={cx} cz={cz} /> : <WildFloor key={`${cx},${cz}`} cx={cx} cz={cz} />))}

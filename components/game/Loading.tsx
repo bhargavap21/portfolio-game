@@ -3,27 +3,27 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useProgress } from "@react-three/drei";
 import { useGame } from "@/lib/store";
+import { LAST } from "./Stages";
+
+/** Links that drop you somewhere other than home, and the speed test, wait for all of it. */
+const wantsAll = () => ["tour", "at", "bench"].some((k) => new URLSearchParams(window.location.search).has(k));
 
 /**
- * Covers the city, once you enter, while its models and textures download, with a real progress bar
+ * Covers the city, once you enter, until there is ground to walk on (Stages.tsx), with a real progress bar
  * (files loaded out of files requested, from three's loading manager).
  */
 export default function Loading() {
-  const { active, progress, loaded, total, item } = useProgress();
-  const [gone, setGone] = useState(false);
+  const { progress, loaded, total, item } = useProgress();
+  const [need] = useState(() => (wantsAll() ? LAST : 0));
   const started = useGame((s) => s.started);
-  const done = !active && total > 0 && progress >= 100;
-
+  const done = useGame((s) => s.stage > need);
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => {
-      setGone(true);
-      useGame.getState().setReady();
-    }, 700);
-    return () => clearTimeout(t);
+    useGame.getState().setReady();
+    performance.mark("playable");
   }, [done]);
 
-  if (gone) return null;
+  if (done) return null;
   // The intro shows a slim bar while you read it; the full screen covers the city only if you enter early.
   if (!started)
     return (
@@ -33,7 +33,7 @@ export default function Loading() {
     );
   const name = item ? item.split("/").pop()?.split("?")[0] : "";
   return (
-    <div className={`loading${done ? " done" : ""}`} role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
+    <div className="loading" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
       <div className="loading-box">
         <p>Building the city</p>
         <div className="loading-bar">

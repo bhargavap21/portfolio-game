@@ -8,6 +8,23 @@ const arg = (name, fallback) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * You can walk before the whole city is in (components/game/Stages.tsx). Wait for the rest, without drawing meanwhile:
+ * software drawing takes about a second a frame.
+ */
+async function filled(page) {
+  await page.waitForFunction(() => window.__three && window.__store, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    const gl = window.__three.gl;
+    window.__draw = gl.render;
+    // Pictures the game makes for itself (far trees) are still drawn: those are other scenes.
+    gl.render = (scene, camera) => scene !== window.__three.scene && scene.type === "Scene" && window.__draw.call(gl, scene, camera);
+  });
+  await page.waitForFunction(() => (window.__store.getState().stage ?? 9) > 5, null, { timeout: 90000 });
+  await sleep(2500); // the streets round you
+  await page.evaluate(() => void (window.__three.gl.render = window.__draw));
+}
+
 async function withGame({ query = "", size = "1280x760", device = null }, fn) {
   const { chromium, devices } = require("playwright");
   const port = Number(arg("port", 3100 + Math.floor(Math.random() * 800)));
@@ -35,6 +52,7 @@ async function withGame({ query = "", size = "1280x760", device = null }, fn) {
     await page.goto(`${base}/?q=${arg("quality", "low")}&${query}`);
     await page.getByText("Explore the city").click({ timeout: 30000 });
     await page.waitForFunction(() => !document.querySelector(".loading"), null, { timeout: 240000 });
+    await filled(page);
     await sleep(800);
     await fn({ page, sleep, errors });
     if (errors.length) {
@@ -51,4 +69,4 @@ async function withGame({ query = "", size = "1280x760", device = null }, fn) {
   process.exit(failed ? 1 : 0);
 }
 
-module.exports = { withGame, arg, sleep };
+module.exports = { withGame, filled, arg, sleep };

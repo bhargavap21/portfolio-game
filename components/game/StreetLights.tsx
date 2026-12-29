@@ -1,9 +1,10 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { live } from "./shared";
 import { mood } from "./Lighting";
+import { addLamp, newLamp } from "./Lamps";
 import { groundY } from "./layout";
 import type { Placement } from "./Props";
 import { shopRoomNear } from "./buildings/rooms";
@@ -44,7 +45,11 @@ export const bulbOf = (p: Placement) => {
  */
 export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placement[]; realLights?: number }) {
   const pools = useRef<THREE.InstancedMesh>(null);
-  const lights = useRef<(THREE.PointLight | null)[]>([]);
+  const lights = useMemo(() => Array.from({ length: realLights }, () => ({ ...newLamp("#ffc98a", 20), share: 1 })), [realLights]);
+  useEffect(() => {
+    const off = lights.map(addLamp);
+    return () => off.forEach((f) => f());
+  }, [lights]);
   const bulbs = useMemo(() => lamps.map(bulbOf), [lamps]);
   const mat = useMemo(
     () =>
@@ -93,7 +98,7 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
     if (pools.current) pools.current.visible = k > 0.01;
     // Re-pick the nearest lamps a few times a second, not every frame.
     if (live.t - last < 0.3 && last >= 0) {
-      lights.current.forEach((l) => l && (l.intensity = k * 30 * l.userData.share));
+      lights.forEach((l) => (l.intensity = k * 30 * l.share));
       return;
     }
     last = live.t;
@@ -103,19 +108,18 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
       .slice(0, realLights);
     // The nearest open shop borrows one: its room is painted already lit, but the people in it are not.
     const shop = realLights > 1 ? shopRoomNear(live.pos.x, live.pos.z, 16) : null;
-    lights.current.forEach((l, j) => {
-      if (!l) return;
+    lights.forEach((l, j) => {
       const inShop = shop && j === realLights - 1;
-      l.userData.share = inShop ? IN_SHOP : 1;
+      l.share = inShop ? IN_SHOP : 1;
       if (inShop) {
-        l.visible = k > 0.01;
-        l.position.set((shop.x0 + shop.x1) / 2, shop.y1 - 0.6, (shop.z0 + shop.z1) / 2);
+        l.on = k > 0.01;
+        l.pos.set((shop.x0 + shop.x1) / 2, shop.y1 - 0.6, (shop.z0 + shop.z1) / 2);
         l.intensity = k * 30 * IN_SHOP;
         return;
       }
       const n = near[j];
-      l.visible = !!n && k > 0.01;
-      if (n) l.position.copy(bulbs[n.i]).setY(bulbs[n.i].y - 0.3);
+      l.on = !!n && k > 0.01;
+      if (n) l.pos.copy(bulbs[n.i]).setY(bulbs[n.i].y - 0.3);
       l.intensity = k * 30;
     });
   });
@@ -123,9 +127,6 @@ export default function StreetLights({ lamps, realLights = 6 }: { lamps: Placeme
   return (
     <>
       <instancedMesh ref={pools} args={[new THREE.PlaneGeometry(1, 1), mat, Math.max(1, bulbs.length)]} frustumCulled={false} renderOrder={1} />
-      {Array.from({ length: realLights }).map((_, j) => (
-        <pointLight key={j} ref={(l) => void (lights.current[j] = l)} color="#ffc98a" distance={20} decay={2} intensity={0} userData={{ share: 1 }} />
-      ))}
     </>
   );
 }

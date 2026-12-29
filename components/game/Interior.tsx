@@ -2,7 +2,9 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { useGLTF, useTexture } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
+import { LAST } from "./Stages";
+import { share, useImages } from "./images";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { resolveRef, world, type Entry, type Poi } from "@/lib/content";
@@ -12,6 +14,7 @@ import { DOOR_H, DOOR_W, FLOOR_Y, WALL, frontOf, shellOf, type Shell } from "./s
 import { hoardingTexture } from "./textures";
 import { phoneTexture, screenTexture, screensTexture, tickerTexture } from "./signage";
 import { budget, live } from "./shared";
+import { addLamp, newLamp } from "./Lamps";
 import { registerSeats, unregisterSeats, type Seat } from "./seats";
 import type { MatKey, Name, RoomKit, Screen } from "./roomKit";
 import { buildRoom, keycap, type Finish, type Plane, type Room } from "./rooms";
@@ -134,11 +137,10 @@ function surfacePlane(s: Shell, side: Side, tile: number, u0 = 0, u1?: number, v
 const texturesOf = (kind: string) => ["albedo", "normal", "arm"].map((k) => `/textures/interior/${kind}_${k}.webp`);
 
 function tiled(src: THREE.Texture, colour: boolean) {
-  const t = src.clone();
+  const t = share(src);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 8;
-  t.needsUpdate = true;
   return t;
 }
 
@@ -166,7 +168,7 @@ function baked(m: THREE.MeshStandardMaterial, light: THREE.Texture | null, shine
 }
 
 function useFinish(f: Finish, light: THREE.Texture | null) {
-  const tex = useTexture(texturesOf(f.kind));
+  const tex = useImages(texturesOf(f.kind));
   return useMemo(() => {
     const [map, normalMap, arm] = tex.map((t, i) => tiled(t, i === 0));
     const color = new THREE.Color(f.tint).multiplyScalar(f.gain ?? 1);
@@ -176,15 +178,14 @@ function useFinish(f: Finish, light: THREE.Texture | null) {
 
 /** A room's light map, or nothing while the rooms are being recorded for the bake. */
 function useLight(id: string) {
-  const src = useTexture(BAKING ? "/textures/interior/plaster_albedo.webp" : `/textures/interior/light/${id}.webp`);
+  const [src] = useImages([BAKING ? "/textures/interior/plaster_albedo.webp" : `/textures/interior/light/${id}.webp`]);
   return useMemo(() => {
     if (BAKING) return null;
-    const t = src.clone();
+    const t = share(src);
     t.colorSpace = THREE.SRGBColorSpace;
     t.channel = 1;
     t.generateMipmaps = false;
     t.minFilter = THREE.LinearFilter;
-    t.needsUpdate = true;
     return t;
   }, [src]);
 }
@@ -269,7 +270,7 @@ function Surfaces({ poi, room }: { poi: Poi; room: Room }) {
 /** Everything RoomKit made of boxes and cylinders: one mesh per material, and rugs lit with the floor under them. */
 function BuiltIns({ poi, kit, room, color }: { poi: Poi; kit: RoomKit; room: Room; color: string }) {
   const light = useLight(poi.id);
-  const [oak, slats, slatsN, weave, weaveN, marble, plywood] = useTexture(
+  const [oak, slats, slatsN, weave, weaveN, marble, plywood] = useImages(
     ["oak_albedo", "slats_albedo", "slats_normal", "weave_albedo", "weave_normal", "marble_albedo", "plywood_albedo"].map((n) => `/textures/interior/${n}.webp`),
   );
   const mats = useMemo(() => {
@@ -746,12 +747,16 @@ export function Interior({ poi }: { poi: Poi }) {
  */
 export function InteriorLights() {
   // Fetch the furniture once the city is up, so the first room you walk into is already there.
-  const fetchNow = useGame((g) => g.ready && !g.tour);
+  const fetchNow = useGame((g) => g.stage > LAST && !g.tour);
   useEffect(() => {
     if (fetchNow) useGLTF.preload("/models/interior.glb");
   }, [fetchNow]);
   const n = Math.max(1, Math.min(2, budget.realLights - 1));
-  const refs = useRef<(THREE.PointLight | null)[]>([]);
+  const lights = useMemo(() => Array.from({ length: n }, () => newLamp("#ffe9cc", 20, 1.6)), [n]);
+  useEffect(() => {
+    const off = lights.map(addLamp);
+    return () => off.forEach((f) => f());
+  }, [lights]);
   useFrame(() => {
     let best: Poi | null = null;
     let bd = 30;
@@ -762,8 +767,7 @@ export function InteriorLights() {
         best = p;
       }
     }
-    refs.current.forEach((l, i) => {
-      if (!l) return;
+    lights.forEach((l, i) => {
       if (!best) {
         l.intensity = 0;
         return;
@@ -771,16 +775,10 @@ export function InteriorLights() {
       const s = shellOf(best);
       const { zb, zf } = roomOf(s);
       const z = i === 0 ? zb + (zf - zb) * 0.3 : zb + (zf - zb) * 0.72;
-      l.position.set(best.position[0], s.h - 0.5, best.position[2] + z);
+      l.pos.set(best.position[0], s.h - 0.5, best.position[2] + z);
       l.distance = Math.max(s.w, s.d) * 1.1;
       l.intensity = (s.h * s.h * 4.5) / n;
     });
   });
-  return (
-    <>
-      {Array.from({ length: n }).map((_, i) => (
-        <pointLight key={i} ref={(l) => void (refs.current[i] = l)} color="#ffe9cc" intensity={0} decay={1.6} />
-      ))}
-    </>
-  );
+  return null;
 }

@@ -460,3 +460,10 @@ a:hover { text-decoration-color: var(--amber); }
 @media (prefers-reduced-motion: reduce) {
   .loading, .loading-bar div, .intro-progress div, .drift-tag { transition: none; }
 }
+
+/* The speed test, /?bench */
+.bench { position: fixed; z-index: 60; left: 16px; bottom: 16px; max-width: min(360px, calc(100vw - 32px)); padding: 12px 14px; background: #0f0f0e; color: #f1eee6; font-size: 13px; line-height: 1.45; }
+.bench p { margin: 0 0 6px; }
+.bench b { font-size: 18px; }
+.bench td { padding: 1px 12px 1px 0; font-variant-numeric: tabular-nums; }
+.bench small { display: block; margin-top: 6px; opacity: 0.7; overflow-wrap: anywhere; }

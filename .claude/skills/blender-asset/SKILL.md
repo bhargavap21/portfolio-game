@@ -42,5 +42,7 @@ asset that exists only as a binary someone exported by hand cannot be fixed late
   surfaces such as roofs and rugs.
 - White glass in the game: glass is tinted in code (`Home.tsx`), not in the bake.
 
+Then pack it (README, "After rebuilding"): people, props, vehicles and the house need their far and shadow shapes.
+
 Finish by loading the asset in the game and looking at it (playtest skill), in daylight and next to a
 character for scale.

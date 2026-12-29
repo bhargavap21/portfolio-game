@@ -61,6 +61,9 @@ export const touch = {
   lookY: 0,
 };
 
+/** The layer of things drawn only into the shadow map: simple stand-ins for detailed ones (Lighting.tsx lets the sun see it). */
+export const SHADOW_ONLY = 1;
+
 export const CHUNK = world.chunkSize;
 export const ROAD = 10; // road width between blocks
 export const BLOCK = CHUNK - ROAD; // buildable block inside a chunk
@@ -145,6 +148,8 @@ export const budget = {
   crowd: MOBILE ? 12 : 30,
   traffic: MOBILE ? 11 : 24,
   realLights: MOBILE ? 2 : 6,
+  /** Real point lights shared by every lamp there is (Lamps.tsx). */
+  pointLights: MOBILE ? 3 : 8,
   /** Raindrops drawn around the camera in a downpour. */
   rain: MOBILE ? 2500 : 8000,
 };

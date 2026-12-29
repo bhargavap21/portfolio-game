@@ -1,28 +1,60 @@
 "use client";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { useGame } from "@/lib/store";
+import { LAST } from "./Stages";
 import { ToneMappingMode, type BloomEffect } from "postprocessing";
 
 const Sky3D = lazy(() => import("./Sky3D"));
 
 /**
- * The ambient occlusion pass draws the scene twice more to find what is see-through, and each time three.js
- * would draw the shadow map and work out every object's place again. Nothing has moved since the main draw: skip both.
+ * Ambient occlusion has to know what is see-through, or glass is shaded like the wall behind it. The library finds
+ * out by walking the whole world five times a frame and drawing it twice more. The picture just drawn already has
+ * the list, so draw those few things alone, in a scene that borrows them and the lights.
  */
-type AoPass = { scene: THREE.Scene; renderTransparency?: (r: THREE.WebGLRenderer) => void; lean?: boolean };
+type AoPass = {
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  configuration: { transparencyAware: boolean };
+  autoDetectTransparency: boolean;
+  renderTransparency: (r: THREE.WebGLRenderer) => void;
+  lean?: boolean;
+};
 function lean(pass: AoPass | null) {
-  const full = pass?.renderTransparency;
-  if (!pass || !full || pass.lean) return;
+  if (!pass?.renderTransparency || pass.lean) return;
   pass.lean = true;
+  pass.configuration.transparencyAware = true;
+  pass.autoDetectTransparency = false;
+  const full = pass.renderTransparency;
+  const real = pass.scene;
+  const few = new THREE.Scene();
+  few.matrixWorldAutoUpdate = false;
+  let lights: THREE.Object3D[] = [];
+  let count = 0;
+  // What the library shows and hides in turn: things that don't write depth, then things that do.
+  let list: THREE.Object3D[] = [];
+  few.traverse = (each) => list.forEach(each);
   pass.renderTransparency = (r) => {
+    if (count++ % 240 === 0) {
+      lights = [];
+      real.traverse((o) => void ((o as THREE.Light).isLight && lights.push(o)));
+    }
+    const drawn = r.renderLists.get(real, 0).transparent as { object: THREE.Object3D }[];
+    list = [...new Set(drawn.map((d) => d.object))];
+    few.children = [...lights, ...list];
+    few.fog = real.fog;
+    few.environment = real.environment;
+    few.environmentIntensity = real.environmentIntensity;
+    few.environmentRotation = real.environmentRotation;
     const shadows = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
-    pass.scene.matrixWorldAutoUpdate = false;
+    pass.scene = few;
     full.call(pass, r);
+    pass.scene = real;
     r.shadowMap.autoUpdate = shadows;
-    pass.scene.matrixWorldAutoUpdate = true;
+    few.children = [];
   };
 }
 
@@ -43,10 +75,10 @@ function onlyNumbers(bloom: BloomEffect | null) {
 }
 
 /** Film look: ambient occlusion in the corners, bloom on lit windows and beacons, a warm grade. */
-function Chain({ sky }: { sky?: "low" | "medium" | "high" }) {
+function Chain({ sky, corners }: { sky?: "low" | "medium" | "high"; corners: boolean }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      <N8AO ref={lean as never} aoRadius={2.2} intensity={1.7} distanceFalloff={0.6} halfRes quality="performance" />
+      <>{corners && <N8AO ref={lean as never} aoRadius={2.2} intensity={1.7} distanceFalloff={0.6} halfRes quality="performance" />}</>
       <>{sky && <Sky3D quality={sky} />}</>
       <Bloom ref={onlyNumbers as never} mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.2} intensity={0.7} />
       <HueSaturation saturation={-0.04} />
@@ -93,12 +125,15 @@ export default function Effects() {
   const skyLeft = !q && step < STEPS.length - 1;
   // For playtests: how far the sky has stepped down.
   useEffect(() => void Object.assign(window, { __skyStep: step }), [step]);
-  const sky = q === "dome" ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
+  // Ambient occlusion is many shaders to build: once there are buildings for it to shade.
+  const corners = useGame((s) => s.stage > 1);
+  const all = useGame((s) => s.stage > LAST);
+  const sky = q === "dome" || !all ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
   return (
     <>
-      {(skyLeft || dpr > 1) && <StepDown onSlow={() => (skyLeft ? setStep((n) => n + 1) : setDpr(Math.max(1, dpr - 0.25)))} />}
-      <Suspense fallback={<Chain />}>
-        <Chain sky={sky} />
+      {all && (skyLeft || dpr > 1) && <StepDown onSlow={() => (skyLeft ? setStep((n) => n + 1) : setDpr(Math.max(1, dpr - 0.25)))} />}
+      <Suspense fallback={<Chain corners={corners} />}>
+        <Chain sky={sky} corners={corners} />
       </Suspense>
     </>
   );

@@ -8,9 +8,9 @@ import { useGame } from "@/lib/store";
 import { MOBILE, heldCamera, live, threats } from "./shared";
 import { carKeys, carTouch, drive, parkY, type BikeSpec, type ParkedCar, type RidePose } from "./vehicles";
 import { WATER, floorY, groundY } from "./layout";
-import { aimLamp } from "./vehicles";
+import { shine } from "./Lamps";
 import { registerLamp } from "./Lighting";
-import { vehicleNode } from "./rideModel";
+import { castFrom, vehicleNode } from "./rideModel";
 import { engineSound } from "./engineSound";
 import { resetKey, takePlace } from "./Cars";
 
@@ -53,6 +53,7 @@ export function useBikeModel(spec: BikeSpec, color: string) {
         tail.push(t);
       }
     });
+    castFrom(scene, spec.node, root);
     const get = (part: string) => root.getObjectByName(`${spec.id}_${part}`)!;
     const steer = get("Steer");
     const crank = root.getObjectByName(`${spec.id}_Crank`) ?? null;
@@ -84,7 +85,7 @@ export function poseBike(m: BikeModel, spec: BikeSpec, steer: number, rolled: nu
 export function Bike({ car, spec }: { car: ParkedCar; spec: BikeSpec }) {
   const body = useRef<RapierRigidBody>(null);
   const tilt = useRef<THREE.Group>(null);
-  const lamp = useRef<THREE.SpotLight | null>(null);
+  const beams = useMemo(() => [{ at: new THREE.Vector3(0, 0.95, spec.long * 0.6), to: new THREE.Vector3(0, 0, spec.long * 0.6 + 18), angle: 0.55, penumbra: 0.7, distance: 55, intensity: spec.engine ? 260 : 60 }], [spec]);
   const model = useBikeModel(spec, car.color);
   const { world, rapier } = useRapier();
   const { camera } = useThree();
@@ -206,7 +207,7 @@ export function Bike({ car, spec }: { car: ParkedCar; spec: BikeSpec }) {
     g.rotation.set(-s.pitch, 0, -s.lean, "YXZ");
     poseBike(model, spec, s.steer, s.rolled, s.pedalled);
     model.tail.forEach((m) => (m.emissiveIntensity = s.mine && s.braking ? 4 : drive.lights && s.mine ? 1.2 : 0.25));
-    if (lamp.current) lamp.current.visible = s.mine && drive.lights;
+    shine(tilt.current, s.mine && drive.lights, beams);
     if (!s.mine) {
       cam.current.on = false;
       return;
@@ -326,7 +327,6 @@ export function Bike({ car, spec }: { car: ParkedCar; spec: BikeSpec }) {
       <CuboidCollider args={[0.2, 0.32, spec.long * 0.9]} position={[0, 0.78, 0]} friction={0} mass={5} />
       <group ref={tilt}>
         <primitive object={model.root} />
-        <spotLight ref={(l) => void (lamp.current = aimLamp(l))} visible={false} position={[0, 0.95, spec.long * 0.6]} angle={0.55} penumbra={0.7} distance={55} intensity={spec.engine ? 260 : 60} color="#fff1d6" target-position={[0, -0.95, 18]} />
       </group>
     </RigidBody>
   );

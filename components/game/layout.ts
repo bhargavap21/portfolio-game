@@ -43,7 +43,14 @@ const MAP = [
 ];
 export type Zone = "D" | "M" | "O" | "R" | "H" | "g" | "P" | "V" | "B" | "^" | "c" | "L" | "~";
 export const zoneOf = (cx: number, cz: number): Zone => (MAP[cz + N]?.[cx + N] ?? "~") as Zone;
-export const isUrban = (cx: number, cz: number) => "DMORHg".includes(zoneOf(cx, cz));
+/** Yes or no for every chunk (and a few round the edge), worked out once: the ground's height asks these thousands of times. */
+const G = N + 4;
+const table = (f: (cx: number, cz: number) => boolean) => {
+  const w = 2 * G + 1;
+  const yes = Uint8Array.from({ length: w * w }, (_, i) => +f((i % w) - G, Math.floor(i / w) - G));
+  return (cx: number, cz: number) => cx >= -G && cx <= G && cz >= -G && cz <= G && yes[(cz + G) * w + cx + G] === 1;
+};
+export const isUrban = table((cx, cz) => "DMORHg".includes(zoneOf(cx, cz)));
 export const DISTRICTS: Partial<Record<Zone, string>> = {
   D: "Downtown", M: "Midtown", O: "Old Town", R: "Homesteads", H: "Harbour", P: "Meadow Park", V: "Riverside", B: "South Beach", "^": "North Hills", c: "Lake Country", L: "Lake Country", "~": "The Sound", g: "Old Town",
 };
@@ -71,9 +78,9 @@ const EXTRA_Z = new Set(["-1,-5", "0,-5"]);
 export const BRIDGES = [-3, -1, 1, 3].map((j) => ({ j, x: -2 * CHUNK, z: (j + 0.5) * CHUNK, len: CHUNK - 10 }));
 
 /** Is there a street along the +x side of chunk (cx, cz)? */
-export const roadX = (cx: number, cz: number) => isUrban(cx, cz) || isUrban(cx + 1, cz) || EXTRA_X.has(`${cx},${cz}`);
+export const roadX = table((cx, cz) => isUrban(cx, cz) || isUrban(cx + 1, cz) || EXTRA_X.has(`${cx},${cz}`));
 /** Is there a street along the +z side of chunk (cx, cz)? Bridges are asked for separately. */
-export const roadZ = (cx: number, cz: number) => isUrban(cx, cz) || isUrban(cx, cz + 1) || EXTRA_Z.has(`${cx},${cz}`);
+export const roadZ = table((cx, cz) => isUrban(cx, cz) || isUrban(cx, cz + 1) || EXTRA_Z.has(`${cx},${cz}`));
 export const bridgeZ = (cx: number, cz: number) => cx === -2 && BRIDGES.some((b) => b.j === cz);
 /** Does any street meet the corner at the +x +z end of chunk (cx, cz)? */
 export const junction = (cx: number, cz: number) => roadX(cx, cz) || roadX(cx, cz + 1) || roadZ(cx, cz) || roadZ(cx + 1, cz);

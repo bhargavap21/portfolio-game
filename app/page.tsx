@@ -1,9 +1,14 @@
 import GameClient from "@/components/GameClient";
 import Resume from "@/components/Resume";
+import { asset } from "@/lib/assets";
+import { FIRST_MODELS, FIRST_PICTURES } from "@/lib/first";
 
 export default function Home() {
   return (
     <>
+      {[...FIRST_MODELS, ...FIRST_PICTURES].map((f) => (
+        <link key={f} rel="preload" href={asset(f)} as="fetch" crossOrigin="anonymous" fetchPriority="low" />
+      ))}
       <GameClient />
       {/* The resume is in the HTML too, for search engines and screen readers. */}
       <div className="sr-only">

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SHADOW_ONLY } from "./shared";
 
 /**
  * rides.glb gives every colour of plastic, rubber and metal its own material: tidy in Blender, but thirty draw
@@ -108,4 +109,21 @@ export function vehicleNode(scene: THREE.Object3D, name: string): THREE.Object3D
   src.children.forEach((c) => part(c, root, new THREE.Matrix4()));
   made.set(name, root);
   return root;
+}
+
+const plain = new THREE.MeshBasicMaterial();
+/** Give a vehicle its one-piece shadow (scripts/pack-vehicles.mjs), so its dozen parts needn't each be drawn into the map. */
+export function castFrom(scene: THREE.Object3D, node: string, root: THREE.Object3D) {
+  const src = scene.getObjectByName(node.replace(/^(car|ride)_/, "shadow_")) as THREE.Mesh | undefined;
+  if (!src) return;
+  root.traverse((o) => void (o.castShadow = false));
+  const m = new THREE.Mesh(src.geometry, plain);
+  m.castShadow = true;
+  m.layers.set(SHADOW_ONLY);
+  // A touch inside the real thing, or it shades the paint it stands in for.
+  src.geometry.computeBoundingBox();
+  const c = src.geometry.boundingBox!.getCenter(new THREE.Vector3());
+  m.scale.setScalar(0.96);
+  m.position.copy(c).multiplyScalar(0.04);
+  root.add(m);
 }

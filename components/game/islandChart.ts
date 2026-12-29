@@ -1,4 +1,5 @@
 import { CAPE, WATER, groundY, inland, isUrban, zoneOf } from "./layout";
+import { atOnce, inSlices } from "@/lib/slices";
 import { CHUNK } from "./shared";
 
 /**
@@ -27,11 +28,15 @@ const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 let url: string | null = null;
-export function islandChart(): string {
-  if (url) return url;
+/** The picture, painted now if it hasn't been. */
+export const islandChart = () => (url ??= atOnce(paint()));
+let painting: Promise<void> | null = null;
+/** Paint it a little at a time, for the minimap: it is wanted soon after you start walking, not at once. */
+export const chartReady = () => (painting ??= url ? Promise.resolve() : inSlices(paint()).then((u) => void (url ??= u)));
+function* paint(): Generator<void, string> {
   const n = CHART.size / STEP + 1;
   const h = new Float32Array(n * n);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = groundY(CHART.x + i * STEP, CHART.z + j * STEP);
+  for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) h[j * n + i] = groundY(CHART.x + i * STEP, CHART.z + j * STEP);
   const c = document.createElement("canvas");
   c.width = c.height = PX;
   const g = c.getContext("2d")!;
@@ -47,7 +52,7 @@ export function islandChart(): string {
     return (h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + n] * (1 - a) + h[o + n + 1] * a) * b;
   };
   const m = CHART.size / PX;
-  for (let pz = 0; pz < PX; pz++) {
+  for (let pz = 0; pz < PX; pz++, yield) {
     for (let px = 0; px < PX; px++) {
       const x = CHART.x + (px + 0.5) * m;
       const z = CHART.z + (pz + 0.5) * m;
@@ -81,6 +86,5 @@ export function islandChart(): string {
     }
   }
   g.putImageData(img, 0, 0);
-  url = c.toDataURL("image/png");
-  return url;
+  return c.toDataURL("image/png");
 }

@@ -24,6 +24,7 @@ npm run build          # must pass before any push
 npx tsc --noEmit       # fast type check while iterating
 npm run check:content  # refs resolve, no private data
 node scripts/playtest.cjs   # headless walk-through, see the playtest skill
+node scripts/perf.cjs       # load times and frame cost; results in docs/performance.md
 ```
 
 There is no unit-test suite. A change to anything under `components/game/` is verified by building and
@@ -35,6 +36,10 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 |---|---|
 | `content/profile.json`, `content/world.json` | What is said, and where each site stands (`ref` joins them) |
 | `lib/store.ts` | zustand state: overlay, travel, visited, nearby, camera |
+| `components/game/Stages.tsx`, `later.ts`, `first.ts`, `lib/first.ts` | The world comes in by stages: land, house and player first, the rest built out of sight and shown when ready. What the first stage downloads is listed in `lib/first.ts` |
+| `components/game/images.ts`, `lib/assets.ts`, `lib/slices.ts` | Pictures decoded off the main thread; fingerprinted file addresses (cached for good); long jobs in slices |
+| `components/game/cull.ts`, `people.ts`, `Lamps.tsx` | Instances drawn only when in view, simpler far off; the people's materials and distances; a few real lights shared by all lamps |
+| `components/game/Bench.tsx`, `scripts/perf.cjs` | `/?bench`: a fixed route that reports frame rate on a real device; the headless measurements |
 | `components/game/shared.ts` | `live` (player pos, yaw, game clock), chunk constants, interactables |
 | `components/game/layout.ts` | The island plan: letter map of zones, `groundY` (terrain), `floorY` (what you stand on), streets, bridges, country roads, `PLACES` on the map |
 | `components/game/wilds.ts`, `Terrain.tsx`, `Trees.tsx` | What stands on open land; ground, water, bridges and pier; trees near and far |
@@ -126,7 +131,14 @@ by a playtest with a screenshot you have looked at, not by the type checker alon
 
 - **Heights:** city blocks are at y = 0, open land is not. Anything placed or moved outside the blocks needs `groundY`
   or `floorY`; water is wherever the ground is under `WATER`.
-- **A spot light's target lives in the world, not in the car**, unless it is added to the light: use `aimLamp`.
+- **Real lights are a fixed pool** (`Lamps.tsx`): give it a lamp, don't add a light. Changing how many lights, or shadow
+  casters, exist recompiles every shader and freezes the game.
+- **Never `clone()` a picture and set `needsUpdate`**: it goes to the graphics card again. Use `share()` in `images.ts`.
+- **New scenery belongs in a `Stage`.** Put it in stage 0 and everyone waits for it before they can walk.
+- **Rebuilt an asset? Pack it**: `pack-people.mjs`, `pack-far.mjs`, `pack-vehicles.mjs`, `split-home.mjs` in `scripts/`
+  add the simpler far shapes and shadow shapes the game expects.
+- **Headless scripts must wait for the whole city** (`filled` in `scripts/game-page.cjs`), not only the loading screen.
+  A stub that skips drawing must still let other scenes through: far trees are pictures the game renders for itself.
 - **Headless runs draw in software**, seconds a frame. Skip the draw calls while you walk or drive (stub
   `window.__three.gl.render`) and draw only the frames you look at. `__fly([x,y,z,tx,ty,tz])` places the camera,
   `__fly()` lets go; `__enterCar(id)`, `__placeCar(x, z, yaw)` and `__exitCar()` test vehicles.

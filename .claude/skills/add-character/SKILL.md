@@ -14,6 +14,7 @@ Convert (raw FBX stays outside the repo):
 
 ```bash
 .bpy/bin/python -I blender/people.py --chars <dir> --anims <dir> --out public/models/people
+node scripts/pack-people.mjs   # simpler shapes for a distance; the game expects them
 ```
 
 It strips the `mixamorig:` / `mixamorig1:` prefixes so clips fit every body, shrinks textures to 1024 and

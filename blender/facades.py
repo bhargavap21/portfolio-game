@@ -267,10 +267,10 @@ def bake(style, seed):
     set_pixels(normal, nn)
 
     os.makedirs(OUT, exist_ok=True)
-    save(albedo, f"{OUT}/{style}_albedo.jpg")
-    save(normal, f"{OUT}/{style}_normal.jpg", quality=92)
-    save(rough, f"{OUT}/{style}_rough.jpg", quality=80)
-    save(emit, f"{OUT}/{style}_emit.jpg", quality=80)
+    save(albedo, f"{OUT}/{style}_albedo.webp")
+    save(normal, f"{OUT}/{style}_normal.webp", quality=92)
+    save(rough, f"{OUT}/{style}_rough.webp", quality=80)
+    save(emit, f"{OUT}/{style}_emit.webp", quality=80)
     print("baked", style)
 
 

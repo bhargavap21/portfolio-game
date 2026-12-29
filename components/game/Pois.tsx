@@ -12,6 +12,7 @@ import { POI_DOOR_OFFSET, live } from "./shared";
 import { useGame } from "@/lib/store";
 import { DOOR_H, DOOR_W, FLOOR_Y, FRONT, WALL, shellOf } from "./sites";
 import Door from "./Door";
+import { Lamp } from "./Lamps";
 import { Hoarding, Interior, InteriorLights, ShellColliders } from "./Interior";
 import { ClockTower, ConstructionFrame, LabRoof } from "./Landmarks";
 import LandmarkEntrance from "./LandmarkEntrance";
@@ -303,7 +304,7 @@ function Entrance({ poi }: { poi: Poi }) {
             </mesh>
           </>
         )}
-        <pointLight position={[0, 3.2, 1.4]} intensity={4} distance={7} color="#ffd6a0" />
+        <Lamp position={[0, 3.2, 1.4]} intensity={4} distance={7} color="#ffd6a0" />
       </group>
       {poi.kind === "tower" && (
         <mesh position={[0, 6.9, z + 0.05]} material={sign}>

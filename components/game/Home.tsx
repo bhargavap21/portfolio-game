@@ -9,12 +9,17 @@ import { useGame } from "@/lib/store";
 import { CLOSET, DESK, cameraSkip, live } from "./shared";
 import { drive } from "./vehicles";
 import Marker from "./Marker";
+import { Lamp } from "./Lamps";
 import { registerSeats, unregisterSeats } from "./seats";
 import { useSurface } from "./City";
+import { later } from "./later";
+import { Stage } from "./Stages";
 import { registerLamp } from "./Lighting";
 import { GARAGE_DOOR, GROUND, H, SEATS, STAIR_ANGLE, STAIR_BLOCKS, STAIR_RUN, UPPER, UPSTAIRS_Y, inGarage, inHouse, type Box } from "./house";
 
 export const HOME_GLB = "/models/home.glb";
+/** The furniture, apart: 200,000 triangles nobody can make out from down the street (scripts/split-home.mjs). */
+const INSIDE_GLB = "/models/home-inside.glb";
 
 /** Interior surfaces: the shared plaster texture, warmed a little per use. */
 const TINTS: Record<string, string> = {
@@ -69,6 +74,30 @@ function useHouse() {
   }, [scene]);
 }
 useGLTF.preload(HOME_GLB);
+later(() => useGLTF.preload(INSIDE_GLB));
+
+function Furniture() {
+  const { scene } = useGLTF(INSIDE_GLB);
+  const pieces = useMemo(() => {
+    scene.traverse((o) => void ((o as THREE.Mesh).isMesh && (o.receiveShadow = true)));
+    return [...scene.children];
+  }, [scene]);
+  useFrame(({ camera }) => {
+    const car = useGame.getState().driving;
+    const p = car ? drive.pos : live.pos;
+    const downstairs = !car && inHouse(p.x, p.z) && p.y < UPSTAIRS_Y;
+    const away = Math.hypot(camera.position.x, camera.position.z);
+    // Its shadows fall indoors: only worth drawing for someone there to see them.
+    const shade = Math.hypot(p.x, p.z) < 18;
+    for (const u of pieces) {
+      u.visible = away < 46 && !(downstairs && u.name.startsWith("U_"));
+      if (u.userData.shade === shade) continue;
+      u.userData.shade = shade;
+      u.traverse((o) => void ((o as THREE.Mesh).isMesh && (o.castShadow = shade)));
+    }
+  });
+  return <primitive object={scene} />;
+}
 
 const Boxes = ({ list }: { list: Box[] }) => (
   <>
@@ -171,10 +200,13 @@ export default function Home() {
 
       <Outdoors>
         <primitive object={house.root} />
+        <Stage at={3}>
+          <Furniture />
+        </Stage>
       </Outdoors>
-      <pointLight position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
-      <pointLight position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
-      <pointLight position={[7.7, 2.7, -2]} intensity={4} distance={9} decay={1.6} color="#e8eeff" />
+      <Lamp position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
+      <Lamp position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
+      <Lamp position={[7.7, 2.7, -2]} intensity={4} distance={9} decay={1.6} color="#e8eeff" />
 
       <Marker x={DESK.x} z={DESK.z} y={H.F1 + 0.05} color="#ffb347" small />
       <Marker x={CLOSET.x} z={CLOSET.z} y={H.F2 + 0.05} color="#ffb347" small />

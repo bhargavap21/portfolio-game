@@ -3,12 +3,11 @@ import { chunkData } from "./City";
 import { ALL_CHUNKS } from "./layout";
 import { registerGlow } from "./Lighting";
 import type { Plan, Style, WallKind } from "./buildings/plan";
-import { IN_LOADED, loaded } from "./Terrain";
 
 /**
  * Every building on the island as seen from across it: its tiers as boxes and its pitched roof as a prism, in
  * two draw calls. Colours and the rhythm of the windows come from its plan, and the windows are painted by the
- * shader. Those near you hide for the real ones (buildings/Buildings.tsx).
+ * shader. Each one hides once the real building is up in its place (buildings/Buildings.tsx, `standIn`).
  */
 
 /** Each wall scan's own average colour. */
@@ -28,9 +27,8 @@ function material(roof: boolean) {
   if (!roof) registerGlow(m, 1.1);
   else m.emissiveIntensity = 0;
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, loaded);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", `#include <common>\n${IN_LOADED}\nattribute vec4 aFace; attribute vec4 aGlass; varying vec2 vAt; flat varying vec4 vFace; flat varying vec4 vPane; varying float vWallness;`)
+      .replace("#include <common>", `#include <common>\nattribute vec4 aFace; attribute vec4 aGlass; varying vec2 vAt; flat varying vec4 vFace; flat varying vec4 vPane; varying float vWallness;`)
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
@@ -40,7 +38,7 @@ function material(roof: boolean) {
           vAt = vec2((side ? position.z * sz.z : position.x * sz.x), position.y * sz.y + instanceMatrix[3].y);
           vWallness = abs(normal.y) > 0.5 ? 0.0 : 1.0;
           vFace = aFace; vPane = aGlass; vFace.w += side ? 31.0 : 0.0;
-          if (inLoaded(vec2(aGlass.w, aFace.z))) transformed = vec3(0.0, -99.0, 0.0);
+          if (aGlass.z > 0.5) transformed = vec3(0.0, -99.0, 0.0);
         }`,
       );
     if (roof) return;
@@ -92,6 +90,18 @@ function prism(hip: boolean) {
   return g;
 }
 
+const blocks = new Map<Plan, { attr: THREE.InstancedBufferAttribute; i: number }[]>();
+const built = new Set<Plan>();
+/** The real building has gone up, or come down again: hide or show its plain block. */
+export function standIn(p: Plan, shown: boolean) {
+  if (shown) built.delete(p);
+  else built.add(p);
+  for (const { attr, i } of blocks.get(p) ?? []) {
+    attr.setZ(i, +!shown);
+    attr.needsUpdate = true;
+  }
+}
+
 export function makeSkyline(): THREE.InstancedMesh[] {
   const plans: Plan[] = ALL_CHUNKS.flatMap(([cx, cz]) => chunkData(cx, cz).buildings.map((b) => b.plan));
   const mean = (wall: WallKind, tint: string) => new THREE.Color(MEAN[wall]).multiply(new THREE.Color(tint));
@@ -103,11 +113,13 @@ export function makeSkyline(): THREE.InstancedMesh[] {
       const [bay, w, h] = RHYTHM[p.style];
       im.setMatrixAt(i, m);
       im.setColorAt(i, color);
-      face.set([bay, p.storey, p.z, p.seed % 97], i * 4);
-      glass.set([w, h, 0, p.x], i * 4);
+      face.set([bay, p.storey, 0, p.seed % 97], i * 4);
+      glass.set([w, h, +built.has(p), 0], i * 4);
     });
+    const attr = new THREE.InstancedBufferAttribute(glass, 4);
+    list.forEach(({ p }, i) => (blocks.get(p) ?? blocks.set(p, []).get(p)!).push({ attr, i }));
     geometry.setAttribute("aFace", new THREE.InstancedBufferAttribute(face, 4));
-    geometry.setAttribute("aGlass", new THREE.InstancedBufferAttribute(glass, 4));
+    geometry.setAttribute("aGlass", attr);
     im.frustumCulled = false;
     return im;
   };

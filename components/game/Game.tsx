@@ -1,5 +1,6 @@
 "use client";
-import { Suspense, useEffect, useMemo } from "react";
+import "./first";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { KeyboardControls, type KeyboardControlsEntry } from "@react-three/drei";
@@ -18,10 +19,13 @@ import Outdoors from "./Outdoors";
 import Pedestrians from "./Pedestrians";
 import Hud from "./Hud";
 import Effects from "./Effects";
+import LampPool from "./Lamps";
+import { cullBefore } from "./cull";
 import Lighting from "./Lighting";
 import Weather from "./Weather";
 import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
 import Loading from "./Loading";
+import { Stage, Stages } from "./Stages";
 import ShopMenu from "./buildings/ShopMenu";
 import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
@@ -30,7 +34,11 @@ import { LOW, budget } from "./shared";
 import { actionFor } from "./interact";
 import { startTour } from "./Tour";
 
+/** The speed test, `/?bench` (Bench.tsx). */
+const Bench = lazy(() => import("./Bench"));
+
 export default function Game() {
+  const [bench] = useState(() => new URLSearchParams(window.location.search).has("bench"));
   const keyMap = useMemo<KeyboardControlsEntry[]>(
     () => [
       { name: "forward", keys: ["KeyW", "ArrowUp"] },
@@ -174,27 +182,45 @@ export default function Game() {
           camera={{ fov: 60, near: 0.1, far: 1100, position: [0, 6, 22] }}
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
           onCreated={({ gl, scene, camera }) => {
+            cullBefore(scene, camera);
+            // Asking whether each shader compiled makes the browser wait for it.
+            gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
             Object.assign(window, { __three: { gl, scene, camera } }); // for scripts/room-shots.cjs and dump-rooms.cjs
             // With post-processing on, tone mapping happens in the last effect instead.
             gl.toneMapping = LOW ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
           }}
         >
+          <LampPool />
           <Lighting shadowSize={budget.shadowSize} />
           <Weather drops={budget.rain} />
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
-              <City />
-              <Home />
-              <Outdoors>
-                {!LOW && <Grass />}
-                <Neighborhood />
-                <Traffic count={budget.traffic} />
-              </Outdoors>
-              <ContactBooth />
-              <Cars />
-              <Pois />
-              <Pedestrians count={budget.crowd} />
-              <Player />
+              <Stages>
+                <Stage at={0}>
+                  <City />
+                  <Home />
+                  <Player />
+                </Stage>
+                <Stage at={1}>
+                  <Outdoors>
+                    <Neighborhood />
+                  </Outdoors>
+                </Stage>
+                <Stage at={3}>
+                  <ContactBooth />
+                  <Cars />
+                </Stage>
+                <Stage at={4}>
+                  <Pois />
+                </Stage>
+                <Stage at={5}>
+                  <Outdoors>
+                    {!LOW && <Grass />}
+                    <Traffic count={budget.traffic} />
+                  </Outdoors>
+                  <Pedestrians count={budget.crowd} />
+                </Stage>
+              </Stages>
             </Physics>
           </Suspense>
           {!LOW && <Effects />}
@@ -204,6 +230,11 @@ export default function Game() {
       <Wardrobe />
       <ShopMenu />
       <Loading />
+      {bench && (
+        <Suspense fallback={null}>
+          <Bench />
+        </Suspense>
+      )}
     </div>
   );
 }
