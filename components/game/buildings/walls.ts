@@ -88,8 +88,17 @@ export class Quads {
   }
   /** A flat piece at any angle, counter-clockwise from outside, its texture level with the ground. */
   flat(p: number[][], tile = 2) {
-    const [a, b, c] = [new THREE.Vector3(...p[0]), new THREE.Vector3(...p[1]), new THREE.Vector3(...p[2])];
-    const n = b.clone().sub(a).cross(c.sub(a)).normalize();
+    // Summed round every edge (Newell), not taken from the first three corners: on a square building a hipped
+    // roof's ridge is a point, so two corners coincide, and a zero normal is NaN once a shader normalises it.
+    const n = new THREE.Vector3();
+    p.forEach(([ax, ay, az], i) => {
+      const [bx, by, bz] = p[(i + 1) % p.length];
+      n.x += (ay - by) * (az + bz);
+      n.y += (az - bz) * (ax + bx);
+      n.z += (ax - bx) * (ay + by);
+    });
+    if (n.lengthSq() < 1e-12) return; // no area, nothing to draw
+    n.normalize();
     const u = Math.abs(n.y) > 0.999 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(n).normalize();
     const v = n.clone().cross(u);
     const q = new THREE.Vector3();
