@@ -130,11 +130,19 @@ export const lum = (hex: string) => {
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 };
 
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+/** A few dozen paints, compared a million times while the shops are dealt out: each is read once. */
+const read = new Map<string, [number, number, number]>();
+const rgb = (hex: string) => {
+  let c = read.get(hex);
+  if (!c) read.set(hex, (c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]));
+  return c;
+};
 /** Two paints you would call the same colour from across the road. */
 export const samePaint = (a: string, b: string) => {
-  const [p, q] = [rgb(a), rgb(b)];
-  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.16;
+  if (a === b) return true;
+  const p = rgb(a);
+  const q = rgb(b);
+  return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 < 0.16 ** 2;
 };
 /** Contrast between two colours, 1 to 21, as the accessibility guidelines measure it. */
 const contrast = (a: string, b: string) => {
@@ -262,6 +270,7 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
       };
       let score = 0;
       for (const o of out) {
+        if (score >= bestScore) break;
         const same = alike(store, o);
         if (o.brand.name === brand.name) score += (o.front === store.front && o.size === store.size ? 20 : 0) + (o.layout === store.layout ? 2 : 0);
         else {
@@ -292,7 +301,7 @@ function letteredOn(b: Brand, sign: SignKind, shell: string, roll: number): { fi
   if (sign === "board") field = b.chain ? b.paint : roll < 0.35 ? "#23211f" : roll < 0.6 ? b.paint : roll < 0.8 ? "#ece5d3" : "#5b3f2a";
   if (sign === "plate") field = b.chain || roll < 0.5 ? b.paint : b.second;
   if (sign === "awning") field = b.paint;
-    if (b.chain && contrast(b.ink, field) > 3) return { field, ink: b.ink };
+  if (b.chain && contrast(b.ink, field) > 3) return { field, ink: b.ink };
   const own = [b.paint, b.second].filter((c) => contrast(c, field) > 4.2);
   const ink = own.length && roll * 7 % 1 < 0.6 ? own[0] : inksFor(field)[Math.floor(roll * 97) % inksFor(field).length];
   return { field, ink };
