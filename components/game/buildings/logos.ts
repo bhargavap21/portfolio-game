@@ -1,3 +1,4 @@
+import { asset } from "@/lib/assets";
 import { TRADES, type Trade } from "./trades";
 
 /**
@@ -68,7 +69,7 @@ const loading = new Map<string, Promise<unknown>>();
 function load(id: string) {
   let p = loading.get(id);
   if (!p) {
-    const f = new FontFace(`sign-${id}`, `url(/fonts/signs/${id}.woff2)`);
+    const f = new FontFace(`sign-${id}`, `url(${asset(`/fonts/signs/${id}.woff2`)})`);
     p = f.load().then((ok) => document.fonts.add(ok), () => {});
     loading.set(id, p);
   }

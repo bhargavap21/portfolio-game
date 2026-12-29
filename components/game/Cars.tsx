@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
+import { later } from "./Stages";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CuboidCollider, RigidBody, useBeforePhysicsStep, useRapier, type RapierRigidBody } from "@react-three/rapier";
 import type { DynamicRayCastVehicleController } from "@dimforge/rapier3d-compat";
@@ -557,8 +558,8 @@ export function exitCar() {
   if (id) threats.delete("car:" + id);
 }
 
-useGLTF.preload("/models/cars.glb");
-useGLTF.preload("/models/rides.glb");
+later(() => useGLTF.preload("/models/cars.glb"));
+later(() => useGLTF.preload("/models/rides.glb"));
 
 // For automated playtests and the console.
 if (typeof window !== "undefined") Object.assign(window, { __drive: drive, __enterCar: enterCar, __exitCar: exitCar, __placeCar: placeCar, __carList: () => [...CAR_IDS, ...Object.keys(BIKES)].map((s) => [PARKED.find((c) => c.spec === s)?.id, s]).filter(([id]) => id) });

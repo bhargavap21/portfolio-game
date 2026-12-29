@@ -1,4 +1,5 @@
 "use client";
+import { asset } from "@/lib/assets";
 import { useEffect, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -90,7 +91,7 @@ function blueNoise() {
   const t = new THREE.Data3DTexture(new Uint8Array(N * N * D), N, N, D);
   t.format = THREE.RedFormat;
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
-  fetch("/textures/bluenoise.bin")
+  fetch(asset("/textures/bluenoise.bin"))
     .then((r) => r.arrayBuffer())
     .then((b) => {
       const src = new Uint8Array(b);

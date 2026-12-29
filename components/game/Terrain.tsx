@@ -2,7 +2,6 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { useTexture } from "@react-three/drei";
 import { CuboidCollider, RigidBody, TrimeshCollider } from "@react-three/rapier";
 import { world } from "@/lib/content";
 import { BLOCK, CHUNK, budget, live, LOW } from "./shared";
@@ -11,6 +10,7 @@ import {
   type RoadPoint,
 } from "./layout";
 import { pontoons } from "./wilds";
+import { useImages } from "./images";
 import { untile, useGroundTextures } from "./City";
 import { makeSkyline } from "./Skyline";
 import { registerGlow } from "./Lighting";
@@ -32,14 +32,12 @@ export const IN_LOADED = /* glsl */ `
 
 const EXTRA = ["sand", "rock", "soil", "path", "planks"] as const;
 function useExtraTextures() {
-  const tex = useTexture(EXTRA.flatMap((s) => ["albedo", "normal"].map((k) => `/textures/ground/${s}_${k}.webp`)));
+  const tex = useImages(EXTRA.flatMap((s) => ["albedo", "normal"].map((k) => `/textures/ground/${s}_${k}.webp`)), (t, i) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    t.colorSpace = i % 2 ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  });
   return useMemo(() => {
-    tex.forEach((t, i) => {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      t.colorSpace = i % 2 ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-      t.needsUpdate = true;
-    });
     return Object.fromEntries(EXTRA.map((s, i) => [s, { albedo: tex[i * 2], normal: tex[i * 2 + 1] }])) as Record<(typeof EXTRA)[number], { albedo: THREE.Texture; normal: THREE.Texture }>;
   }, [tex]);
 }

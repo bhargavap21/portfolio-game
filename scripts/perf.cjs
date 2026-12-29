@@ -8,7 +8,7 @@
  *
  * Load: the build is served the way Vercel does (HTTP/2, Brotli, its cache headers) to Chromium with the network
  * held to a profile. "Playable" is the moment the player has moved after W is held down, with no loading screen
- * over the game. Drawing is skipped (`--draw` keeps it): a cloud machine has no graphics card, and drawing in
+ * over the game. "All in place" is when the last of the city has come in round you. Drawing is skipped (`--draw` keeps it): a cloud machine has no graphics card, and drawing in
  * software takes seconds a frame. So the graphics card's own share is missing from every number here.
  *
  * Frames: draw calls and triangles sent per frame, and the main thread's milliseconds per frame. No frame rate:
@@ -137,9 +137,18 @@ function probe({ draw }) {
       if (!S.from) {
         S.from = g.pos.toArray();
         window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS", key: "s", bubbles: true }));
-      } else if (Math.hypot(g.pos.x - S.from[0], g.pos.z - S.from[2]) > 0.05) return void (S.playable = now);
+      } else if (Math.hypot(g.pos.x - S.from[0], g.pos.z - S.from[2]) > 0.05) {
+        S.playable = now;
+        return void raf(whole);
+      }
     }
     raf(tick);
+  };
+  // Then the rest of the city comes in round you (Stages.tsx). Builds from before that had it all at once.
+  const whole = () => {
+    const st = window.__store?.getState();
+    if (st?.stage === undefined || st.stage > 5) S.whole = performance.now();
+    else raf(whole);
   };
   raf(tick);
 }
@@ -201,11 +210,12 @@ const contextOf = (browser, phone) => {
           const context = await contextOf(browser, p.phone);
           for (const list of [first, again]) {
             const { page, net, errors } = await open(browser, p, `${base}/`, context);
-            await page.waitForFunction(() => window.__perf?.playable, null, { timeout: 240000, polling: 100 }).catch(() => {});
-            const s = await page.evaluate(() => ({ intro: window.__perf.intro, playable: window.__perf.playable, busy: (window.__perf.long ?? []).reduce((a, l) => a + l.ms, 0) }));
+            await page.waitForFunction(() => window.__perf?.whole, null, { timeout: 240000, polling: 100 }).catch(() => {});
+            const s = await page.evaluate(() => ({ intro: window.__perf.intro, playable: window.__perf.playable, whole: window.__perf.whole, hitch: Math.max(0, ...(window.__perf.long ?? []).filter((l) => l.t > window.__perf.playable).map((l) => l.ms)), busy: (window.__perf.long ?? []).reduce((a, l) => a + l.ms, 0) }));
             const n = net();
             list.push({ ...s, ...n });
             if (errors.length) console.log("page errors:", [...new Set(errors)].slice(0, 4));
+            if (process.argv.includes("--stages")) console.log("  ", (await page.evaluate(() => performance.getEntriesByType("mark").map((m) => `${m.name} ${Math.round(m.startTime)}`))).filter((m) => m.startsWith("stage")).join(", "));
             if (process.argv.includes("--files") && list === first && r === 0)
               for (const [u, b] of Object.entries(n.byFile).sort((a, b) => b[1] - a[1]).slice(0, 45)) console.log(`   ${(b / 1024).toFixed(0).padStart(6)} KB  ${u}`);
             await sleep(1500); // let the cache write what it has
@@ -213,9 +223,9 @@ const contextOf = (browser, phone) => {
           }
           await browser.close();
         }
-        const of = (l) => ({ playable: Math.round(median(l.map((x) => x.playable ?? 1e9))), intro: Math.round(median(l.map((x) => x.intro ?? 1e9))), busy: Math.round(median(l.map((x) => x.busy))), mb: +(median(l.map((x) => x.bytes)) / 1048576).toFixed(2), requests: median(l.map((x) => x.requests)) });
+        const of = (l) => ({ playable: Math.round(median(l.map((x) => x.playable ?? 1e9))), whole: Math.round(median(l.map((x) => x.whole ?? 1e9))), hitch: Math.round(median(l.map((x) => x.hitch))), intro: Math.round(median(l.map((x) => x.intro ?? 1e9))), busy: Math.round(median(l.map((x) => x.busy))), mb: +(median(l.map((x) => x.bytes)) / 1048576).toFixed(2), requests: median(l.map((x) => x.requests)) });
         record.load[name] = { first: of(first), again: of(again) };
-        for (const [k, v] of Object.entries(record.load[name])) console.log(`${name.padEnd(32)} ${k.padEnd(6)} playable ${(v.playable / 1000).toFixed(2)} s  intro ${(v.intro / 1000).toFixed(2)} s  main thread busy ${(v.busy / 1000).toFixed(2)} s  ${v.mb} MB in ${v.requests} requests`);
+        for (const [k, v] of Object.entries(record.load[name])) console.log(`${name.padEnd(32)} ${k.padEnd(6)} playable ${(v.playable / 1000).toFixed(2)} s  all in place ${(v.whole / 1000).toFixed(2)} s  longest freeze after ${v.hitch} ms  intro ${(v.intro / 1000).toFixed(2)} s  main thread busy ${(v.busy / 1000).toFixed(2)} s  ${v.mb} MB in ${v.requests} requests`);
       }
     if (ONLY !== "load") {
       record.frames = {};

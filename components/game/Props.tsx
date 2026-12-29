@@ -2,6 +2,7 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
+import { later } from "./Stages";
 import { useFrame } from "@react-three/fiber";
 import street from "./street-props.json";
 import wild from "./wild-props.json";
@@ -197,8 +198,8 @@ export default function Props({ placements }: { placements: Partial<Record<PropN
     </>
   );
 }
-useGLTF.preload("/models/props.glb");
-useGLTF.preload("/models/street.glb");
-useGLTF.preload("/models/trees.glb");
-useGLTF.preload("/models/greens.glb");
-useGLTF.preload("/models/wild.glb");
+later(() => useGLTF.preload("/models/props.glb"));
+later(() => useGLTF.preload("/models/street.glb"));
+later(() => useGLTF.preload("/models/trees.glb"));
+later(() => useGLTF.preload("/models/greens.glb"));
+later(() => useGLTF.preload("/models/wild.glb"));

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { useTexture } from "@react-three/drei";
+import { share, useImages } from "./images";
 import { atmos } from "./atmosphere";
 import Beams, { type Beam } from "./Beams";
 import { RobotArm } from "./Interior";
@@ -25,14 +25,13 @@ function metreBox(w: number, h: number, d: number, tile: number) {
 }
 
 export function useScan(kind: string, tint: string) {
-  const tex = useTexture(["albedo", "normal", "arm"].map((k) => `/textures/interior/${kind}_${k}.webp`));
+  const tex = useImages(["albedo", "normal", "arm"].map((k) => `/textures/interior/${kind}_${k}.webp`));
   return useMemo(() => {
     const [map, normalMap, arm] = tex.map((src, i) => {
-      const t = src.clone();
+      const t = share(src);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 8;
       t.colorSpace = i === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.needsUpdate = true;
       return t;
     });
     return new THREE.MeshStandardMaterial({ color: tint, map, normalMap, roughnessMap: arm, roughness: 1 });

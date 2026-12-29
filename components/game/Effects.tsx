@@ -3,6 +3,8 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { useGame } from "@/lib/store";
+import { LAST } from "./Stages";
 import { ToneMappingMode, type BloomEffect } from "postprocessing";
 
 const Sky3D = lazy(() => import("./Sky3D"));
@@ -123,10 +125,11 @@ export default function Effects() {
   const skyLeft = !q && step < STEPS.length - 1;
   // For playtests: how far the sky has stepped down.
   useEffect(() => void Object.assign(window, { __skyStep: step }), [step]);
-  const sky = q === "dome" ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
+  const all = useGame((s) => s.stage > LAST);
+  const sky = q === "dome" || !all ? undefined : ["low", "medium", "high"].includes(q ?? "") ? (q as Sky) : STEPS[step];
   return (
     <>
-      {(skyLeft || dpr > 1) && <StepDown onSlow={() => (skyLeft ? setStep((n) => n + 1) : setDpr(Math.max(1, dpr - 0.25)))} />}
+      {all && (skyLeft || dpr > 1) && <StepDown onSlow={() => (skyLeft ? setStep((n) => n + 1) : setDpr(Math.max(1, dpr - 0.25)))} />}
       <Suspense fallback={<Chain />}>
         <Chain sky={sky} />
       </Suspense>

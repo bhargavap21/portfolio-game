@@ -12,7 +12,7 @@ import Tour, { startTour } from "./Tour";
 import credits from "./credits.json";
 import StreetMap, { doorOf, siteNo } from "./StreetMap";
 import { bikeOf, nameOf } from "./vehicles";
-import { ISLAND } from "./islandChart";
+import { ISLAND, chartReady } from "./islandChart";
 import { cycleWeather, skipTime } from "./atmosphere";
 
 /** A key cap: the letter in mono, drawn as an outline. */
@@ -184,6 +184,13 @@ const MINI_PX = 196; // rendered size
 const MINI_SPAN = 120; // metres from the centre to the edge
 
 function Minimap() {
+  const [painted, setPainted] = useState(false);
+  // After the buildings: they are what you are looking at.
+  const calm = useGame((s) => s.stage > 1);
+  useEffect(() => void (calm && chartReady().then(() => setPainted(true))), [calm]);
+  return painted ? <MinimapFace /> : null;
+}
+function MinimapFace() {
   const p = useGame((s) => s.player);
   const visited = useGame((s) => s.visited);
   return (

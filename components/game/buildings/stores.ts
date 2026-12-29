@@ -157,7 +157,7 @@ const inksFor = (paint: string) => {
   return (good.length ? good : by.slice(0, 1)).map((e) => e.c);
 };
 
-export function openStores(units: ShopUnit[], seed = 1): Store[] {
+export function* openStores(units: ShopUnit[], seed = 1): Generator<void, Store[]> {
   const r = mulberry32(seed);
   const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)];
   const shuffled = <T,>(a: readonly T[]) => {
@@ -289,6 +289,7 @@ export function openStores(units: ShopUnit[], seed = 1): Store[] {
     out.push(best!);
     use(best!.front);
     use(best!.brand.logo.face);
+    yield;
   }
   return out;
 }

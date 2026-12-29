@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "rea
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
+import { LAST } from "./Stages";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useGame } from "@/lib/store";
@@ -659,8 +660,8 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         at.geos[0] = (hair as THREE.SkinnedMesh).geometry;
         if (lod.now === 0) at.mesh.geometry = at.geos[0];
       }).catch(() => {}); // they have hair either way
-    if (useGame.getState().ready) void fetchHair();
-    const stop = useGame.subscribe((s, was) => s.ready && !was.ready && void fetchHair());
+    if (useGame.getState().stage > LAST) void fetchHair();
+    const stop = useGame.subscribe((s, was) => s.stage > LAST && was.stage <= LAST && void fetchHair());
     return () => {
       off = true;
       stop();

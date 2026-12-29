@@ -2,11 +2,14 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { useGLTF, useTexture } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
 import { CuboidCollider } from "@react-three/rapier";
 import { MOBILE, live } from "../shared";
 import { updateGlass, windowMaterial } from "./glass";
 import { loadPieces, placed, type Piece } from "./kit";
+import { later } from "../Stages";
+import { standIn } from "../Skyline";
+import { useImages } from "../images";
 import kit from "../citykit.json";
 import { NORMALS, solids, type PartName, type Plan } from "./plan";
 import { trimGeometry, wallGeometry, wallMaterials, wallUrls } from "./walls";
@@ -108,7 +111,7 @@ function Parts({ plans }: { plans: Plan[] }) {
   });
   return <group ref={group} />;
 }
-useGLTF.preload(KIT);
+later(() => useGLTF.preload(KIT));
 
 const tintCache = new WeakMap<Plan, Record<"frame" | "trim" | "door", THREE.Color>>();
 /** The kit's own textures are a mid grey, so lift the tint to land on the colour asked for. */
@@ -124,7 +127,7 @@ function tintsOf(p: Plan) {
 
 /** The glass in every window of every building: one instanced quad. */
 function Windows({ plans }: { plans: Plan[] }) {
-  const rooms = useTexture("/textures/city/rooms.webp");
+  const [rooms] = useImages(["/textures/city/rooms.webp"]);
   const mat = useMemo(() => windowMaterial(rooms), [rooms]);
   const mesh = useMemo(() => {
     const list = plans.flatMap((p) => p.holes.filter((h) => h.glass).map((h) => ({ p, h })));
@@ -177,6 +180,12 @@ function Windows({ plans }: { plans: Plan[] }) {
 const shells = new WeakMap<Plan, { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry | null; roof: THREE.BufferGeometry | null; trim: THREE.BufferGeometry }>();
 const Shell = memo(function Shell({ p, mats }: { p: Plan; mats: ReturnType<typeof wallMaterials> }) {
   const g = useWork(p, () => shells.get(p), () => shells.set(p, { ...wallGeometry(p), trim: trimGeometry(p) }));
+  const up = g !== null;
+  useLayoutEffect(() => {
+    if (!up) return;
+    standIn(p, false);
+    return () => standIn(p, true);
+  }, [p, up]);
   // Out of view its buffers leave the graphics card; three sends them again if you come back.
   useEffect(
     () => () => {
@@ -245,7 +254,7 @@ function Posters({ plans }: { plans: Plan[] }) {
 }
 
 export default function Buildings({ plans }: { plans: Plan[] }) {
-  const tex = useTexture(wallUrls);
+  const tex = useImages(wallUrls);
   const mats = useMemo(() => wallMaterials(tex), [tex]);
   const shops = useMemo(() => plans.flatMap((p) => p.shops), [plans]);
   useFrame((_, dt) => runWork(dt));

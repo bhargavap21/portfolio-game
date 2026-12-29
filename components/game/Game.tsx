@@ -24,6 +24,7 @@ import Lighting from "./Lighting";
 import Weather from "./Weather";
 import { WEATHERS, atmosDay, cycleWeather, setTime, setWeather, snapWeather, skipTime, type WeatherKind } from "./atmosphere";
 import Loading from "./Loading";
+import { Stage, Stages } from "./Stages";
 import ShopMenu from "./buildings/ShopMenu";
 import ContactBooth from "./ContactBooth";
 import Cars from "./Cars";
@@ -181,6 +182,8 @@ export default function Game() {
           gl={{ antialias: LOW, powerPreference: "high-performance", stencil: false }}
           onCreated={({ gl, scene, camera }) => {
             cullBefore(scene, camera);
+            // Asking whether each shader compiled makes the browser wait for it.
+            gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
             Object.assign(window, { __three: { gl, scene, camera } }); // for scripts/room-shots.cjs and dump-rooms.cjs
             // With post-processing on, tone mapping happens in the last effect instead.
             gl.toneMapping = LOW ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
@@ -191,18 +194,32 @@ export default function Game() {
           <Weather drops={budget.rain} />
           <Suspense fallback={null}>
             <Physics gravity={[0, -20, 0]} timeStep={1 / 60} paused={frozen}>
-              <City />
-              <Home />
-              <Outdoors>
-                {!LOW && <Grass />}
-                <Neighborhood />
-                <Traffic count={budget.traffic} />
-              </Outdoors>
-              <ContactBooth />
-              <Cars />
-              <Pois />
-              <Pedestrians count={budget.crowd} />
-              <Player />
+              <Stages>
+                <Stage at={0}>
+                  <City />
+                  <Home />
+                  <Player />
+                </Stage>
+                <Stage at={1}>
+                  <Outdoors>
+                    <Neighborhood />
+                  </Outdoors>
+                </Stage>
+                <Stage at={3}>
+                  <ContactBooth />
+                  <Cars />
+                </Stage>
+                <Stage at={4}>
+                  <Pois />
+                </Stage>
+                <Stage at={5}>
+                  <Outdoors>
+                    {!LOW && <Grass />}
+                    <Traffic count={budget.traffic} />
+                  </Outdoors>
+                  <Pedestrians count={budget.crowd} />
+                </Stage>
+              </Stages>
             </Physics>
           </Suspense>
           {!LOW && <Effects />}

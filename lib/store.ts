@@ -31,8 +31,10 @@ export type TimeOfDay = "day" | "sunset" | "night";
 
 type GameState = {
   started: boolean;
-  /** The city's files are in and drawn: the loading screen is gone. */
+  /** There is ground to walk on: the loading screen is gone. The rest of the city may still be coming in. */
   ready: boolean;
+  /** How many stages of the world are in place (components/game/Stages.tsx). */
+  stage: number;
   /** The guided tour (Tour.tsx): which stop, and whether it moves on by itself. Null in free roam. */
   tour: { stop: number; playing: boolean } | null;
   overlay: Overlay;
@@ -71,6 +73,7 @@ type GameState = {
   setSky: (s: { clock: string; weather: string; tod: TimeOfDay }) => void;
   start: () => void;
   setReady: () => void;
+  setStage: (stage: number) => void;
   /** Go to a stop of the tour, starting it if need be. */
   tourTo: (stop: number, playing?: boolean) => void;
   tourPlay: (playing: boolean) => void;
@@ -93,6 +96,7 @@ type GameState = {
 export const useGame = create<GameState>((set) => ({
   started: false,
   ready: false,
+  stage: 0,
   tour: null,
   overlay: null,
   teleport: null,
@@ -125,6 +129,7 @@ export const useGame = create<GameState>((set) => ({
   setSky: (sky) => set(sky),
   start: () => set({ started: true }),
   setReady: () => set({ ready: true }),
+  setStage: (stage) => set({ stage }),
   tourTo: (stop, playing) =>
     set((s) => {
       const at = tourStops[Math.max(0, Math.min(tourStops.length - 1, stop))];

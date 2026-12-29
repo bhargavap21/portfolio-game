@@ -12,10 +12,13 @@ import Marker from "./Marker";
 import { Lamp } from "./Lamps";
 import { registerSeats, unregisterSeats } from "./seats";
 import { useSurface } from "./City";
+import { Stage, later } from "./Stages";
 import { registerLamp } from "./Lighting";
 import { GARAGE_DOOR, GROUND, H, SEATS, STAIR_ANGLE, STAIR_BLOCKS, STAIR_RUN, UPPER, UPSTAIRS_Y, inGarage, inHouse, type Box } from "./house";
 
 export const HOME_GLB = "/models/home.glb";
+/** The furniture, apart: 200,000 triangles nobody can make out from down the street (scripts/split-home.mjs). */
+const INSIDE_GLB = "/models/home-inside.glb";
 
 /** Interior surfaces: the shared plaster texture, warmed a little per use. */
 const TINTS: Record<string, string> = {
@@ -33,14 +36,11 @@ function useHouse() {
     let roof: THREE.Object3D | null = null;
     let garageRoof: THREE.Object3D | null = null;
     let door: THREE.Object3D | null = null;
-    /** What is in the rooms: 200,000 triangles nobody can make out from down the street. */
-    const inside: THREE.Object3D[] = [];
     for (const child of [...scene.children]) {
       if (child.name.startsWith("Nbr_")) continue;
       const c = child.clone(true);
       root.add(c);
       if (c.name.startsWith("U_")) upper.push(c);
-      if (/^[GU]_furniture|^G_garage/.test(c.name)) inside.push(c);
       if (c.name === "Roof") roof = c;
       if (c.name === "GarageRoof") garageRoof = c;
       if (c.name === "GarageDoor") door = c;
@@ -69,10 +69,34 @@ function useHouse() {
         else mat.emissiveIntensity = 2.2;
       }
     });
-    return { root, upper, inside, roof: roof as THREE.Object3D | null, garageRoof: garageRoof as THREE.Object3D | null, door: door as THREE.Object3D | null };
+    return { root, upper, roof: roof as THREE.Object3D | null, garageRoof: garageRoof as THREE.Object3D | null, door: door as THREE.Object3D | null };
   }, [scene]);
 }
 useGLTF.preload(HOME_GLB);
+later(() => useGLTF.preload(INSIDE_GLB));
+
+function Furniture() {
+  const { scene } = useGLTF(INSIDE_GLB);
+  const pieces = useMemo(() => {
+    scene.traverse((o) => void ((o as THREE.Mesh).isMesh && (o.receiveShadow = true)));
+    return [...scene.children];
+  }, [scene]);
+  useFrame(({ camera }) => {
+    const car = useGame.getState().driving;
+    const p = car ? drive.pos : live.pos;
+    const downstairs = !car && inHouse(p.x, p.z) && p.y < UPSTAIRS_Y;
+    const away = Math.hypot(camera.position.x, camera.position.z);
+    // Its shadows fall indoors: only worth drawing for someone there to see them.
+    const shade = Math.hypot(p.x, p.z) < 18;
+    for (const u of pieces) {
+      u.visible = away < 46 && !(downstairs && u.name.startsWith("U_"));
+      if (u.userData.shade === shade) continue;
+      u.userData.shade = shade;
+      u.traverse((o) => void ((o as THREE.Mesh).isMesh && (o.castShadow = shade)));
+    }
+  });
+  return <primitive object={scene} />;
+}
 
 const Boxes = ({ list }: { list: Box[] }) => (
   <>
@@ -109,16 +133,6 @@ export default function Home() {
     const downstairs = inside && p.y < UPSTAIRS_Y;
     if (house.roof) house.roof.visible = !inside;
     for (const u of house.upper) u.visible = !downstairs;
-    const away = Math.hypot(camera.position.x, camera.position.z);
-    for (const u of house.inside) {
-      u.visible = away < 46 && !(downstairs && u.name.startsWith("U_"));
-      // Its shadows fall indoors: only worth drawing for someone there to see them.
-      const shade = Math.hypot(p.x, p.z) < 18;
-      if (u.userData.shade !== shade) {
-        u.userData.shade = shade;
-        u.traverse((o) => void ((o as THREE.Mesh).isMesh && !/Screen|LampShade/.test(`${o.parent?.name} ${o.name}`) && (o.castShadow = shade)));
-      }
-    }
     const ub = upperBody.current;
     if (ub) {
       if (downstairs) cameraSkip.add(ub.handle);
@@ -185,6 +199,9 @@ export default function Home() {
 
       <Outdoors>
         <primitive object={house.root} />
+        <Stage at={3}>
+          <Furniture />
+        </Stage>
       </Outdoors>
       <Lamp position={[-6, 2.7, -2]} intensity={6} distance={13} decay={1.6} color="#ffd9a6" />
       <Lamp position={[-5, 5.9, -2.5]} intensity={5} distance={13} decay={1.6} color="#ffdcae" />
