@@ -61,6 +61,9 @@ export const touch = {
   lookY: 0,
 };
 
+/** The layer of things drawn only into the shadow map: simple stand-ins for detailed ones (Lighting.tsx lets the sun see it). */
+export const SHADOW_ONLY = 1;
+
 export const CHUNK = world.chunkSize;
 export const ROAD = 10; // road width between blocks
 export const BLOCK = CHUNK - ROAD; // buildable block inside a chunk

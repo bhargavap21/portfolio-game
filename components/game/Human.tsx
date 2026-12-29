@@ -1,15 +1,20 @@
 "use client";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { useGame } from "@/lib/store";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { RidePose } from "./vehicles";
 import { jumpClip } from "./jumpMotion";
+import { PARTS, crowdMaterial, inView, lodFor, shareSkeleton, unpack } from "./people";
 
 /**
  * Realistic skinned people (Mixamo characters converted by blender/people.py).
  *
- * Every body is /models/people/<id>.glb: one skinned mesh on a Mixamo skeleton whose
+ * Every body is /models/people/<id>.glb: skinned meshes (see people.ts) on a Mixamo skeleton whose
  * bone names have had their "mixamorig:" prefix stripped, in metres, feet at y = 0,
  * facing +z. The clips live once in /models/people/anims.glb ("Idle", "Walk", "Run", "StartWalk")
  * and drive any body, because every body shares the bone names.
@@ -28,6 +33,8 @@ const ANIMS = "/models/people/anims.glb";
 /** What people do when they stop for a while, from Mesh2Motion (blender/moves.py). */
 const MOVES = "/models/people/moves.glb";
 const url = (id: string) => `/models/people/${id}.glb`;
+/** Every one of the player's hairs, for a camera close behind them; player.glb has two in five. */
+const FULL_HAIR = "/models/people/player-hair.glb";
 
 /** Speeds the clips were authored at, in m/s, so feet don't skate when we play them faster. */
 const WALK_CLIP_SPEED = 1.45;
@@ -407,20 +414,26 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   ref,
 ) {
   const { scene } = useGLTF(url(id));
-  const { animations: basics } = useGLTF(ANIMS);
+  const { animations: basics, scene: rest } = useGLTF(ANIMS);
   const { animations: moves } = useGLTF(MOVES);
   const animations = useMemo(() => [...basics, ...moves], [basics, moves]);
 
   // Each person needs its own skeleton, so clone with SkeletonUtils (a plain clone shares bones).
+  const camera = useThree((s) => s.camera);
+  const gl = useThree((s) => s.gl);
+  const pack = useMemo(() => unpack(scene), [scene]);
   const body = useMemo(() => {
     const c = SkeletonUtils.clone(scene) as THREE.Group;
+    shareSkeleton(c);
+    // The clips only turn the bones (and move the hips); how far apart the joints are is the clips' own skeleton's.
+    c.traverse((o) => {
+      if ((o as THREE.Bone).isBone && o.name !== "Hips") o.position.copy(rest.getObjectByName(o.name)?.position ?? o.position);
+    });
     let hasSuit = false;
     c.traverse((o) => void (/Suit/i.test(o.name) && (hasSuit = true)));
     c.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
-      if (m.isSkinnedMesh) {
-        m.castShadow = true;
-        m.frustumCulled = false; // the bind-pose bounds don't follow the animation
+      if (m.isSkinnedMesh && m.name !== "Shadow") {
         // Hair cards come in alpha-blended, which sorts badly against the head; cut them out instead.
         // (Fixing the shared material once is fine: every copy wants the same.)
         const mats = Array.isArray(m.material) ? m.material : [m.material];
@@ -441,6 +454,19 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
           }
         });
         if (!variant || Array.isArray(m.material)) return;
+        const means = m.userData.means as number[] | undefined;
+        if (means) {
+          const parts = PARTS.map((part, i) => {
+            if (part === "keep") return new THREE.Vector4(1, 1, 1, -1);
+            if (part === "skin") return new THREE.Vector4(...variant.skin, 0);
+            const hex = variant[part];
+            if (!hex) return new THREE.Vector4(1, 1, 1, -1);
+            const { r, g, b } = new THREE.Color(hex);
+            return new THREE.Vector4(r, g, b, means[i]);
+          });
+          m.material = crowdMaterial(m.material, parts);
+          return;
+        }
         const part = partOf(m.name, hasSuit);
         if (!part) return;
         const base = m.material as THREE.MeshStandardMaterial;
@@ -455,7 +481,16 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
       }
     });
     return c;
-  }, [scene, variant, id]);
+  }, [scene, rest, pack, variant, id]);
+  /** The meshes that have simpler versions, and which one is showing. */
+  const lod = useMemo(() => {
+    const list: { mesh: THREE.SkinnedMesh; geos: THREE.BufferGeometry[] }[] = [];
+    body.traverse((o) => {
+      const geos = pack.lods.get((o as THREE.SkinnedMesh).geometry);
+      if (geos) list.push({ mesh: o as THREE.SkinnedMesh, geos: [...geos] });
+    });
+    return { list, now: 0, lag: 0, tick: Math.floor(Math.random() * 8), wake: true };
+  }, [body, pack]);
 
   const joints = useMemo(() => {
     let h: THREE.Object3D | null = null;
@@ -592,7 +627,29 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
     if (id === PLAYER && typeof window !== "undefined") Object.assign(window, { __playerBody: body, __playerRig: rig });
   }, [id, body, rig]);
 
+  // All of the player's hair, once everything else is in.
+  useEffect(() => {
+    if (id !== PLAYER) return;
+    let off = false;
+    const fetchHair = () =>
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FULL_HAIR).then((g) => {
+        let hair: THREE.SkinnedMesh | null = null;
+        g.scene.traverse((o) => void ((o as THREE.SkinnedMesh).isSkinnedMesh && (hair = o as THREE.SkinnedMesh)));
+        const at = lod.list.find((l) => l.mesh.name === "Player_Hair");
+        if (off || !hair || !at) return;
+        at.geos[0] = (hair as THREE.SkinnedMesh).geometry;
+        if (lod.now === 0) at.mesh.geometry = at.geos[0];
+      }).catch(() => {}); // they have hair either way
+    if (useGame.getState().ready) void fetchHair();
+    const stop = useGame.subscribe((s, was) => s.ready && !was.ready && void fetchHair());
+    return () => {
+      off = true;
+      stop();
+    };
+  }, [id, lod]);
+
   function play(name: string, opts: PlayOpts = {}) {
+    lod.wake = true;
     const src = rig.byName.get(name);
     if (!src) return 0;
     const o = rig.over;
@@ -613,7 +670,23 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
   useImperativeHandle(
     ref,
     () => ({
-      update(dt, speed, look = 0) {
+      update(frame, speed, look = 0) {
+        // Further off they get simpler; out of sight, or too far to tell, their pose is worked out less often.
+        const at = body.matrixWorld.elements;
+        const d = Math.hypot(at[12] - camera.position.x, at[13] + 1 - camera.position.y, at[14] - camera.position.z);
+        const l = lodFor(d, lod.now);
+        if (l !== lod.now) {
+          lod.now = l;
+          for (const { mesh, geos } of lod.list) mesh.geometry = geos[Math.min(l, geos.length - 1)];
+        }
+        lod.lag += frame;
+        if (id !== PLAYER && !lod.wake) {
+          const every = inView(camera, gl.info.render.frame, at[12], at[13], at[14]) ? (d < 25 ? 1 : d < 50 ? 2 : 3) : d < 25 ? 3 : 8;
+          if (++lod.tick % every) return;
+        }
+        lod.wake = false;
+        const dt = Math.min(lod.lag, 0.25);
+        lod.lag = 0;
         // Target weights: idle below a stroll, walk up to ~2 m/s, then the run (a jog at 3.4, a sprint at 6.8).
         const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
         const running = THREE.MathUtils.smoothstep(speed, 2.0, 3.0);
@@ -683,6 +756,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
       play,
       jump: (phase) => void (rig.air.phase = phase),
       release(fade = 0.3) {
+        lod.wake = true;
         rig.over.target = 0;
         rig.over.fade = fade;
         rig.over.then = undefined;
@@ -722,7 +796,7 @@ const Human = forwardRef<HumanHandle, { id: string; variant?: Variant; scale?: [
         }
       },
     }),
-    [rig, joints, body, bones], // eslint-disable-line react-hooks/exhaustive-deps
+    [rig, joints, body, bones, lod, camera, gl], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (variant || scale) {

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useGame, type TimeOfDay } from "@/lib/store";
-import { live, MOBILE } from "./shared";
+import { MOBILE, SHADOW_ONLY, live } from "./shared";
 import { inHouse } from "./house";
 import { roomAt } from "./sites";
 import { RAMPS, atmos, clockLabel, moonDirection, ramp, stepAtmosphere, sunDirection, weatherLabel } from "./atmosphere";
@@ -309,8 +309,11 @@ function KeyLight({ shadowSize }: { shadowSize: number }) {
     l.target.updateMatrixWorld();
     l.color.copy(L.keyColor);
     l.intensity = L.keyI;
-    l.castShadow = L.keyI > 0.05;
+    // Off by not redrawing the map, not by castShadow: the number of shadows is built into every shader, and
+    // changing it at dusk would rebuild them all.
+    l.shadow.autoUpdate = L.keyI > 0.05;
   });
+  useEffect(() => light.current!.shadow.camera.layers.enable(SHADOW_ONLY), []);
   return (
     <directionalLight
       ref={light}
